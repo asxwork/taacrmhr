@@ -16,6 +16,23 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium, type Page } from "playwright";
 import { TUTORIALS, type Tutorial } from "../src/lib/tutorials";
+import { NAV_ITEMS } from "../src/lib/nav";
+import { SECTIONS } from "../src/lib/sections";
+
+/** Every page by its menu / tab name, so a step that names a page ("Reports → Daily leads report") is filmed on it. */
+const PAGES = new Map<string, string>();
+for (const t of SECTIONS.flatMap((x) => x.tabs)) PAGES.set(t.label.toLowerCase(), t.href);
+for (const i of NAV_ITEMS) if (i.href && !i.href.startsWith("http")) PAGES.set(i.label.toLowerCase(), i.href);
+/** The page a step is about: the last part of an "A → B → C" path that is a known page name. */
+function pageFor(step: string, chain: string[]) {
+  for (const part of chain.slice().reverse()) {
+    const w = part.replace(/[“”"().,:;]/g, " ").trim().split(/\s+/);
+    for (let n = Math.min(5, w.length); n >= 1; n--) { const href = PAGES.get(w.slice(0, n).join(" ").toLowerCase()); if (href) return href; }
+  }
+  return null;
+}
+/** Longest the opening title card stays on screen. */
+const INTRO_MAX = 4.5;
 
 const BASE = process.env.BASE ?? "http://localhost:3100";
 const OUT = path.resolve("public/tutorials/sections");
@@ -201,7 +218,15 @@ function timesFor(t: Tutorial, slides: Slide[], old: string, dir: string, report
     } else times = [];
     if (!audio) {
       let at = 0;
-      times = slides.map((s) => { const d = Math.min(12, Math.max(4.5, 3 + s.text.length * 0.055)); const r = { start: at, end: at + d }; at += d; return r; });
+      times = slides.map((s) => { const d = s.intro ? Math.min(INTRO_MAX, Math.max(3.5, 2 + s.text.length * 0.03)) : Math.min(12, Math.max(4.5, 3 + s.text.length * 0.055)); const r = { start: at, end: at + d }; at += d; return r; });
+    } else if (times.length > 1 && times[0]!.end > INTRO_MAX + 0.5) {
+      // The spoken summary made the title card last ~10 s: skip it — the card shows for INTRO_MAX seconds in
+      // silence, then the voice starts with step 1.
+      const cut = times[1]!.start, shift = cut - INTRO_MAX;
+      const trimmed = path.join(dir, "voice-trim.m4a");
+      sh("ffmpeg", ["-v", "error", "-y", "-i", audio, "-af", `atrim=start=${cut.toFixed(2)},asetpts=PTS-STARTPTS,adelay=${Math.round(INTRO_MAX * 1000)}:all=1`, "-c:a", "aac", "-b:a", "128k", trimmed]);
+      audio = trimmed;
+      times = times.map((t, i) => (i === 0 ? { start: 0, end: INTRO_MAX } : { start: t.start - shift, end: t.end - shift }));
     }
 
     return { audio, times: times! };
@@ -269,6 +294,12 @@ async function main() {
         await page.evaluate("document.getElementById('tut-cursor').style.opacity='0';window.__tut.ring(null,0);window.__tut.mode('none')"); await frame();
       } else {
         const { chain, labels, typed } = targetsFor(s.text);
+        // The step names a page: film it there (the text and the screen always match).
+        const dest = pageFor(s.text, chain);
+        if (dest && new URL(page.url()).pathname + new URL(page.url()).search !== dest) {
+          await page.goto(`${BASE}${dest}`, { waitUntil: "networkidle" }).catch(() => {});
+          await page.waitForTimeout(900); await ready(); await show(page, t, s); await ready();
+        }
         // Steps about the search box open it (Ctrl + E) so the typing shows.
         if (/Ctrl \+ E/.test(s.text)) { await page.keyboard.press("Control+e"); await page.waitForTimeout(500); }
         let box = (await page.evaluate(`window.__tut.find(${JSON.stringify(labels)})`)) as Box;
