@@ -347,7 +347,8 @@ export const TUTORIALS: Tutorial[] = [
     key: "dialer", group: "Calls", module: "calls", title: "Calling from the dialer (CSR)", who: "Calling team", href: "/calls", chapter: "calls",
     summary: "Your numbers come one by one: call, pick what happened, and the next number loads.",
     steps: [
-      "Open Calls → Dialer. Numbers come in order: due callbacks, new numbers, then unanswered ones after a few hours.",
+      "Open Calls → Dialer. Numbers come in order: due callbacks, then the numbers you haven't called yet. Not answered, busy and switched-off numbers don't come back while you work through the list (100 numbers, 60 called → 40 left tomorrow). When you've called them all, press Mark as completed: those come back to you as the campaign's 2nd round. (Sales campaigns still retry unanswered numbers after a few hours.)",
+      "Save & next number shows the next person straight away.",
       "Working more than one campaign? The campaign name at the top of the Campaign box is a list: pick All my campaigns, or one campaign to call only its numbers (the number in brackets shows how many are waiting). The next number comes from it straight away and AMS remembers your choice.",
       "The Campaign box above the number shows the campaign's name and details, its source, where the numbers came from and who gave them to you. A 2nd round tag means this number wasn't reached the first time.",
       "Choose how you call at the top: Click to call (international numbers through AMS) or Landline (the number is shown big to dial by hand; Start timer measures the call). AMS remembers your choice.",

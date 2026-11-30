@@ -42,13 +42,17 @@ export function CallCard({ target, outcomes, action, waText: campaignText, templ
   // Saving: the card is locked until the next number arrives (no double saves from a second click or Ctrl+Enter).
   // Unlocks again if the save shows an error, or after 15 s.
   const [saving, setSaving] = useState(false);
+  const [, nudge] = useState(0);
   const savingRef = useRef(false);
   useEffect(() => {
     if (!saving) return;
     const started = Date.now();
     const t = setInterval(() => {
-      if (box.current?.querySelector("[role=alert]") || Date.now() - started > 15_000) { savingRef.current = false; setSaving(false); }
-    }, 400);
+      if (box.current?.querySelector("[role=alert]") || Date.now() - started > 15_000) { savingRef.current = false; setSaving(false); return; }
+      // A small re-render while waiting: React then applies the reply (with the next number) as soon as it has
+      // arrived. Without it the finished reply sat unapplied until this card changed for another reason.
+      nudge((n) => n + 1);
+    }, 150);
     return () => clearInterval(t);
   }, [saving]);
   const telLink = useRef<HTMLAnchorElement>(null);
@@ -194,7 +198,9 @@ export function CallCard({ target, outcomes, action, waText: campaignText, templ
           <span className="flex items-center gap-2 rounded-lg bg-navy-900 px-4 py-2 text-sm font-medium text-white shadow-lg"><span className="size-3 animate-spin rounded-full border-2 border-white/40 border-t-white" /> Saving… loading the next number</span>
         </div>
       )}
-      <ActionForm key={target.id} action={action} className="space-y-4">
+      {/* The lock clears the moment the save succeeds: the next number (already sent with the reply) shows at once.
+          Waiting for a timer here held the new number back for several seconds. */}
+      <ActionForm key={target.id} action={action} onSuccess={() => { savingRef.current = false; setSaving(false); }} className="space-y-4">
         <input type="hidden" name="targetId" value={target.id} />
         <input type="hidden" name="startedAt" value={startedAt || ""} />
         <input type="hidden" name="talkSec" value={ended ? ended.talkSec : ""} />

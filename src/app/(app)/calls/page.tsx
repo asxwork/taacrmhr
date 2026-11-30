@@ -103,7 +103,7 @@ export default async function DialerPage({ searchParams }: { searchParams: Promi
                 : c.fresh === 0 ? (
                   <form action={completeMyNumbers} className="mt-2">
                     <input type="hidden" name="campaignId" value={c.id} />
-                    <button className="h-8 w-full rounded-lg bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700">Mark as completed{c.retry ? ` (${c.retry} not reached won't come back)` : ""}</button>
+                    <button className="h-8 w-full rounded-lg bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700">Mark as completed{c.retry ? ` (${c.retry} not reached start the 2nd round)` : ""}</button>
                   </form>
                 ) : <p className="mt-1.5 text-xs text-muted">{c.fresh} not called yet</p>}
             </li>
@@ -205,7 +205,7 @@ export default async function DialerPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHeader title="Dialer" description={`${format(new Date(), "EEEE d MMMM")} · numbers come in order: due callbacks, new numbers, then unanswered ones after a few hours.`} actions={
+      <PageHeader title="Dialer" description={`${format(new Date(), "EEEE d MMMM")} · numbers come in order: due callbacks, then the numbers not called yet. Not answered / switched off come back in the 2nd round after you mark the campaign completed.`} actions={
         // Two ways of calling: through AMS (click Call, e.g. international numbers) or by hand on a landline.
         <form action={setCallMode} className="flex rounded-lg border border-line bg-surface p-0.5 text-sm" aria-label="How I call">
           {([["system", "Click to call"], ["landline", "Landline (dial by hand)"]] as const).map(([k, l]) => (

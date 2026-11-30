@@ -45,7 +45,10 @@ export function queueWhere(agentId: string, now = new Date(), campaignId?: strin
     OR: [
       { status: "callback", callbackAt: { lte: now } },
       { status: "new" },
-      { status: "retry", OR: [{ lastCalledAt: null }, { lastCalledAt: { lte: addHours(now, -RETRY_AFTER_HOURS) } }] },
+      // Not answered / busy / switched off: in CSR campaigns they don't come back while the agent works through the
+      // list (100 numbers, 60 called → 40 left tomorrow). When the agent marks the campaign completed, they start
+      // the 2nd round inside the same campaign. Sales campaigns still retry after a few hours.
+      { status: "retry", campaign: { kind: "sales" }, OR: [{ lastCalledAt: null }, { lastCalledAt: { lte: addHours(now, -RETRY_AFTER_HOURS) } }] },
     ],
   };
 }

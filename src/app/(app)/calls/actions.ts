@@ -338,11 +338,11 @@ export async function completeMyNumbers(fd: FormData) {
   if (await db.callTarget.count({ where: { ...mine, status: "new" } })) return; // still uncalled numbers
   const closed = (await db.callTarget.updateMany({ where: { ...mine, status: "retry" }, data: { status: "done" } })).count;
   await db.callBatch.updateMany({ where: { campaignId, assigneeId: user.id, completedAt: null }, data: { completedAt: new Date() } });
-  const c = await db.callCampaign.findUnique({ where: { id: campaignId }, select: { name: true } });
+  const c = await db.callCampaign.findUnique({ where: { id: campaignId }, select: { name: true, kind: true } });
   const total = await db.callTarget.count({ where: mine });
   await audit(user.id, "update", "callBatch", campaignId, `${user.name} completed their ${total} number(s) in ${c?.name}${closed ? ` (${closed} not reached closed)` : ""}`);
   // CSR agents: unanswered, switched-off and wrong numbers come back to them in the campaign's 2nd round.
-  const round = isCsrAgent(user) ? await makeSecondRound(campaignId, user.id) : null;
+  const round = isCsrAgent(user) || c?.kind === "csr" ? await makeSecondRound(campaignId, user.id) : null;
   if (round?.added) await audit(user.id, "create", "callBatch", round.campaignId, `${round.added} number(s) in ${c?.name} started a 2nd round for ${user.name}`);
   // Nothing left to call anywhere in the campaign: it's done.
   const left = await db.callTarget.count({ where: { campaignId, status: { in: ["new", "retry", "callback"] } } });
