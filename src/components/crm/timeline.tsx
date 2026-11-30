@@ -18,6 +18,8 @@ export type TimelineItem = {
   createdById?: string | null;
   /** The lead / deal / contact it's about; phone shows a call link and WhatsApp (when the viewer may see it). */
   context?: { label: string; href: string; phone?: string | null; tel?: string | null; wa?: string | null } | null;
+  /** Lead history entries (type "event"): created / assigned / stage, from → to. */
+  event?: { kind: string; from: string | null; to: string | null } | null;
 };
 
 const ICON: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -140,6 +142,23 @@ function TodoCard({ item, path, editable, canDelete }: { item: TimelineItem; pat
 function HistoryRow({ item, path, editable, canDelete }: { item: TimelineItem; path: string; editable: boolean; canDelete: boolean }) {
   const Icon = ICON[item.type] ?? CircleDot;
   const when = item.doneAt ?? item.createdAt;
+  if (item.type === "event" && item.event) {
+    const e = item.event;
+    const title = e.kind === "created" ? "Lead created" : e.kind === "assigned" ? (e.from ? "Responsible person changed" : "Assigned") : "Stage changed";
+    const Chip = ({ t, strong }: { t: string | null; strong?: boolean }) => <span className={cn("rounded-md px-2 py-0.5 text-xs", strong ? "bg-navy-900/[0.07] font-medium text-ink" : "bg-canvas text-muted")}>{t ?? "—"}</span>;
+    return (
+      <li className="relative pl-14">
+        <Dot className={cn("text-white", e.kind === "created" ? "bg-sky-600" : e.kind === "assigned" ? "bg-violet-600" : "bg-amber-500")}>{e.kind === "created" ? <Info className="size-4" /> : e.kind === "assigned" ? <Users className="size-4" /> : <CircleDot className="size-4" />}</Dot>
+        <div className="rounded-xl border border-line bg-surface px-4 py-2.5">
+          <p className="flex flex-wrap items-baseline gap-x-2 text-sm"><span className="font-medium">{title}</span><span className="text-xs text-muted">{format(when, "h:mm a")} · {item.createdBy?.name ?? "System"}</span></p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            {e.kind === "created" ? <>{item.body && <span className="text-xs text-muted">{item.body}</span>}{e.to && <Chip t={e.to} strong />}</>
+              : <>{e.from && <><Chip t={e.from} /><span className="text-muted">→</span></>}<Chip t={e.to ?? "Nobody"} strong /></>}
+          </div>
+        </div>
+      </li>
+    );
+  }
   if (item.type === "system") {
     return (
       <li className="relative flex min-h-10 items-center pl-14 text-xs text-muted">

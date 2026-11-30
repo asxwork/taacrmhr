@@ -72,6 +72,19 @@ export default async function DailyLeadsPage({ searchParams }: { searchParams: P
                 </tbody>
               </table>
             </Card>
+            {r.reassigned.length > 0 && (
+              <Card className="overflow-hidden">
+                <h2 className="border-b border-line px-4 py-3 font-semibold">Reassigned that day ({r.reassigned.length})</h2>
+                <ul className="divide-y divide-line text-sm">
+                  {r.reassigned.map((x, i) => (
+                    <li key={i} className="flex flex-wrap items-center gap-x-2 px-4 py-2">
+                      <Link href={`/crm/leads/${x.leadId}`} className="font-medium hover:underline">{x.lead}</Link>
+                      <span className="text-xs text-muted">{x.from} → <b className="font-medium text-ink">{x.to}</b> · by {x.by} · {new Date(+x.at + 5 * 3_600_000).toISOString().slice(11, 16)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
             {r.stillNew > 0 && (
               <Card className="overflow-hidden border-red-200">
                 <h2 className="border-b border-line bg-red-50 px-4 py-3 font-semibold text-red-800">Still in New Request, not attended ({r.stillNew})</h2>
@@ -88,6 +101,7 @@ export default async function DailyLeadsPage({ searchParams }: { searchParams: P
             )}
           </div>
           <div className="space-y-6">
+            {r.stageUpdates.length > 0 && <Card className="p-5"><h2 className="mb-3 text-sm font-semibold">Stage updates made that day</h2><BarList rows={r.stageUpdates.map((x) => ({ name: x.name, value: x.n, display: String(x.n) }))} /></Card>}
             <Card className="p-5"><h2 className="mb-3 text-sm font-semibold">Where they came from</h2><BarList rows={r.sources.map((s) => ({ name: s.name, value: s.n, display: String(s.n) }))} /></Card>
             <Card className="p-5"><h2 className="mb-3 text-sm font-semibold">Time they arrived</h2><HourChart hours={r.hours} /></Card>
             <Card className="p-5"><h2 className="mb-2 text-sm font-semibold">Report text</h2><pre className="whitespace-pre-wrap rounded-lg bg-canvas p-3 font-sans text-xs leading-relaxed">{text}</pre></Card>

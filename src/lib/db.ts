@@ -43,7 +43,10 @@ function createClient() {
           // Testing only: SIMULATE_DB_MS=30 adds that delay to every query, like a database on another server.
           if (SIMULATE_DB_MS) await new Promise((r) => setTimeout(r, SIMULATE_DB_MS));
           if (model === "Lead") await stampLeadWrite(base, operation, args as Parameters<typeof stampLeadWrite>[2]);
-          const result = await query(args);
+          // Lead history: created / assigned / stage changes, whatever made them (form, bulk, rotation, API, sync).
+          const result = model === "Lead" && ["create", "update", "updateMany"].includes(operation)
+            ? await (await import("./lead-events")).withLeadEvents(base, operation, args as Parameters<typeof import("./lead-events").withLeadEvents>[2], () => query(args))
+            : await query(args);
           // Outbound webhooks (Settings → Developer resources), sent in the background.
           if ((model === "Lead" || model === "Activity" || model === "Deal") && (operation === "create" || operation === "update" || operation === "upsert")) {
             void import("./dev-events").then((m) => m.queueDevEvent(model, operation, args as { data?: Record<string, unknown> }, result)).catch(() => {});

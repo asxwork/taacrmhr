@@ -165,6 +165,15 @@ export const TUTORIALS: Tutorial[] = [
     ],
   },
   {
+    key: "lead-history", group: "CRM", module: "crm.leads", title: "Lead history (who assigned, every stage change)", who: "Everyone in CRM", href: "/crm/leads",
+    summary: "Every lead keeps its full story in the timeline, whatever changed it.",
+    steps: [
+      "Open a lead: under Things to do, the history lists Lead created (with its source and first stage), Assigned, Responsible person changed (from → to) and Stage changed (from → to), newest first, each with the time and who did it.",
+      "It's recorded however the change happened: the lead form, the stage bar, bulk actions, rotation, automations, the API or the Bitrix sync (those show as System).",
+      "Reports use it too: the Daily leads report lists every reassignment of the day and how many stage updates each person made.",
+    ],
+  },
+  {
     key: "daily-leads-report", group: "CRM", module: "reports.crm", title: "Daily leads report (yesterday)", who: "Managers, Super Admins", href: "/reports/daily",
     summary: "Yesterday's leads in one screen: received, who got them, contacted, and those still sitting in New Request.",
     steps: [

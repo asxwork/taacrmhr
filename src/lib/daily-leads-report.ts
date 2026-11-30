@@ -33,6 +33,12 @@ export async function dailyLeadsReport(scope: Prisma.LeadWhereInput, date: strin
     a.assigned++; if (l.contacted) a.contacted++; if (l.stillNew) a.stillNew++; a.leads.push(l);
     byAgent.set(k, a);
   }
+  // That day's history across all leads in scope: reassignments (from → to, by whom) and stage updates per person.
+  const dayEvents = await db.leadEvent.findMany({ where: { at: { gte: day.start, lte: day.end }, kind: { in: ["assigned", "stage"] } }, orderBy: { at: "asc" }, take: 5000 });
+  const leadName = new Map(dayEvents.length ? (await db.lead.findMany({ where: { ...scope, id: { in: [...new Set(dayEvents.map((e) => e.leadId))] } }, select: { id: true, name: true } })).map((l) => [l.id, l.name] as const) : []);
+  const reassigned = dayEvents.filter((e) => e.kind === "assigned" && e.fromId && leadName.has(e.leadId)).map((e) => ({ leadId: e.leadId, lead: leadName.get(e.leadId)!, from: e.fromName ?? "—", to: e.toName ?? "Nobody", by: e.byName ?? "System", at: e.at }));
+  const stageBy = new Map<string, number>();
+  for (const e of dayEvents) if (e.kind === "stage" && leadName.has(e.leadId)) stageBy.set(e.byName ?? "System", (stageBy.get(e.byName ?? "System") ?? 0) + 1);
   const sources = new Map<string, number>();
   for (const l of leads) sources.set(l.source, (sources.get(l.source) ?? 0) + 1);
   const hours = Array.from({ length: 24 }, () => 0);
@@ -41,7 +47,8 @@ export async function dailyLeadsReport(scope: Prisma.LeadWhereInput, date: strin
     date, total: leads.length, contacted: leads.filter((l) => l.contacted).length, stillNew: leads.filter((l) => l.stillNew).length,
     agents: [...byAgent.values()].sort((a, b) => b.assigned - a.assigned),
     sources: [...sources.entries()].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n })),
-    hours, leads,
+    hours, leads, reassigned,
+    stageUpdates: [...stageBy.entries()].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n })),
   };
 }
 export type DailyLeadsReport = Awaited<ReturnType<typeof dailyLeadsReport>>;
@@ -60,6 +67,8 @@ export function dailyLeadsText(r: DailyLeadsReport) {
     "*Assigned (contacted / still new)*",
     ...r.agents.map((a) => `${a.name} = ${a.assigned} (${a.contacted} / ${a.stillNew})`),
     ...(r.stillNew ? ["", "*Not attended yet*", ...r.agents.filter((a) => a.stillNew).map((a) => `${a.name}: ${a.leads.filter((l) => l.stillNew).map((l) => l.name).slice(0, 8).join(", ")}${a.stillNew > 8 ? ` +${a.stillNew - 8}` : ""}`)] : []),
+    ...(r.reassigned.length ? ["", `*Reassigned (${r.reassigned.length})*`, ...r.reassigned.slice(0, 10).map((x) => `${x.lead}: ${x.from} → ${x.to}`)] : []),
+    ...(r.stageUpdates.length ? ["", "*Stage updates made*", ...r.stageUpdates.slice(0, 10).map((x) => `${x.name} = ${x.n}`)] : []),
     ...(r.sources.length ? ["", "*Sources*", ...r.sources.slice(0, 8).map((s) => `${s.name} = ${s.n}`)] : []),
   ].join("\n");
 }

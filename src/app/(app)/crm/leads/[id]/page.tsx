@@ -42,7 +42,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   const ownerGone = !!lead.owner && !lead.owner.active;
   const row = { ...lead, ownerActive: lead.owner?.active ?? null };
   // Everything the page needs, side by side (each is a database trip on the live server).
-  const [editMatch, deleteMatch, statuses, activities, sources, projects, owners, actOwners, pipelines, fields, closedStages, rates] = await Promise.all([
+  const [editMatch, deleteMatch, statuses, activities, sources, projects, owners, actOwners, pipelines, fields, closedStages, rates, events] = await Promise.all([
     leadChangeMatcher(user, "edit"), leadChangeMatcher(user, "delete"),
     db.leadStatus.findMany({ where: { active: true, kind: "open" }, orderBy: { sortOrder: "asc" } }),
     db.activity.findMany({ where: { leadId: id }, include: TIMELINE_INCLUDE, orderBy: { createdAt: "desc" } }),
@@ -54,6 +54,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
     fieldAccess(user),
     db.leadStatus.findMany({ where: { kind: "junk", active: true }, orderBy: { sortOrder: "asc" } }),
     import("@/lib/lead-score-data").then((m) => m.sourceRates()),
+    db.leadEvent.findMany({ where: { leadId: id }, orderBy: { at: "asc" } }),
   ]);
   const canEdit = can(user, "crm.leads", "edit") && editMatch(row);
   const canDelete = can(user, "crm.leads", "delete") && deleteMatch(row);
@@ -98,6 +99,14 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   );
 
   // Lead score (Hot / Warm / Cold) and why.
+  // Timeline = activities + the lead's history (created / assigned / stage changes). Once history exists, the older
+  // one-line system notes that say the same thing ("Assigned to …", "Status: … → …") are left out.
+  const firstEvent = events[0]?.at;
+  const timelineItems = [
+    ...activities.filter((a) => !(firstEvent && a.type === "system" && a.createdAt >= new Date(+firstEvent - 5000) && /^(Assigned to |Status: |Lead created$)/.test(a.subject))),
+    ...events.map((e) => ({ id: `ev-${e.id}`, type: "event", subject: e.kind, body: e.kind === "created" ? [lead.source?.name && `Source: ${lead.source.name}`].filter(Boolean).join("") || null : null, dueAt: null, doneAt: e.kind === "created" ? new Date(+e.at - 1) : e.at, createdAt: e.kind === "created" ? new Date(+e.at - 1) : e.at,
+      owner: null, createdBy: e.byName ? { name: e.byName } : null, createdById: e.byId, event: { kind: e.kind, from: e.fromName, to: e.toName } })),
+  ];
   // Worked out from the activities already loaded (no extra database trips).
   const score = (() => {
     const done = activities.filter((a) => a.doneAt).length;
@@ -267,7 +276,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
 
           <div className="min-w-0 space-y-2">
             {can(user, "crm.activities", "create") && <Composer entity={{ leadId: id }} emailTo={em === "full" ? lead.email : null} path={path} users={actOwners} currentUserId={user.id} />}
-            <Timeline items={activities} path={path} editableIds={editableIds} canDelete={can(user, "crm.activities", "delete")} myId={user.id} canPlan={can(user, "crm.activities", "create")} />
+            <Timeline items={timelineItems} path={path} editableIds={editableIds} canDelete={can(user, "crm.activities", "delete")} myId={user.id} canPlan={can(user, "crm.activities", "create")} />
           </div>
         </div>
       )}

@@ -2872,3 +2872,22 @@ model UnitPrice {
 
   @@index([unitId, changedAt])
 }
+
+/// Lead history, written automatically on every lead write (form, bulk, rotation, API, Bitrix sync, automations):
+/// kind created | assigned | stage. from/to are user or stage ids with their names at that moment; byId = who did it
+/// (null = system / API).
+model LeadEvent {
+  id       String   @id @default(cuid())
+  leadId   String
+  kind     String
+  fromId   String?
+  fromName String?
+  toId     String?
+  toName   String?
+  byId     String?
+  byName   String?
+  at       DateTime @default(now())
+
+  @@index([leadId, at])
+  @@index([kind, at])
+}
