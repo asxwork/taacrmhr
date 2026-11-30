@@ -6,7 +6,7 @@
  "add-lead": 46,
  "leads-list": 97,
  "follow-ups": 39,
- "deals": 59,
+ "deals": 77,
  "contacts": 33,
  "inventory": 39,
  "matches": 37,
@@ -123,5 +123,6 @@
  "boss-agent": 44,
  "call-targets": 63,
  "fin-cards": 45,
- "fin-entry": 35
+ "fin-entry": 35,
+ "daily-leads-report": 57
 }
