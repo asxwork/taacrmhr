@@ -81,3 +81,23 @@ export async function periodReport(scope: Prisma.LeadWhereInput, span: Span, off
   for (const l of createdTimes) { const i = Math.floor((+l.createdAt - +p.from) / 86_400_000); if (days[i]) days[i]!.value++; }
   return { span, period: p, kpis, agents, bySource, stageNow, trend, days, next: span === "week" ? addWeeks(p.from, 1) : addMonths(p.from, 1) };
 }
+
+/** The week / month as WhatsApp text (*bold*). */
+export function periodReportText(r: Awaited<ReturnType<typeof periodReport>>, span: Span) {
+  const word = span === "week" ? "week" : "month";
+  const d = (x: { now: number; before: number }, unit = "") => { const v = Math.round((x.now - x.before) * 10) / 10; return v ? ` (${v > 0 ? "+" : ""}${v}${unit} vs last ${word})` : ""; };
+  const k = r.kpis;
+  return [
+    `*${span === "week" ? "WEEKLY" : "MONTHLY"} LEADS REPORT – ${r.period.label}*`,
+    `New leads = *${k.leads.now}*${d(k.leads)}`,
+    `Contacted = *${k.contacted.now}*${d(k.contacted)}`,
+    `Site visits = *${k.visits.now}*${d(k.visits)}`,
+    `Converted = *${k.converted.now}*${d(k.converted)}`,
+    `Conversion = *${k.conversion.now}%*${d(k.conversion, " pts")}`,
+    `Still in New Request = *${k.stillNew.now}*`,
+    "",
+    "*Agents (leads / contacted / visits / converted)*",
+    ...r.agents.slice(0, 20).map((a) => `${a.name} = ${a.leads} / ${a.contacted} / ${a.visits} / ${a.converted}`),
+    ...(r.bySource.length ? ["", "*Sources (leads / converted)*", ...r.bySource.slice(0, 8).map((s) => `${s.name} = ${s.leads} / ${s.converted}`)] : []),
+  ].join("\n");
+}

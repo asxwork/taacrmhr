@@ -1,12 +1,15 @@
 import Link from "@/components/link";
 import type { Prisma } from "@prisma/client";
-import { ArrowDownRight, ArrowUpRight } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, MessageCircle } from "lucide-react";
 import { requirePermission, scopeWhere } from "@/lib/permissions";
-import { periodReport, type Span } from "@/lib/period-report";
+import { periodReport, periodReportText, type Span } from "@/lib/period-report";
 import { color } from "@/lib/crm-shared";
 import { cn } from "@/lib/utils";
 import { Card, PageHeader } from "@/components/ui";
 import { ColumnChart } from "@/components/charts";
+import { CopyLink } from "@/components/copy-link";
+import { CopyReport } from "@/components/reports/copy-report";
+import { SnapHeader } from "@/components/reports/snap-header";
 
 export const metadata = { title: "Weekly & monthly report" };
 
@@ -35,21 +38,35 @@ export default async function PeriodReportPage({ searchParams }: { searchParams:
     ["Conversion rate", `${k.conversion.now}%`, <Delta key="cr" now={k.conversion.now} before={k.conversion.before} pct />],
     ["Still New Request", k.stillNew.now, <Delta key="sn" {...k.stillNew} good="down" />],
   ] as const;
+  const text = periodReportText(r, span);
+  const best = r.agents.filter((a) => a.id !== "none").sort((a, b) => b.converted - a.converted || b.contactRate - a.contactRate)[0];
   const maxAgentLeads = Math.max(1, ...r.agents.map((a) => a.leads));
   return (
     <>
-      <PageHeader title={`${span === "week" ? "Weekly" : "Monthly"} report · ${r.period.label}`} description="Compared with the one before. Conversion = leads turned into deals in the period ÷ new leads in the period; contacted = the agent did something on the lead or moved it out of New Request." />
+      <PageHeader eyebrow={span === "week" ? "Weekly report" : "Monthly report"} title={r.period.label} description="Compared with the one before. Conversion = leads turned into deals in the period ÷ new leads in the period; contacted = the agent did something on the lead or moved it out of New Request."
+        actions={<>
+          <CopyReport target="report-snap" text={text} fileName={`${span === "week" ? "Weekly" : "Monthly"} report ${r.period.label}`} />
+          <CopyLink url={text} label="Copy text" />
+          <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-sm font-medium text-white hover:bg-[#1ebe5b]"><MessageCircle className="size-4" /> WhatsApp</a>
+        </>} />
       <div className="mb-5 flex flex-wrap items-center gap-2 text-sm">
         <div className="flex rounded-lg border border-line bg-surface p-1">
           {(["week", "month"] as const).map((s) => <Link key={s} href={href({ span: s, back: 0 })} className={cn("rounded-md px-3 py-1", span === s ? "bg-navy-900 text-white" : "text-muted hover:text-ink")}>{s === "week" ? "Weekly" : "Monthly"}</Link>)}
         </div>
-        <Link href={href({ back: back + 1 })} className="rounded-lg border border-line bg-surface px-3 py-1.5 hover:bg-canvas">← Previous {word}</Link>
-        {back > 0 && <Link href={href({ back: back - 1 })} className="rounded-lg border border-line bg-surface px-3 py-1.5 hover:bg-canvas">Next {word} →</Link>}
-        {back > 0 && <Link href={href({ back: 0 })} className="text-navy-900 hover:underline">This {word}</Link>}
+        <div className="flex items-center rounded-lg border border-line bg-surface">
+          <Link href={href({ back: back + 1 })} className="flex h-9 items-center px-2.5 text-muted hover:text-ink" aria-label={`Previous ${word}`}><ChevronLeft className="size-4" /></Link>
+          <span className="min-w-36 px-2 text-center font-medium">{r.period.label}</span>
+          {back > 0 ? <Link href={href({ back: back - 1 })} className="flex h-9 items-center px-2.5 text-muted hover:text-ink" aria-label={`Next ${word}`}><ChevronRight className="size-4" /></Link> : <span className="flex h-9 items-center px-2.5 text-line"><ChevronRight className="size-4" /></span>}
+        </div>
+        {back > 0 && <Link href={href({ back: 0 })} className="rounded-lg px-2 py-1.5 text-navy-900 hover:bg-canvas">This {word}</Link>}
+        <Link href="/reports/daily" className="ml-auto text-muted hover:text-ink">Daily report →</Link>
       </div>
 
+      <div id="report-snap">
+      <SnapHeader title={`${span === "week" ? "Weekly" : "Monthly"} leads report`} sub={r.period.label} />
+      {best && best.converted > 0 && <div className="mb-4 flex items-center gap-3 rounded-xl border border-gold-300 bg-gold-100 px-4 py-2.5 text-sm"><span className="text-lg">🏆</span><span>Top agent this {word}: <b>{best.name}</b> · {best.converted} converted from {best.leads} leads ({best.contactRate}% contacted)</span></div>}
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {tiles.map(([l, v, d]) => <Card key={l} className="p-4"><p className="text-xs text-muted">{l}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{v}</p>{d}</Card>)}
+        {tiles.map(([l, v, d], i) => <Card key={l} className={cn("p-4", i === 0 && "border-navy-950 bg-navy-950 text-white [&_.text-muted]:text-white/60")}><p className="text-xs text-muted">{l}</p><p className="mt-1 text-3xl font-semibold tabular-nums">{v}</p>{d}</Card>)}
       </div>
 
       <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -98,6 +115,7 @@ export default async function PeriodReportPage({ searchParams }: { searchParams:
           <div className="mb-3 flex h-3 overflow-hidden rounded-full bg-canvas">{r.stageNow.map((s) => <span key={s.id} title={`${s.name}: ${s.n}`} className={color(s.color).dot} style={{ width: `${(s.n / Math.max(1, k.leads.now)) * 100}%` }} />)}</div>
           <ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">{r.stageNow.map((s) => <li key={s.id} className="flex items-center gap-2"><span className={cn("size-2.5 rounded-full", color(s.color).dot)} /><span className="flex-1 truncate">{s.name}</span><span className="tabular-nums text-muted">{s.n}</span></li>)}</ul>
         </Card>
+      </div>
       </div>
     </>
   );
