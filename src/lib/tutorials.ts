@@ -208,11 +208,13 @@ export const TUTORIALS: Tutorial[] = [
   },
   {
     key: "my-day", group: "CRM", module: "crm.leads", title: "My day and lead score", who: "Agents", href: "/crm/my-day",
-    summary: "Your day on one screen, starting with the leads to call first, and why each lead is hot or cold.",
+    summary: "Your day on one screen: a timed plan with Done buttons, today's numbers, and the leads to call first.",
     steps: [
-      "Leads → My day. Call these first today lists your 10 best open leads you haven't spoken to today, highest lead score first, with the reasons and call / WhatsApp buttons.",
-      "Below are Overdue, Due today, Site visits, Callbacks, New leads and Hot leads with no next step.",
-      "On a lead, Lead score shows each green (+) and red (−) point behind the number, and To make it hotter lists what would raise it, e.g. plan the next step, add the budget, book a site visit.",
+      "Leads → My day. The top shows how much of today is done, and today's numbers: done, calls, stage updates, overdue, new leads in the last 24 hours and leads with no next step (click to open them).",
+      "Today's plan lists everything due: overdue first (red), then today in time order, with follow-ups, site visits and dialer callbacks together. Call / WhatsApp from the row and press ✓ when it's done.",
+      "Call these first: your best leads (by lead score) you haven't spoken to today, with the one thing that would make each hotter.",
+      "On the right: New leads (24 h), Not touched yet (New Request leads with no contact at all) and Hot leads with no next step.",
+      "On a lead, Lead score shows each green (+) and red (−) point behind the number, and To make it hotter lists what would raise it.",
     ],
   },
   {
