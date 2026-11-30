@@ -25,10 +25,17 @@ export default async function MachinesPage({ searchParams }: { searchParams: Pro
   const canEdit = user.isSuperAdmin || scopeFor(user, "hr.attendance", "edit") === "all";
   const h = await headers();
   const appHost = (process.env.APP_URL ? new URL(process.env.APP_URL).host : h.get("x-forwarded-host") ?? h.get("host") ?? "your-domain.com").replace(/:\d+$/, "");
-  const [machines, branches] = await Promise.all([
+  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+  const [machines, branches, userCounts, mappedCounts, todayCounts] = await Promise.all([
     db.attendanceMachine.findMany({ orderBy: [{ status: "asc" }, { createdAt: "asc" }] }),
     db.branch.findMany({ where: { active: true }, select: { id: true, name: true, address: true }, orderBy: { name: "asc" } }),
+    db.machineUser.groupBy({ by: ["machineId"], _count: true }),
+    db.machineUser.groupBy({ by: ["machineId"], where: { employeeId: { not: null } }, _count: true }),
+    db.machineLog.groupBy({ by: ["machineId"], where: { at: { gte: dayStart } }, _count: true }),
   ]);
+  const usersOf = (id: string) => userCounts.find((c) => c.machineId === id)?._count ?? 0;
+  const mappedOf = (id: string) => mappedCounts.find((c) => c.machineId === id)?._count ?? 0;
+  const todayOf = (id: string) => todayCounts.find((c) => c.machineId === id)?._count ?? 0;
   const online = (d: Date | null) => !!d && Date.now() - d.getTime() < 15 * 60_000;
   const isActive = (s: string) => s === "approved";
   const show = sp.show === "active" || sp.show === "inactive" ? sp.show : "all";
@@ -44,60 +51,81 @@ export default async function MachinesPage({ searchParams }: { searchParams: Pro
         <Link href="/hr/attendance/machines?new=1" scroll={false} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-navy-900 px-4 text-sm font-medium text-white hover:bg-navy-800"><Plus className="size-4" /> Create</Link>
       ) : undefined} />
 
-      <Card className="overflow-hidden">
-        <div className="flex items-center gap-1 border-b border-line px-3">
-          {([["all", "All", "bg-sky-100 text-sky-800"], ["active", "Active", "bg-emerald-100 text-emerald-800"], ["inactive", "Inactive", "bg-red-100 text-red-700"]] as const).map(([k, l, tone]) => (
-            <Link key={k} href={k === "all" ? "/hr/attendance/machines" : `/hr/attendance/machines?show=${k}`} className={cn("-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm", show === k ? "border-navy-900 font-medium" : "border-transparent text-muted hover:text-ink")}>
-              <span className={cn("rounded-md px-1.5 text-xs font-semibold tabular-nums", tone)}>{counts[k]}</span>{l}
-            </Link>
-          ))}
+      {machines.length > 0 && (
+        <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {([
+            ["Machines", `${counts.active} active`, machines.length, ""],
+            ["Online now", "read in the last 15 min", machines.filter((m) => online(m.lastSeenAt)).length, "text-emerald-700"],
+            ["Punches today", "across all machines", todayCounts.reduce((a, c) => a + c._count, 0), "text-sky-700"],
+            ["Users not mapped", "punches wait until mapped", machines.reduce((a, m) => a + usersOf(m.id) - mappedOf(m.id), 0), machines.some((m) => usersOf(m.id) > mappedOf(m.id)) ? "text-amber-700" : "text-muted"],
+          ] as const).map(([l, sub, v, tone]) => <Card key={l} className="p-4"><p className="text-xs text-muted">{l}</p><p className={cn("mt-1 text-2xl font-semibold tabular-nums", tone)}>{v}</p><p className="text-xs text-muted">{sub}</p></Card>)}
         </div>
-        {shown.length === 0 ? (
-          <EmptyState title={machines.length ? "No machines here" : "No machines yet"} description={machines.length ? "Try the All tab." : "Click Create and enter the machine's public IP and port (usually 4370), like in ResourceInn."} />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-sm">
-              <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted">
-                <tr>{["Name", "Machine type", "IP : Port", "Active", "Status", "Last logs retrieved", "Total attendance", ""].map((x) => <th key={x} className="px-4 py-3 font-medium">{x}</th>)}</tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {shown.map((m) => {
-                  const branch = branches.find((b) => b.id === m.branchId);
-                  const on = online(m.lastSeenAt);
-                  return (
-                    <tr key={m.id} className="align-top hover:bg-canvas/40">
-                      <td className="px-4 py-3">
-                        <Link href={`/hr/attendance/machines/${m.id}`} className="font-medium hover:underline">{m.name ?? m.serial}</Link>
-                        <p className="text-xs text-muted">{[branch?.name, m.mode === "push" ? `Cloud Server · SN ${m.serial}` : m.transport ? `Direct · ${m.transport.toUpperCase()}` : "Direct"].filter(Boolean).join(" · ")}</p>
-                        {m.lastError && m.mode === "pull" && <p className="mt-1.5 max-w-[15rem] rounded-md bg-red-50 px-2 py-1 text-xs text-red-700">{m.lastError}</p>}
-                        {m.unknownIds && <p className="mt-1.5 max-w-[15rem] rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-800">Machine users not mapped: <b>{m.unknownIds.split(",").slice(0, 12).join(", ")}</b> · <Link href={`/hr/attendance/machines/${m.id}`} className="underline">map them</Link></p>}
-                      </td>
-                      <td className="px-4 py-3">ZKTeco</td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">{m.host ?? m.ip ?? "—"}{m.mode === "pull" ? `:${m.port ?? 4370}` : ""}</td>
-                      <td className="px-4 py-3">{m.status === "pending" ? <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Waiting</span> : <span className={cn("rounded px-2 py-0.5 text-xs font-semibold", isActive(m.status) ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-700")}>{isActive(m.status) ? "Active" : "Inactive"}</span>}</td>
-                      <td className="px-4 py-3"><span className={cn("inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-semibold", on ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600")}><span className={cn("size-1.5 rounded-full", on ? "bg-emerald-500" : "bg-slate-400")} />{on ? "Online" : "Offline"}</span></td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs">{m.lastSeenAt ? <><span className="block">{format(m.lastSeenAt, "MMM d, yyyy h:mm a")}</span><span className="text-muted">{formatDistanceToNow(m.lastSeenAt, { addSuffix: true })}</span></> : <span className="text-muted">Never</span>}</td>
-                      <td className="px-4 py-3"><span className="rounded bg-sky-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-sky-800">{m.punches.toLocaleString("en-PK")}</span></td>
-                      <td className="whitespace-nowrap px-2 py-2 text-right">
-                        {canEdit && (
-                          <div className="flex items-center justify-end gap-0.5">
-                            <Link href={`/hr/attendance/machines/${m.id}`} title="Change mapping (machine users ↔ employees)" aria-label="Change mapping" className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink"><Users className="size-4" /></Link>
-                            <Link href={`/hr/attendance/machines?edit=${m.id}`} scroll={false} title="Edit" aria-label="Edit machine" className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink"><Pencil className="size-4" /></Link>
-                            {m.mode === "pull" && isActive(m.status) && <ActionForm action={syncMachineNow}><input type="hidden" name="id" value={m.id} /><button title="Fetch logs now" aria-label="Fetch logs now" className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink"><RefreshCw className="size-4" /></button></ActionForm>}
-                            {m.status === "pending" && <form action={updateMachine}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="status" value="approved" /><button title="Approve" aria-label="Approve machine" className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink text-emerald-600"><CheckCircle2 className="size-4" /></button></form>}
-                            {m.status !== "pending" && <form action={setMachineActive}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="active" value={isActive(m.status) ? "0" : "1"} /><button title={isActive(m.status) ? "Make inactive" : "Make active"} aria-label={isActive(m.status) ? "Make inactive" : "Make active"} className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink"><Power className="size-4" /></button></form>}
-                            {user.isSuperAdmin && <form action={deleteMachine}><input type="hidden" name="id" value={m.id} /><button title="Delete" aria-label="Delete machine" className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink hover:text-red-600"><Trash2 className="size-4" /></button></form>}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+      )}
+
+      <div className="mb-4 flex items-center gap-1">
+        {([["all", "All"], ["active", "Active"], ["inactive", "Inactive"]] as const).map(([k, l]) => (
+          <Link key={k} href={k === "all" ? "/hr/attendance/machines" : `/hr/attendance/machines?show=${k}`} className={cn("inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm", show === k ? "bg-navy-900 font-medium text-white" : "text-muted hover:bg-canvas hover:text-ink")}>
+            {l}<span className={cn("rounded-full px-1.5 text-xs tabular-nums", show === k ? "bg-white/20" : "bg-black/5")}>{counts[k]}</span>
+          </Link>
+        ))}
+        <Link href="/hr/attendance/logs/machine" className="ml-auto text-sm text-muted hover:text-ink">Raw punches →</Link>
+        <Link href="/hr/attendance/logs/fetches" className="ml-3 text-sm text-muted hover:text-ink">Fetch history →</Link>
+      </div>
+
+      {shown.length === 0 ? (
+        <Card><EmptyState title={machines.length ? "No machines here" : "No machines yet"} description={machines.length ? "Try the All tab." : "Click Create and enter the machine's public IP and port (usually 4370), like in ResourceInn."} /></Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {shown.map((m) => {
+            const branch = branches.find((b) => b.id === m.branchId);
+            const on = online(m.lastSeenAt);
+            const nUsers = usersOf(m.id), nMapped = mappedOf(m.id);
+            const iconBtn = "flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink";
+            return (
+              <Card key={m.id} className={cn("flex flex-col", !isActive(m.status) && "opacity-75")}>
+                <div className="flex items-start gap-3 p-4">
+                  <span className={cn("relative flex size-11 shrink-0 items-center justify-center rounded-xl", on ? "bg-emerald-50 text-emerald-700" : "bg-canvas text-muted")}>
+                    <Fingerprint className="size-5" />
+                    <span className={cn("absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-surface", on ? "bg-emerald-500" : "bg-slate-300")} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={`/hr/attendance/machines/${m.id}`} className="truncate font-semibold hover:underline">{m.name ?? m.serial}</Link>
+                      {m.status === "pending" ? <span className="rounded bg-amber-100 px-1.5 py-px text-[11px] font-semibold text-amber-800">Waiting approval</span> : <span className={cn("rounded px-1.5 py-px text-[11px] font-semibold", isActive(m.status) ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-700")}>{isActive(m.status) ? "Active" : "Inactive"}</span>}
+                      <span className={cn("text-xs", on ? "text-emerald-700" : "text-muted")}>{on ? "Online" : "Offline"}</span>
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-muted">{[branch?.name, "ZKTeco", m.mode === "push" ? `Cloud Server · SN ${m.serial}` : `Direct ${m.host ?? m.ip ?? ""}:${m.port ?? 4370}${m.transport ? ` · ${m.transport.toUpperCase()}` : ""}`].filter(Boolean).join(" · ")}</p>
+                  </div>
+                  {canEdit && (
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      {m.mode === "pull" && isActive(m.status) && <ActionForm action={syncMachineNow}><input type="hidden" name="id" value={m.id} /><button title="Fetch logs now" aria-label="Fetch logs now" className={iconBtn}><RefreshCw className="size-4" /></button></ActionForm>}
+                      <Link href={`/hr/attendance/machines?edit=${m.id}`} scroll={false} title="Edit" aria-label="Edit machine" className={iconBtn}><Pencil className="size-4" /></Link>
+                      {m.status === "pending" && <form action={updateMachine}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="status" value="approved" /><button title="Approve" aria-label="Approve machine" className={cn(iconBtn, "text-emerald-600")}><CheckCircle2 className="size-4" /></button></form>}
+                      {m.status !== "pending" && <form action={setMachineActive}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="active" value={isActive(m.status) ? "0" : "1"} /><button title={isActive(m.status) ? "Make inactive" : "Make active"} aria-label={isActive(m.status) ? "Make inactive" : "Make active"} className={iconBtn}><Power className="size-4" /></button></form>}
+                      {user.isSuperAdmin && <form action={deleteMachine}><input type="hidden" name="id" value={m.id} /><button title="Delete" aria-label="Delete machine" className={cn(iconBtn, "hover:text-red-600")}><Trash2 className="size-4" /></button></form>}
+                    </div>
+                  )}
+                </div>
+                <dl className="grid grid-cols-3 gap-px border-y border-line bg-line text-sm">
+                  <div className="bg-surface px-4 py-2.5"><dt className="text-[11px] uppercase tracking-wide text-muted">Last read</dt><dd className="truncate font-medium">{m.lastSeenAt ? formatDistanceToNow(m.lastSeenAt, { addSuffix: true }) : "Never"}</dd></div>
+                  <div className="bg-surface px-4 py-2.5"><dt className="text-[11px] uppercase tracking-wide text-muted">Today</dt><dd className="font-medium tabular-nums">{todayOf(m.id)} punches</dd></div>
+                  <div className="bg-surface px-4 py-2.5"><dt className="text-[11px] uppercase tracking-wide text-muted">Total</dt><dd className="font-medium tabular-nums">{m.punches.toLocaleString("en-PK")}</dd></div>
+                </dl>
+                <div className="flex flex-1 flex-col gap-2 p-4">
+                  <div>
+                    <div className="mb-1 flex justify-between text-xs"><span className="text-muted">Users mapped to employees</span><span className="font-medium tabular-nums">{nMapped} / {nUsers}</span></div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-canvas"><div className={cn("h-full rounded-full", nUsers && nMapped === nUsers ? "bg-emerald-500" : "bg-amber-400")} style={{ width: `${nUsers ? (nMapped / nUsers) * 100 : 0}%` }} /></div>
+                  </div>
+                  {m.lastError && m.mode === "pull" && <p className="rounded-md bg-red-50 px-2.5 py-1.5 text-xs text-red-700">Last fetch {m.lastSyncAt ? format(m.lastSyncAt, "d MMM h:mm a") : ""} failed: {m.lastError}</p>}
+                  <Link href={`/hr/attendance/machines/${m.id}`} className={cn("mt-auto inline-flex h-9 items-center justify-center gap-1.5 rounded-lg text-sm font-medium", nUsers > nMapped ? "bg-amber-50 text-amber-900 hover:bg-amber-100" : "border border-line hover:bg-canvas")}>
+                    <Users className="size-4" /> {nUsers > nMapped ? `Map ${nUsers - nMapped} user${nUsers - nMapped === 1 ? "" : "s"} (current or old employees)` : "Employee mapping"}
+                  </Link>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
       <details className="mt-6 rounded-xl border border-line bg-surface">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 text-sm font-semibold"><Fingerprint className="size-4" /> Help: machine sends to AMS (Cloud Server) instead</summary>

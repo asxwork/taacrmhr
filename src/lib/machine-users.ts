@@ -55,25 +55,34 @@ export async function saveMachineUsers(machineId: string, users: MachineUserRow[
 
 const words = (s: string) => s.toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter((w) => w.length > 1);
 
+type Emp = { id: string; fullName: string; code: string; deviceUserId: string | null; status?: string };
+/** The one employee that clearly is this machine user (same device ID, matching name, or code number), else null. */
+export function suggestEmployee(u: { deviceUserId: string; name: string | null }, free: Emp[]) {
+  const byId = free.filter((e) => e.deviceUserId === u.deviceUserId);
+  if (byId.length === 1) return byId[0]!;
+  const nw = words(u.name ?? "");
+  const byName = nw.length ? free.filter((e) => { const ew = words(e.fullName); return nw.every((w) => ew.includes(w)) || (nw.length === 1 && ew[0] === nw[0]); }) : [];
+  if (byName.length === 1) return byName[0]!;
+  const byCode = free.filter((e) => String(Number(e.code.replace(/\D/g, "")) || "") === u.deviceUserId.replace(/^0+/, ""));
+  return !nw.length && byCode.length === 1 ? byCode[0]! : null;
+}
+
 /**
  * Auto-map: for each unmapped machine user, the one employee that clearly matches — same device user ID, the employee
- * code's number (TAA-0013 ↔ 13), or the machine name matching the employee's name. Ambiguous names are left alone.
+ * code's number (TAA-0013 ↔ 13), or the machine name matching the employee's name. Current employees are tried first,
+ * then old employees (left), so old punches on the machine can be mapped too. Ambiguous names are left alone.
  */
 export async function autoMapMachineUsers(machineId: string) {
   const [users, employees, taken] = await Promise.all([
     db.machineUser.findMany({ where: { machineId, employeeId: null } }),
-    db.employee.findMany({ where: { status: { not: "left" } }, select: { id: true, fullName: true, code: true, deviceUserId: true } }),
+    db.employee.findMany({ select: { id: true, fullName: true, code: true, deviceUserId: true, status: true } }),
     db.machineUser.findMany({ where: { machineId, employeeId: { not: null } }, select: { employeeId: true } }),
   ]);
   const used = new Set(taken.map((t) => t.employeeId!));
   let mapped = 0;
   for (const u of users) {
     const free = employees.filter((e) => !used.has(e.id));
-    const byId = free.filter((e) => e.deviceUserId === u.deviceUserId);
-    const byCode = free.filter((e) => String(Number(e.code.replace(/\D/g, "")) || "") === u.deviceUserId.replace(/^0+/, ""));
-    const nw = words(u.name ?? "");
-    const byName = nw.length ? free.filter((e) => { const ew = words(e.fullName); return nw.every((w) => ew.includes(w)) || (nw.length === 1 && ew[0] === nw[0]); }) : [];
-    const pick = byId.length === 1 ? byId[0] : byName.length === 1 ? byName[0] : !nw.length && byCode.length === 1 ? byCode[0] : null;
+    const pick = suggestEmployee(u, free.filter((e) => e.status !== "left")) ?? suggestEmployee(u, free.filter((e) => e.status === "left"));
     if (!pick) continue;
     await db.machineUser.update({ where: { id: u.id }, data: { employeeId: pick.id } });
     used.add(pick.id);

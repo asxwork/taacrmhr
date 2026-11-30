@@ -39,7 +39,7 @@ export default async function MachineLogsPage({ searchParams }: { searchParams: 
     for (const [dev, emp] of map) owner.set(`${mid}|${dev}`, emp);
   }
   const [emps, mUsers] = await Promise.all([
-    db.employee.findMany({ where: { id: { in: [...new Set(owner.values())] } }, select: { id: true, fullName: true, code: true } }),
+    db.employee.findMany({ where: { id: { in: [...new Set(owner.values())] } }, select: { id: true, fullName: true, code: true, status: true } }),
     db.machineUser.findMany({ where: { machineId: { in: [...new Set(all.map((l) => l.machineId))] } }, select: { machineId: true, deviceUserId: true, name: true } }),
   ]);
   const empBy = new Map(emps.map((e) => [e.id, e]));
@@ -90,19 +90,22 @@ export default async function MachineLogsPage({ searchParams }: { searchParams: 
         {rows.length === 0 ? <EmptyState title="No machine logs in this period" description={machines.length ? "Logs arrive when a machine is fetched (Machines → Fetch logs now, or every 10 minutes), or upload the machine's log file on its mapping page." : "Add a machine first."} /> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-sm">
-              <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr>{["Date", "Time", "Machine", "Machine user", "Employee"].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr></thead>
-              <tbody className="divide-y divide-line">
-                {rows.map((l) => {
+              <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr>{["Time", "Employee", "Machine user", "Machine"].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr></thead>
+              <tbody>
+                {rows.map((l, i) => {
                   const emp = empBy.get(owner.get(`${l.machineId}|${l.deviceUserId}`) ?? "");
-                  return (
-                    <tr key={l.id} className="hover:bg-canvas/40">
-                      <td className="whitespace-nowrap px-4 py-2">{format(l.at, "EEE d MMM yyyy")}</td>
-                      <td className="px-4 py-2 tabular-nums">{format(l.at, "h:mm:ss a")}</td>
-                      <td className="px-4 py-2">{machineBy.get(l.machineId) ?? "—"}</td>
-                      <td className="px-4 py-2">{nameBy.get(`${l.machineId}|${l.deviceUserId}`) || "—"} <span className="text-xs text-muted">#{l.deviceUserId}</span></td>
-                      <td className="px-4 py-2">{emp ? <span>{emp.fullName} <span className="text-xs text-muted">{emp.code}</span></span> : <Link href={`/hr/attendance/machines/${l.machineId}`} className="rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 hover:underline">Not mapped · map</Link>}</td>
-                    </tr>
-                  );
+                  const day = format(l.at, "yyyy-MM-dd");
+                  const newDay = i === 0 || format(rows[i - 1]!.at, "yyyy-MM-dd") !== day;
+                  const dayCount = newDay ? rows.filter((r) => format(r.at, "yyyy-MM-dd") === day).length : 0;
+                  return [
+                    newDay && <tr key={`d${day}`} className="border-t border-line bg-canvas/70"><td colSpan={4} className="px-4 py-1.5 text-xs font-semibold text-ink">{format(l.at, "EEEE d MMMM yyyy")} <span className="font-normal text-muted">· {dayCount} punch{dayCount === 1 ? "" : "es"}</span></td></tr>,
+                    <tr key={l.id} className="border-t border-line/60 hover:bg-canvas/40">
+                      <td className="w-28 whitespace-nowrap px-4 py-2 font-medium tabular-nums">{format(l.at, "h:mm a")}<span className="ml-1 text-[11px] font-normal text-muted">{format(l.at, ":ss")}</span></td>
+                      <td className="px-4 py-2">{emp ? <span className="inline-flex items-center gap-2"><span className={cn("flex size-6 items-center justify-center rounded-full text-[9px] font-semibold", emp.status === "left" ? "bg-slate-200 text-slate-600" : "bg-navy-900 text-white")}>{emp.fullName.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>{emp.fullName} <span className="text-xs text-muted">{emp.code}</span>{emp.status === "left" && <span className="rounded bg-slate-200 px-1.5 py-px text-[10px] font-semibold uppercase text-slate-600">Left</span>}</span> : <Link href={`/hr/attendance/machines/${l.machineId}`} className="rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 hover:underline">Not mapped · map now</Link>}</td>
+                      <td className="px-4 py-2"><span className="font-mono text-xs text-muted">#{l.deviceUserId}</span> {nameBy.get(`${l.machineId}|${l.deviceUserId}`) || ""}</td>
+                      <td className="px-4 py-2 text-muted">{machineBy.get(l.machineId) ?? "—"}</td>
+                    </tr>,
+                  ];
                 })}
               </tbody>
             </table>

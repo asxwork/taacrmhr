@@ -22,6 +22,12 @@ export default async function MachineFetchesPage({ searchParams }: { searchParam
     db.machineFetch.findMany({ where, orderBy: { startedAt: "desc" }, skip: (page - 1) * PAGE, take: PAGE }),
     db.machineFetch.count({ where }),
   ]);
+  const since = new Date(Date.now() - 86_400_000);
+  const [day, dayErr, lastOk] = await Promise.all([
+    db.machineFetch.count({ where: { ...(sp.machine ? { machineId: sp.machine } : {}), startedAt: { gte: since } } }),
+    db.machineFetch.count({ where: { ...(sp.machine ? { machineId: sp.machine } : {}), startedAt: { gte: since }, error: { not: null } } }),
+    db.machineFetch.findFirst({ where: { ...(sp.machine ? { machineId: sp.machine } : {}), error: null, endedAt: { not: null } }, orderBy: { startedAt: "desc" } }),
+  ]);
   const name = new Map(machines.map((m) => [m.id, m.name ?? m.serial]));
   const q = (p: Record<string, string | number | undefined>) => `?${new URLSearchParams(Object.entries({ machine: sp.machine, errors: sp.errors, ...p }).filter(([, v]) => v !== undefined && v !== "") as [string, string][])}`;
 
@@ -29,6 +35,12 @@ export default async function MachineFetchesPage({ searchParams }: { searchParam
     <>
       <PageHeader title="Fetch history" description="Every time AMS tried to read a machine: automatically every 10 minutes (cron) or when someone clicked Fetch now. Read = punches on the machine, Saved = new in Logs, Added = new in attendance." />
       <div className="mb-4"><LogsTabs active="fetches" /></div>
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card className="p-4"><p className="text-xs text-muted">Fetches, last 24 h</p><p className="mt-1 text-2xl font-semibold tabular-nums">{day}</p></Card>
+        <Card className="p-4"><p className="text-xs text-muted">Success rate</p><p className={cn("mt-1 text-2xl font-semibold tabular-nums", day && dayErr / day > 0.2 ? "text-red-600" : "text-emerald-700")}>{day ? `${Math.round(((day - dayErr) / day) * 100)}%` : "—"}</p></Card>
+        <Card className="p-4"><p className="text-xs text-muted">Errors, last 24 h</p><p className={cn("mt-1 text-2xl font-semibold tabular-nums", dayErr ? "text-red-600" : "text-muted")}>{dayErr}</p></Card>
+        <Card className="p-4"><p className="text-xs text-muted">Last good fetch</p><p className="mt-1 truncate text-lg font-semibold">{lastOk ? format(lastOk.startedAt, "d MMM, h:mm a") : "—"}</p>{lastOk && <p className="text-xs text-muted">{name.get(lastOk.machineId) ?? ""}</p>}</Card>
+      </div>
       <AutoFilterForm className="mb-4 flex flex-wrap items-center gap-2">
         <select name="machine" defaultValue={sp.machine ?? ""} className="input h-9 w-48" aria-label="Machine"><option value="">All machines</option>{machines.map((m) => <option key={m.id} value={m.id}>{m.name ?? m.serial}</option>)}</select>
         <select name="errors" defaultValue={sp.errors ?? ""} className="input h-9 w-40" aria-label="Result"><option value="">All results</option><option value="1">Errors only</option></select>
@@ -41,7 +53,7 @@ export default async function MachineFetchesPage({ searchParams }: { searchParam
               <tbody className="divide-y divide-line">
                 {rows.map((r) => (
                   <tr key={r.id} className="align-top hover:bg-canvas/40">
-                    <td className="px-4 py-2.5 font-medium">{name.get(r.machineId) ?? "—"}</td>
+                    <td className="px-4 py-2.5 font-medium"><span className="inline-flex items-center gap-2"><span className={cn("size-2 rounded-full", r.error ? "bg-red-500" : r.endedAt ? "bg-emerald-500" : "bg-amber-400")} />{name.get(r.machineId) ?? "—"}</span></td>
                     <td className="px-4 py-2.5 text-muted">{r.trigger === "cron" ? "Auto" : "Fetch now"}</td>
                     <td className="whitespace-nowrap px-4 py-2.5">{format(r.startedAt, "MMM d, yyyy h:mm a")}</td>
                     <td className="px-4 py-2.5 tabular-nums text-muted">{r.endedAt ? `${differenceInSeconds(r.endedAt, r.startedAt)}s` : "running / cut off"}</td>
