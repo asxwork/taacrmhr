@@ -158,6 +158,8 @@ export const SECTIONS: Section[] = [
   {
     key: "reports",
     tabs: [
+      { href: "/reports/daily", label: "Daily leads", module: "reports.crm" },
+      { href: "/reports/weekly", label: "Weekly & monthly", module: "reports.crm" },
       { href: "/reports/crm", label: "CRM reports", module: "reports.crm" },
       { href: "/reports/targets", label: "Targets", module: "crm.targets" },
       { href: "/reports/lost", label: "Lost reasons", module: "reports.lost" },

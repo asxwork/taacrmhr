@@ -163,6 +163,28 @@ export const TUTORIALS: Tutorial[] = [
     ],
   },
   {
+    key: "daily-leads-report", group: "CRM", module: "reports.crm", title: "Daily leads report (yesterday)", who: "Managers, Super Admins", href: "/reports/daily",
+    summary: "Yesterday's leads in one screen: received, who got them, contacted, and those still sitting in New Request.",
+    steps: [
+      "Reports → Daily leads report opens yesterday. Use Day before / Next day or the date box for any other day.",
+      "The boxes show leads received, contacted (the agent logged any call, WhatsApp, note or meeting, or moved the lead out of New Request), still in New Request and how many agents got leads.",
+      "Assignments: one line per agent with assigned, contacted, still new and an attended bar. Click a name to see their leads; Still in New Request lists every lead nobody has touched yet.",
+      "Copy for WhatsApp copies the report text (WhatsApp opens it directly), and Excel downloads a summary sheet plus every lead.",
+      "Every morning Super Admins and company-wide report viewers get a notification with yesterday's numbers and a link here.",
+    ],
+  },
+  {
+    key: "weekly-monthly-report", group: "CRM", module: "reports.crm", title: "Weekly & monthly report", who: "Managers, Super Admins", href: "/reports/weekly",
+    summary: "A week or a month against the one before: conversion, agents compared, sources and trends.",
+    steps: [
+      "Reports → Weekly & monthly. Pick Weekly or Monthly; Previous / Next move through past weeks or months.",
+      "The boxes show new leads, contacted, site visits, converted, conversion rate and still New Request, each with the change against the week / month before (green better, red worse).",
+      "Charts: new leads per day, and the last 8 weeks (or 6 months) of new leads with a table of conversions and rate.",
+      "Agents compared: new leads, contacted %, still new, site visits, converted and conversion, best first. Click a name for their detailed report.",
+      "Lead sources show leads, converted and conversion per source; Where this week's leads are now shows the stage they're in today.",
+    ],
+  },
+  {
     key: "commissions", group: "CRM", module: "crm.deals", title: "Commission tracker", who: "Agents, managers, accounts", href: "/crm/commissions", chapter: "deals",
     summary: "Each agent's commission on closed deals: waiting for the developer, received, or paid to the agent.",
     steps: [
