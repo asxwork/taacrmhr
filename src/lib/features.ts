@@ -68,6 +68,7 @@ export const FEATURES = [
   { key: "calls-phone", label: "Calls: phone system", group: "CRM", app: "crm", paths: ["/calls/phone-system"], about: "Softphone / phone line setup" },
   { key: "crm-dailyreport", label: "Daily leads report", group: "CRM", app: "crm", paths: ["/reports/daily"], about: "Yesterday's leads: received, assignments, contacted, still New Request; copy for WhatsApp, Excel, morning notice" },
   { key: "crm-periodreport", label: "Weekly & monthly report", group: "CRM", app: "crm", paths: ["/reports/weekly"], about: "Week / month vs the one before: conversion, agents compared, sources, trends" },
+  { key: "crm-agentreport", label: "Agent report", group: "CRM", app: "crm", paths: ["/reports/agent-report"], about: "One agent in full: score and rank, leads, calls, visits, deals, stages, follow-ups; copy as picture" },
   { key: "crm-reports", label: "CRM reports", group: "CRM", app: "crm", paths: ["/reports/crm"], about: "Sales reports" },
   { key: "crm-agents", label: "Agent performance", group: "CRM", app: "crm", paths: ["/reports/agents"], about: "Per-agent results" },
   { key: "crm-automationhub", label: "Automation hub", group: "CRM", app: "crm", paths: ["/crm/automation"], about: "Lead connections and automatic rules" },

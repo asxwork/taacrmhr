@@ -1,12 +1,12 @@
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { format } from "date-fns";
-import { Info } from "lucide-react";
+import { Info, Trophy, Zap, PhoneCall, AlertTriangle } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { color as stageColor } from "@/lib/crm-shared";
 import { PERIODS, resolvePeriod } from "@/lib/reports";
-import { agentPerformance, STALE_DAYS, type AgentRow } from "@/lib/agent-reports";
+import { agentPerformance, agentScore, scoreTone, STALE_DAYS, type AgentRow } from "@/lib/agent-reports";
 import { cn } from "@/lib/utils";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { AutoFilterForm } from "@/components/auto-filter-form";
@@ -25,11 +25,25 @@ export default async function AgentPerformancePage({ searchParams }: { searchPar
   if (!user.isSuperAdmin) redirect("/no-access");
   const sp = await searchParams;
   const { from, to } = resolvePeriod(sp.period, sp.from, sp.to);
-  const [rows, branches] = await Promise.all([
+  const [rawRows, branches] = await Promise.all([
     agentPerformance(from, to, sp.branch || undefined),
     db.branch.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
   ]);
   const keep = { period: sp.period, from: sp.from, to: sp.to };
+  const rows = rawRows.map((r) => ({ ...r, score: agentScore(r) })).sort((a, b) => b.score - a.score);
+  const detail = (id: string) => hrefWith("/reports/agent-report", { ...keep, id }, {});
+  const active = rows.filter((r) => r.newLeads || r.calls || r.open);
+  const pick = <T,>(arr: T[], f: (x: T) => number) => arr.reduce<T | undefined>((b, x) => (b === undefined || f(x) > f(b) ? x : b), undefined);
+  const top = active[0];
+  const fastest = pick(active.filter((r) => r.avgFirstResponseH !== null), (r) => -(r.avgFirstResponseH ?? 0));
+  const caller = pick(active, (r) => r.calls);
+  const worst = [...active].reverse().find((r) => r.score < 60);
+  const highlights = ([
+    [Trophy, "Top performer", top, top && `Score ${top.score} · ${top.converted} converted`, "text-gold-700 bg-gold-100"],
+    [Zap, "Fastest first response", fastest, fastest && hours(fastest.avgFirstResponseH), "text-sky-700 bg-sky-50"],
+    [PhoneCall, "Most calls", caller, caller && `${caller.calls} calls`, "text-emerald-700 bg-emerald-50"],
+    [AlertTriangle, "Needs help", worst, worst && `Score ${worst.score} · ${worst.neverContacted} never contacted`, "text-red-700 bg-red-50"],
+  ] as const).filter(([, , r]) => r);
   // Leads by stage, per agent: every lead they own now (or only the ones that came in during the period).
   const inPeriod = sp.scope === "period";
   const [stages, stageCounts] = await Promise.all([
@@ -59,7 +73,7 @@ export default async function AgentPerformancePage({ searchParams }: { searchPar
 
   return (
     <>
-      <PageHeader title="Agent performance" eyebrow="Super Admin" description="How each agent is working their leads: first response, calls, follow-up discipline and neglected leads." />
+      <PageHeader title="Agent performance" eyebrow="Super Admin" description="How each agent is working their leads, ranked by score: first response, calls, follow-up discipline and neglected leads. Click an agent for their full report." />
 
       <AutoFilterForm className="mb-6 flex flex-wrap items-end gap-2">
         <select name="period" defaultValue={sp.period ?? "month"} className="input w-40">
@@ -87,6 +101,17 @@ export default async function AgentPerformancePage({ searchParams }: { searchPar
         ))}
       </div>
 
+      {highlights.length > 0 && (
+        <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {highlights.map(([Icon, label, r, sub, tone]) => (
+            <Link key={label} href={detail(r!.id)} className="card flex items-center gap-3 rounded-xl border border-line bg-surface p-4 hover:border-navy-900/30">
+              <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full", tone)}><Icon className="size-5" /></span>
+              <span className="min-w-0"><span className="block text-xs text-muted">{label}</span><span className="block truncate font-semibold">{r!.name}</span><span className="block truncate text-xs text-muted">{sub}</span></span>
+            </Link>
+          ))}
+        </div>
+      )}
+
       <Card className="overflow-hidden">
         {rows.length === 0 ? <EmptyState title="No agents with leads" /> : (
           <div className="overflow-x-auto">
@@ -94,6 +119,7 @@ export default async function AgentPerformancePage({ searchParams }: { searchPar
               <thead className="border-b border-line bg-canvas/60">
                 <tr>
                   <th className="th">Agent</th>
+                  <Th title="0–100: contacting new leads 30, follow-ups on time 25, converting 20, fast first response 15, no neglected leads 10">Score</Th>
                   <Th title="Open leads they own now">Open</Th>
                   <Th title="New leads in the period, and how many have been contacted">New · contacted</Th>
                   <Th title="Average time from a new lead coming in to the first logged call, meeting, visit or email">First response</Th>
@@ -108,7 +134,7 @@ export default async function AgentPerformancePage({ searchParams }: { searchPar
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {rows.map((r) => <AgentLine key={r.id} r={r} href={hrefWith(`/reports/agents/${r.id}`, keep, {})} />)}
+                {rows.map((r, i) => <AgentLine key={r.id} r={r} rank={i + 1} href={detail(r.id)} />)}
               </tbody>
             </table>
           </div>
@@ -141,7 +167,7 @@ export default async function AgentPerformancePage({ searchParams }: { searchPar
                   const u = ownerNames.get(o);
                   return (
                     <tr key={o} className="hover:bg-canvas/60">
-                      <td className="td sticky left-0 whitespace-nowrap bg-surface"><Link href={hrefWith(`/reports/agents/${o}`, keep, {})} className="font-medium text-navy-900 hover:underline dark:text-ink">{u?.name ?? "—"}</Link>{u && !u.active && <span className="ml-1 text-xs text-muted">(inactive)</span>}</td>
+                      <td className="td sticky left-0 whitespace-nowrap bg-surface"><Link href={detail(o)} className="font-medium text-navy-900 hover:underline dark:text-ink">{u?.name ?? "—"}</Link>{u && !u.active && <span className="ml-1 text-xs text-muted">(inactive)</span>}</td>
                       {stages.map((st) => { const n = cellOf(o, st.id); return <td key={st.id} className="td text-right tabular-nums">{n ? <Link href={leadsHref(o, st.id)} className="hover:underline">{n}</Link> : <span className="text-muted/50">·</span>}</td>; })}
                       <td className="td text-right font-semibold tabular-nums"><Link href={leadsHref(o)} className="hover:underline">{rowTotal(o)}</Link></td>
                     </tr>
@@ -169,7 +195,7 @@ function Th({ children, title }: { children: React.ReactNode; title: string }) {
   return <th className="th whitespace-nowrap text-right" title={title}><span className="cursor-help border-b border-dotted border-muted/50">{children}</span></th>;
 }
 
-function AgentLine({ r, href }: { r: AgentRow; href: string }) {
+function AgentLine({ r, href, rank }: { r: AgentRow & { score: number }; href: string; rank: number }) {
   const contactedPct = pct(r.contactedNew, r.newLeads);
   const onTimePct = pct(r.onTime, r.followUpsDue);
   const notesPct = pct(r.callsWithNotes, r.calls);
@@ -180,10 +206,12 @@ function AgentLine({ r, href }: { r: AgentRow; href: string }) {
     <tr className="hover:bg-canvas/60">
       <td className="td">
         <Link href={href} className="flex items-center gap-2 font-medium text-navy-900 hover:underline">
+          <span className="w-5 text-right text-xs tabular-nums text-muted">{rank}</span>
           <Avatar name={r.name} className="size-7 text-[10px]" />
           <span>{r.name}{r.branch && <span className="block text-xs font-normal text-muted">{r.branch}</span>}</span>
         </Link>
       </td>
+      <td className="td text-right"><span className={cn("inline-block min-w-10 rounded-full px-2 py-0.5 text-center text-xs font-semibold tabular-nums", scoreTone(r.score))}>{r.score}</span></td>
       {cell(false, false, r.open)}
       {cell((contactedPct ?? 100) < 70, (contactedPct ?? 100) < 90, <>{r.newLeads} · {contactedPct ?? "—"}{contactedPct !== null && "%"}</>)}
       {cell((r.avgFirstResponseH ?? 0) > 24, (r.avgFirstResponseH ?? 0) > 4, hours(r.avgFirstResponseH))}

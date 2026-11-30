@@ -94,3 +94,19 @@ export async function followUpLists(where: Prisma.LeadWhereInput, closedSince?: 
   ]);
   return { neverContacted, noNextStep, stale, overdue, dueToday, closedNoContact };
 }
+
+/**
+ * One 0–100 score per agent for the period, so agents can be ranked: contacting new leads (30), follow-ups on time (25),
+ * converting (20), fast first response (15), and not leaving leads untouched (10). Parts with nothing to measure count
+ * as met, so a quiet period doesn't punish anyone.
+ */
+export function agentScore(r: AgentRow) {
+  const ratio = (a: number, b: number) => (b ? a / b : 1);
+  const contact = ratio(r.contactedNew, r.newLeads);
+  const onTime = ratio(r.onTime, r.followUpsDue);
+  const convert = r.newLeads ? Math.min(1, (r.converted / r.newLeads) / 0.1) : r.converted ? 1 : 0.5; // 10% conversion = full marks
+  const speed = r.avgFirstResponseH === null ? 1 : r.avgFirstResponseH <= 1 ? 1 : r.avgFirstResponseH >= 48 ? 0 : 1 - (r.avgFirstResponseH - 1) / 47;
+  const care = r.open ? 1 - Math.min(1, (r.neverContacted + r.overdueNow) / r.open) : 1;
+  return Math.round(contact * 30 + onTime * 25 + convert * 20 + speed * 15 + care * 10);
+}
+export const scoreTone = (s: number) => (s >= 80 ? "text-emerald-700 bg-emerald-50" : s >= 60 ? "text-amber-800 bg-amber-50" : "text-red-700 bg-red-50");

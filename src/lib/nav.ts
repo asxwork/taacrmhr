@@ -44,7 +44,7 @@ export type AppDef = {
 export const APPS: AppDef[] = [
   {
     key: "crm", name: "CRM", description: "Leads, deals, contacts, calls, inventory", icon: "target", tile: "from-sky-500 to-blue-700",
-    home: "/dashboard", prefixes: ["/dashboard", "/crm", "/calls", "/inventory", "/reports/crm", "/reports/daily", "/reports/weekly", "/reports/agents", "/reports/targets", "/reports/lost", "/reports/activity"], layout: "modules",
+    home: "/dashboard", prefixes: ["/dashboard", "/crm", "/calls", "/inventory", "/reports/crm", "/reports/daily", "/reports/weekly", "/reports/agent-report", "/reports/agents", "/reports/targets", "/reports/lost", "/reports/activity"], layout: "modules",
     keeps: ["/me/attendance"],
     // Like HR: each module is an icon on the rail, its screens (and sub-menus) in the panel.
     groups: [
@@ -117,6 +117,7 @@ export const APPS: AppDef[] = [
         items: [
           { href: "/reports/daily", label: "Daily leads report", icon: "calendar", module: "reports.crm" },
           { href: "/reports/weekly", label: "Weekly & monthly", icon: "trending", module: "reports.crm" },
+          { href: "/reports/agent-report", label: "Agent report", icon: "user", module: "reports.crm" },
           { href: "/reports/crm", label: "CRM reports", icon: "chart", module: "reports.crm" },
           { href: "/reports/targets", label: "Targets", icon: "target", module: "crm.targets" },
           { href: "/reports/lost", label: "Lost reasons", icon: "ban", module: "reports.lost" },
