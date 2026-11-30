@@ -379,3 +379,10 @@ a, button, label, summary, select { touch-action: manipulation; }
 /* Speed: pages and card grids show at once (the entrance animations added ~¼ s of perceived delay everywhere). */
 .anim-page { animation-duration: 120ms; }
 .stagger > * { animation: none !important; }
+
+/* AMS calendar (components/date-picker-host.tsx) replaces the browser's on desktop: its icon, ours instead. */
+html[data-ams-calendar] input:is([type="date"], [type="datetime-local"], [type="month"]):not([data-native])::-webkit-calendar-picker-indicator { display: none; }
+html[data-ams-calendar] input:is([type="date"], [type="datetime-local"], [type="month"]):not([data-native]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4.5' width='18' height='16' rx='2.5'/%3E%3Cpath d='M3 9.5h18M8 3v3M16 3v3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.6rem center; background-size: 16px; padding-right: 2rem; cursor: pointer;
+}

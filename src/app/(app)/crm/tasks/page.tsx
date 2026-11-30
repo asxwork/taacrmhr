@@ -4,7 +4,7 @@ import {
   addDays, addMonths, eachDayOfInterval, endOfDay, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, parse, startOfDay,
   startOfMonth, startOfWeek, subDays, subMonths,
 } from "date-fns";
-import { CalendarDays, ChevronLeft, ChevronRight, ListChecks, Plus } from "lucide-react";
+import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, ListChecks, Plus } from "lucide-react";
 import { db } from "@/lib/db";
 import { can, requirePermission, scopeWhere } from "@/lib/permissions";
 import { TIMELINE_INCLUDE, assignableUsers, editableActivityIds, usersInScope } from "@/lib/crm";
@@ -19,7 +19,7 @@ import { fmtPhone, telHref } from "@/lib/crm-shared";
 
 export const metadata = { title: "Tasks & Calendar" };
 
-type SP = { view?: string; who?: string; month?: string; new?: string; all?: string };
+type SP = { view?: string; who?: string; month?: string; new?: string; all?: string; day?: string; week?: string };
 
 const RELATED = {
   lead: { select: { id: true, name: true, phone: true } },
@@ -47,8 +47,8 @@ function context(a: Related, mode: PhoneMode = "full") {
 export default async function TasksPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requirePermission("crm.activities");
   const sp = await searchParams;
-  const view = sp.view === "calendar" ? "calendar" : "day";
-  const keep = { view: sp.view, who: sp.who, month: sp.month };
+  const view = sp.view === "calendar" ? "calendar" : sp.view === "week" ? "week" : "day";
+  const keep = { view: sp.view, who: sp.who, month: sp.month, week: sp.week };
   const path = "/crm/tasks";
 
   const [scope, people] = await Promise.all([scopeWhere(user, "crm.activities"), usersInScope(user, "crm.activities", "view")]);
@@ -94,56 +94,75 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       </div>
     );
   } else {
+    // Month or week: the grid, a colour per kind, overdue in red; pick a day to see its list on the side.
     const month = sp.month ? parse(sp.month, "yyyy-MM", now) : now;
-    const gridStart = startOfWeek(startOfMonth(month), { weekStartsOn: 1 });
-    const gridEnd = endOfWeek(endOfMonth(month), { weekStartsOn: 1 });
-    const items = await db.activity.findMany({
-      where: { ...base, dueAt: { gte: gridStart, lte: gridEnd } },
-      include: RELATED,
-      orderBy: { dueAt: "asc" },
-    });
+    const weekOf = sp.week ? parse(sp.week, "yyyy-MM-dd", now) : now;
+    const gridStart = view === "week" ? startOfWeek(weekOf, { weekStartsOn: 1 }) : startOfWeek(startOfMonth(month), { weekStartsOn: 1 });
+    const gridEnd = view === "week" ? endOfWeek(weekOf, { weekStartsOn: 1 }) : endOfWeek(endOfMonth(month), { weekStartsOn: 1 });
+    const phoneMode = (await fieldAccess(user))["lead.phone"] as PhoneMode;
+    const items = await db.activity.findMany({ where: { ...base, dueAt: { gte: gridStart, lte: gridEnd } }, include: { ...TIMELINE_INCLUDE, ...RELATED }, orderBy: { dueAt: "asc" } });
     const days = eachDayOfInterval({ start: gridStart, end: gridEnd });
+    const picked = sp.day ? parse(sp.day, "yyyy-MM-dd", now) : view === "week" ? null : now;
+    const dayList = picked ? items.filter((a) => isSameDay(a.dueAt!, picked)) : [];
+    const editable = dayList.length ? await editableActivityIds(user, dayList.map((a) => a.id)) : new Set<string>();
+    const tone = (a: (typeof items)[number]) => a.doneAt ? "bg-canvas text-muted line-through" : a.dueAt! < now ? "bg-red-50 text-red-700 ring-1 ring-inset ring-red-200" : a.type === "visit" ? "bg-teal-50 text-teal-800" : a.type === "meeting" ? "bg-violet-50 text-violet-800" : a.type === "call" ? "bg-sky-50 text-sky-800" : "bg-gold-100 text-gold-700";
+    const prev = view === "week" ? { week: format(subDays(gridStart, 7), "yyyy-MM-dd") } : { month: format(subMonths(month, 1), "yyyy-MM") };
+    const next = view === "week" ? { week: format(addDays(gridStart, 7), "yyyy-MM-dd") } : { month: format(addMonths(month, 1), "yyyy-MM") };
+    const counts = { open: items.filter((a) => !a.doneAt).length, late: items.filter((a) => !a.doneAt && a.dueAt! < now).length, done: items.filter((a) => a.doneAt).length };
     body = (
-      <Card className="overflow-hidden">
-        <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <Link href={hrefWith(path, keep, { month: format(subMonths(month, 1), "yyyy-MM") })} className="rounded p-1 text-muted hover:bg-canvas"><ChevronLeft className="size-4" /></Link>
-          <span className="font-medium">{format(month, "MMMM yyyy")}</span>
-          <Link href={hrefWith(path, keep, { month: format(addMonths(month, 1), "yyyy-MM") })} className="rounded p-1 text-muted hover:bg-canvas"><ChevronRight className="size-4" /></Link>
-        </div>
-        <div className="grid grid-cols-7 border-b border-line bg-canvas/60 text-center text-xs font-medium text-muted">
-          {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <div key={d} className="py-2">{d}</div>)}
-        </div>
-        <div className="grid grid-cols-7">
-          {days.map((day) => {
-            const dayItems = items.filter((a) => isSameDay(a.dueAt!, day));
-            return (
-              <div key={day.toISOString()} className={cn("min-h-28 border-b border-r border-line p-1.5 text-xs [&:nth-child(7n)]:border-r-0", !isSameMonth(day, month) && "bg-canvas/50 text-muted")}>
-                <span className={cn("mb-1 inline-flex size-6 items-center justify-center rounded-full", isSameDay(day, now) && "bg-navy-900 font-medium text-white")}>{format(day, "d")}</span>
-                <ul className="space-y-1">
-                  {dayItems.slice(0, 4).map((a) => {
-                    const ctx = context(a);
-                    return (
-                      <li key={a.id}>
-                        <Link
-                          href={ctx?.href ?? path}
-                          title={`${a.subject}${ctx ? ` · ${ctx.label}` : ""}`}
-                          className={cn(
-                            "block truncate rounded px-1.5 py-0.5",
-                            a.doneAt ? "bg-canvas text-muted line-through" : a.type === "visit" ? "bg-teal-50 text-teal-800" : a.type === "meeting" ? "bg-violet-50 text-violet-800" : "bg-gold-100 text-gold-700",
-                          )}
-                        >
-                          {format(a.dueAt!, "HH:mm")} {a.subject}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                  {dayItems.length > 4 && <li className="px-1.5 text-muted">+{dayItems.length - 4} more</li>}
-                </ul>
-              </div>
-            );
-          })}
-        </div>
-      </Card>
+      <div className={cn("grid grid-cols-1 gap-6", picked && "xl:grid-cols-[minmax(0,1fr)_360px]")}>
+        <Card className="overflow-hidden">
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+            <div className="flex items-center gap-1">
+              <Link href={hrefWith(path, keep, { ...prev, day: undefined })} aria-label="Previous" className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas"><ChevronLeft className="size-4" /></Link>
+              <Link href={hrefWith(path, keep, { ...next, day: undefined })} aria-label="Next" className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas"><ChevronRight className="size-4" /></Link>
+            </div>
+            <span className="font-display text-lg font-semibold">{view === "week" ? `${format(gridStart, "d MMM")} – ${format(gridEnd, "d MMM yyyy")}` : format(month, "MMMM yyyy")}</span>
+            <Link href={hrefWith(path, keep, { month: undefined, week: undefined, day: undefined })} className="rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-canvas">Today</Link>
+            <span className="ml-auto flex flex-wrap items-center gap-3 text-[11px] text-muted">
+              <span>{counts.open} open{counts.late ? <b className="ml-1 font-medium text-red-600">· {counts.late} overdue</b> : null} · {counts.done} done</span>
+              {([["bg-gold-400", "Task"], ["bg-sky-400", "Call"], ["bg-violet-400", "Meeting"], ["bg-teal-400", "Site visit"], ["bg-red-400", "Overdue"]] as const).map(([c, l]) => <span key={l} className="flex items-center gap-1"><span className={cn("size-2 rounded-full", c)} />{l}</span>)}
+            </span>
+          </div>
+          <div className="grid grid-cols-7 border-b border-line bg-canvas/60 text-center text-xs font-medium text-muted">
+            {days.slice(0, 7).map((d) => <div key={d.toISOString()} className="py-2">{format(d, view === "week" ? "EEE d" : "EEE")}</div>)}
+          </div>
+          <div className="grid grid-cols-7">
+            {days.map((day) => {
+              const dayItems = items.filter((a) => isSameDay(a.dueAt!, day));
+              const max = view === "week" ? 12 : 3, sel = picked && isSameDay(day, picked), weekend = [0, 6].includes(day.getDay());
+              return (
+                <div key={day.toISOString()} className={cn("group border-b border-r border-line p-1.5 text-xs [&:nth-child(7n)]:border-r-0", view === "week" ? "min-h-[26rem]" : "min-h-28", view === "calendar" && !isSameMonth(day, month) && "bg-canvas/50 text-muted", weekend && "bg-canvas/30", sel && "bg-navy-900/[0.04] ring-2 ring-inset ring-navy-900/30")}>
+                  <Link href={hrefWith(path, keep, { day: format(day, "yyyy-MM-dd") })} scroll={false} className="mb-1 flex items-center justify-between rounded px-0.5 hover:bg-canvas">
+                    <span className={cn("inline-flex size-6 items-center justify-center rounded-full", isSameDay(day, now) && "bg-navy-900 font-medium text-white")}>{format(day, "d")}</span>
+                    {dayItems.length > 0 && <span className="text-[10px] text-muted">{dayItems.length}</span>}
+                  </Link>
+                  <ul className="space-y-1">
+                    {dayItems.slice(0, max).map((a) => {
+                      const ctx = context(a);
+                      return (
+                        <li key={a.id}>
+                          <Link href={ctx?.href ?? hrefWith(path, keep, { day: format(day, "yyyy-MM-dd") })} title={`${format(a.dueAt!, "h:mm a")} · ${a.subject}${ctx ? ` · ${ctx.label}` : ""}`} className={cn("block truncate rounded-md px-1.5 py-1", tone(a))}>
+                            <span className="font-medium tabular-nums">{format(a.dueAt!, "HH:mm")}</span> {view === "week" && ctx ? <><span className="font-medium">{ctx.label}</span> · </> : null}{a.subject}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                    {dayItems.length > max && <li><Link href={hrefWith(path, keep, { day: format(day, "yyyy-MM-dd") })} scroll={false} className="px-1.5 text-navy-900 hover:underline">+{dayItems.length - max} more</Link></li>}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+        {picked && (
+          <Card className="h-fit p-5 xl:sticky xl:top-4">
+            <h2 className="mb-1 font-semibold">{isSameDay(picked, now) ? "Today" : format(picked, "EEEE d MMMM")}</h2>
+            <p className="mb-3 text-xs text-muted">{dayList.length ? `${dayList.filter((a) => !a.doneAt).length} open · ${dayList.filter((a) => a.doneAt).length} done` : "Nothing planned this day."}</p>
+            {dayList.length > 0 && <Timeline items={dayList.map((a) => ({ ...a, context: context(a, phoneMode) }))} path={path} editableIds={editable} canDelete={can(user, "crm.activities", "delete")} myId={user.id} />}
+          </Card>
+        )}
+      </div>
     );
   }
 
@@ -160,8 +179,11 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
               <Link href={hrefWith(path, keep, { view: undefined })} className={cn("flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm", view === "day" ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-ink")}>
                 <ListChecks className="size-4" /> My day
               </Link>
-              <Link href={hrefWith(path, keep, { view: "calendar" })} className={cn("flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm", view === "calendar" ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-ink")}>
-                <CalendarDays className="size-4" /> Calendar
+              <Link href={hrefWith(path, keep, { view: "week", day: undefined })} className={cn("flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm", view === "week" ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-ink")}>
+                <CalendarRange className="size-4" /> Week
+              </Link>
+              <Link href={hrefWith(path, keep, { view: "calendar", day: undefined })} className={cn("flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm", view === "calendar" ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-ink")}>
+                <CalendarDays className="size-4" /> Month
               </Link>
             </div>
             {can(user, "crm.activities", "create") && (
