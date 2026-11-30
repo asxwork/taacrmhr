@@ -1,4 +1,7 @@
 import Link from "@/components/link";
+import { disabledFeatures } from "@/lib/features";
+import { vaultAccess } from "@/lib/vault";
+import { VaultSection } from "@/components/hr/vault-section";
 import { ListLink } from "@/components/list-memory";
 import type { Prisma } from "@prisma/client";
 import { exitReasons } from "@/lib/exit-reasons";
@@ -200,6 +203,8 @@ export default async function EmployeePage({ params, searchParams }: { params: P
     </div>
   );
 
+  // Password vault (HR → Password vault permission, the employee, Super Admins).
+  const vaultTab = (await disabledFeatures()).has("hr-vault") || !(await vaultAccess(user, emp, "view")) ? null : <VaultSection user={user} emp={emp} />;
   return (
     <>
       <ListLink href={sp.from === "users" ? "/settings/users" : "/hr/employees"} className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
@@ -212,6 +217,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
         actions={actions || undefined} banner={banner} initialTab={sp.tab ?? "info"} docsTab={documents} userTab={userTab}
         extraTabs={[
           { key: "history", label: "History", count: emp.events.length, content: history },
+          ...(vaultTab ? [{ key: "credentials", label: "Credentials", content: vaultTab }] : []),
           { key: "checklist", label: "Checklists", count: emp.checklist.filter((c) => !c.doneAt).length || undefined, content: checklists },
         ]}
       />

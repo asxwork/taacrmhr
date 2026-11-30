@@ -2891,3 +2891,35 @@ model LeadEvent {
   @@index([leadId, at])
   @@index([kind, at])
 }
+
+/// HR password vault: a work login kept on an employee's profile. The password (and notes) are encrypted
+/// (AES-256-GCM, server-only key), shown only after the viewer re-enters their own AMS password, and every
+/// reveal / copy / change is written to CredentialLog.
+model EmployeeCredential {
+  id          String   @id @default(cuid())
+  employeeId  String
+  title       String
+  username    String?
+  url         String?
+  secret      String // @text
+  notes       String? // @text
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([employeeId])
+}
+
+model CredentialLog {
+  id           String   @id @default(cuid())
+  credentialId String?
+  employeeId   String
+  userId       String?
+  userName     String?
+  action       String
+  title        String?
+  ip           String?
+  at           DateTime @default(now())
+
+  @@index([employeeId, at])
+}

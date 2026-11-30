@@ -11,6 +11,9 @@ import { Badge, Card } from "@/components/ui";
 import { DocumentForm } from "../hr/employees/forms";
 import { uploadDocument } from "../hr/employees/actions";
 import { SafeImg } from "@/components/safe-img";
+import { getCurrentUser } from "@/lib/auth";
+import { disabledFeatures } from "@/lib/features";
+import { VaultSection } from "@/components/hr/vault-section";
 
 /** Self-service: the signed-in user's own employee record, documents and change requests. */
 export async function MyEmployment({ userId, tab }: { userId: string; tab?: string }) {
@@ -24,6 +27,7 @@ export async function MyEmployment({ userId, tab }: { userId: string; tab?: stri
   ]);
   if (!p) return null;
   const { emp } = p;
+  const me = await getCurrentUser();
 
   const latest = (type: string) => emp.documents.find((d) => d.type === type);
   const fileInput = "block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-navy-900 file:px-3 file:py-1.5 file:text-white";
@@ -33,6 +37,7 @@ export async function MyEmployment({ userId, tab }: { userId: string; tab?: stri
       <ProfileView
         p={p} options={options} canEdit={false} canSalary={false} showSalary initialTab={tab ?? "info"}
         self
+        extraTabs={me && !(await disabledFeatures()).has("hr-vault") ? [{ key: "credentials", label: "My work logins", content: <VaultSection user={me} emp={{ id: emp.id, userId: emp.userId, branchId: emp.branchId }} /> }] : undefined}
         banner={
           <p className="mb-4 rounded-lg border border-line bg-surface px-4 py-2.5 text-sm text-muted">
             Your profile shows what HR has on record. To change your picture or any detail, edit it and press “Send to HR for approval”; it updates once HR approves.

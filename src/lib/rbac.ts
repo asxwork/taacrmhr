@@ -60,6 +60,7 @@ export const MODULES: readonly ModuleDef[] = [
   { key: "hr.feed", label: "Announcements & kudos", group: "HR", actions: ["create", "delete"], scoped: false },
   { key: "hr.orgchart", label: "Org chart", group: "HR", actions: ["view"], scoped: false },
   { key: "hr.exit", label: "Exit interviews", group: "HR", actions: ["view", "edit"], scoped: true },
+  { key: "hr.vault", label: "Password vault (employees' work logins)", group: "HR", actions: ["view", "create", "edit", "delete"], scoped: true },
   { key: "calls", label: "Calls (calling centre)", group: "CRM", actions: [...CRUD, "assign", "listen"], scoped: true },
   { key: "finance", label: "Finance: dashboard, entries & money holders", group: "Finance", actions: [...CRUD, "import", "approve"], scoped: true },
   { key: "finance.personal", label: "Finance: Sir personal expenses", group: "Finance", actions: [...CRUD], scoped: false },

@@ -771,6 +771,17 @@ export const TUTORIALS: Tutorial[] = [
     ],
   },
   {
+    key: "password-vault", group: "HR", title: "Password vault (work logins)", who: "HR, Super Admins, every employee for their own", href: "/hr/employees",
+    summary: "Each employee's work logins (portals, email, Wi-Fi…) on their profile, encrypted, shown only after re-entering your password, every access recorded.",
+    steps: [
+      "Open an employee → Credentials tab (employees see their own under My profile → My work logins).",
+      "+ Add a work login: what it's for, username, password, website and notes. The password and notes are encrypted before they're saved.",
+      "Reveal or Copy: AMS asks for your own AMS password once, then stays open for 10 minutes. Edit changes the details (leave the password empty to keep it); the bin deletes it.",
+      "Access log lists who added, revealed, copied, changed or deleted each login, when, and from which internet address.",
+      "Who can see it: the employee, Super Admins, and roles given HR → Password vault (Settings → Roles), limited to their scope (own team / branch / all).",
+    ],
+  },
+  {
     key: "interviews", group: "HR", module: "hr.recruitment", title: "Interview scheduler and scorecards", who: "HR, managers, interviewers", href: "/hr/recruitment/interviews",
     summary: "Book interviews with a time, length and place or video link, invite the candidate, and score them afterwards.",
     steps: [

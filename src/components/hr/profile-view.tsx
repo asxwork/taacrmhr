@@ -335,7 +335,9 @@ export function ProfileView({ p, options, canEdit, canSalary, showSalary, action
     { key: "job", label: "Job & Pay", content: stack(employment, salary, f.bank === "hidden" ? null : banks, assets) },
     { key: "documents", label: "Documents", count: (f.docs === "hidden" ? 0 : emp.documents.length + emp.letters.length) + emp.qualifications.length || undefined, content: stack(documents, qualifications) },
     { key: "time", label: "Time off & Attendance", content: policies },
-    ...(extraTabs.length ? [{ key: "history", label: "History", count: extraTabs.reduce((n, t) => n + (t.count ?? 0), 0) || undefined, content: stack(...extraTabs.map((t) => t.content)) }] : []),
+    ...(extraTabs.filter((t) => t.key !== "credentials").length ? [{ key: "history", label: "History", count: extraTabs.filter((t) => t.key !== "credentials").reduce((n, t) => n + (t.count ?? 0), 0) || undefined, content: stack(...extraTabs.filter((t) => t.key !== "credentials").map((t) => t.content)) }] : []),
+    // The password vault keeps a tab of its own.
+    ...extraTabs.filter((t) => t.key === "credentials"),
   ];
   // Links to the old tab names still open the right tab.
   const OLD: Record<string, string> = { employment: "job", salary: "job", banks: "job", assets: "job", contact: "info", user: "info", relatives: "info", qualifications: "documents", policies: "time", checklist: "history" };
