@@ -159,6 +159,8 @@ export const TUTORIALS: Tutorial[] = [
       "Deals → Closed deals lists them newest first with the property, value, commission and closing date. All deals also shows older open and lost deals, with the board.",
       "Open a deal: the Commission form card shows unit no., community, project, developer, value, commission (% and amount), the agent's and company's share in rupees, other agents and the payment structure. Edit commission form changes it.",
       "A unit picked from Inventory is linked and marked sold.",
+      "Import Excel (Deals page): choose an .xlsx or .csv of closed deals, check which column is the client, phone, value, commission %, agent, closing date, project, unit…, pick a default agent and press Import. Each row becomes a closed deal with its commission form; importing the same file again skips deals already there.",
+      "Closed deals show the commission status under the commission: Waiting for developer, Received · to release, or Released to agent.",
       "Payments: create a payment plan (down payment + installments), then record each payment as it comes in.",
     ],
   },
@@ -190,7 +192,8 @@ export const TUTORIALS: Tutorial[] = [
     steps: [
       "Deals → Commissions lists every closed deal with a commission amount, with the agent's share (commission × agent %).",
       "The three boxes at the top add up what's waiting for the developer, received but not yet paid to agents, and paid. Press a box to see only those deals; filter by agent or year.",
-      "Managers: when the developer or client pays the company, press Mark received. When the agent gets their money, type the amount (empty = their share) and press Mark paid; the agent gets a notification. Undo puts it back.",
+      "Managers: when the developer or client pays the company, press Mark received. To pay the agent press Release commission: type the amount (empty = their share), choose the money holder that pays and the date, then Release and record in Finance. The agent is notified and an expense “Commission: <deal>” is added to Finance (category Commissions) automatically. Undo removes it again.",
+      "You can also release from the deal itself: its Commission form card shows the status (closed → received → released) with the same buttons and a link to the Finance entry.",
       "Agents see only their own deals, so they always know what's pending.",
     ],
   },

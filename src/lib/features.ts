@@ -43,6 +43,7 @@ export const FEATURES = [
   { key: "crm-followups", label: "Follow-ups", group: "CRM", app: "crm", paths: ["/crm/follow-ups"], about: "Follow-ups due and overdue" },
   { key: "crm-tasks", label: "Tasks & calendar", group: "CRM", app: "crm", paths: ["/crm/tasks"], about: "Tasks and the calendar" },
   { key: "crm-focus", label: "Focus", group: "CRM", app: "crm", paths: ["/crm/focus"], about: "One lead at a time, best first" },
+  { key: "crm-dealimport", label: "Import deals from Excel", group: "CRM", app: "crm", paths: ["/crm/deals/import"], about: "Bring closed deals in from a spreadsheet with their commission form" },
   { key: "crm-deals", label: "Deals", group: "CRM", app: "crm", paths: ["/crm/deals"], about: "Closed deals with their commission form (and older open deals)" },
   { key: "crm-commissions", label: "Commission tracker", group: "CRM", app: "crm", paths: ["/crm/commissions"], about: "Each agent's commission on closed deals: pending, received from the developer, paid to the agent" },
   { key: "crm-contacts", label: "Contacts & companies", group: "CRM", app: "crm", paths: ["/crm/contacts"], about: "People and companies" },

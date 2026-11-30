@@ -4,7 +4,9 @@ import { fmtPhone, telHref } from "@/lib/crm-shared";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MessageCircle, Pencil, Phone, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { db } from "@/lib/db";
-import { can, requirePermission, scopeMatcher, scopeWhere } from "@/lib/permissions";
+import { can, requirePermission, scopeFor, scopeMatcher, scopeWhere } from "@/lib/permissions";
+import { ReleaseCommission } from "@/components/crm/release-commission";
+import { markCommission } from "../../commissions/actions";
 import { TIMELINE_INCLUDE, assignableUsers, editableActivityIds, fmtPKR } from "@/lib/crm";
 import { fmtDate } from "@/lib/utils";
 import { unitStatus, unitWhere } from "@/lib/inventory";
@@ -84,6 +86,12 @@ export default async function DealPage({ params, searchParams }: { params: Promi
   const showValue = (await fieldAccess(user))["deal.value"] !== "hidden";
   const commission = showValue ? deal.commissionAmount ?? (deal.value && deal.commissionPct ? (deal.value * deal.commissionPct) / 100 : null) : null;
   const pctTxt = (n: number | null) => (n == null ? null : `${n}%`);
+  // Commission status and release (managers who see all deals; releasing also needs Finance access).
+  const manager = (user.isSuperAdmin || scopeFor(user, "crm.deals", "edit") === "all") && deal.stage.kind === "won";
+  const canRelease = manager && (user.isSuperAdmin || can(user, "finance", "create"));
+  const holders = canRelease && !deal.agentPaidAt ? await db.finAccount.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [];
+  const share = commission != null ? Math.round((commission * (deal.agentSharePct ?? 100)) / 100) : null;
+  const cState = deal.agentPaidAt ? "paid" : deal.commissionReceivedAt ? "received" : "pending";
   const wa = deal.contact?.phoneKey?.replace(/^0/, "92");
 
   return (
@@ -205,6 +213,21 @@ export default async function DealPage({ params, searchParams }: { params: Promi
               ]}
             />
             {canEdit && <Link href={`${path}?edit=1`} scroll={false} className="mt-3 inline-block text-xs font-medium text-navy-900 hover:underline dark:text-ink">Edit commission form</Link>}
+            {deal.stage.kind === "won" && showValue && commission != null && (
+              <div className="mt-4 border-t border-line pt-3">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Commission status</h3>
+                <ol className="mb-3 space-y-1.5 text-sm">
+                  <li className="flex items-center gap-2"><span className="size-2 rounded-full bg-emerald-500" /> Deal closed {deal.closedAt ? fmtDate(deal.closedAt) : ""} · commission {fmtPKR(commission)}</li>
+                  <li className="flex items-center gap-2"><span className={`size-2 rounded-full ${deal.commissionReceivedAt ? "bg-emerald-500" : "bg-line"}`} /> {deal.commissionReceivedAt ? `Received from developer / client ${fmtDate(deal.commissionReceivedAt)}` : "Waiting for the developer / client to pay"}
+                    {manager && !deal.commissionReceivedAt && <form action={markCommission} className="ml-auto"><input type="hidden" name="id" value={id} /><input type="hidden" name="what" value="received" /><button className="rounded-md border border-line px-2 py-0.5 text-xs hover:bg-canvas">Mark received</button></form>}
+                  </li>
+                  <li className="flex items-center gap-2"><span className={`size-2 rounded-full ${deal.agentPaidAt ? "bg-emerald-500" : "bg-line"}`} /> {deal.agentPaidAt ? <>Released to {deal.owner?.name ?? "the agent"}: {fmtPKR(deal.agentPaidAmount)} on {fmtDate(deal.agentPaidAt)}{deal.commissionEntryId && <Link href={`/finance/entries/${deal.commissionEntryId}`} className="ml-1 text-navy-900 hover:underline">· Finance entry</Link>}</> : `Agent's share ${share != null ? fmtPKR(share) : "—"} not released yet`}
+                    {manager && deal.agentPaidAt && <form action={markCommission} className="ml-auto"><input type="hidden" name="id" value={id} /><input type="hidden" name="what" value="unpaid" /><button className="rounded-md px-2 py-0.5 text-xs text-muted hover:bg-canvas">Undo</button></form>}
+                  </li>
+                </ol>
+                {canRelease && !deal.agentPaidAt && <ReleaseCommission dealId={id} share={share} holders={holders} />}
+              </div>
+            )}
           </Card>
           <DealProperty
             dealId={id}

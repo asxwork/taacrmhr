@@ -10,6 +10,7 @@ import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { hrefWith } from "@/components/crm/bits";
 import { markCommission } from "./actions";
+import { ReleaseCommission } from "@/components/crm/release-commission";
 
 export const metadata = { title: "Commissions" };
 
@@ -28,9 +29,10 @@ export default async function CommissionsPage({ searchParams }: { searchParams: 
     ...(sp.owner && { ownerId: sp.owner }),
     ...(year && { closedAt: { gte: new Date(`${year}-01-01`), lt: new Date(`${year + 1}-01-01`) } }),
   };
-  const [all, owners] = await Promise.all([
-    db.deal.findMany({ where, orderBy: [{ closedAt: "desc" }, { updatedAt: "desc" }], take: 1000, select: { id: true, title: true, value: true, closedAt: true, commissionAmount: true, agentSharePct: true, commissionReceivedAt: true, agentPaidAt: true, agentPaidAmount: true, projectName: true, unitNo: true, owner: { select: { id: true, name: true } } } }),
+  const [all, owners, holders] = await Promise.all([
+    db.deal.findMany({ where, orderBy: [{ closedAt: "desc" }, { updatedAt: "desc" }], take: 1000, select: { id: true, title: true, value: true, closedAt: true, commissionAmount: true, agentSharePct: true, commissionReceivedAt: true, agentPaidAt: true, agentPaidAmount: true, commissionEntryId: true, projectName: true, unitNo: true, owner: { select: { id: true, name: true } } } }),
     usersInScope(user, "crm.deals", "view"),
+    manager ? db.finAccount.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
   ]);
   const rows = all.map((d) => ({ d, share: agentShare(d), state: commissionState(d) }));
   const shown = sp.state ? rows.filter((r) => r.state === sp.state) : rows;
@@ -40,7 +42,7 @@ export default async function CommissionsPage({ searchParams }: { searchParams: 
 
   return (
     <>
-      <PageHeader title="Commissions" description={manager ? "Agents' commission on closed deals. Mark it received when the developer pays, then paid when the agent gets it." : "Your commission on closed deals and whether it's been paid."} />
+      <PageHeader title="Commissions" description={manager ? "Agents' commission on closed deals. Mark it received when the developer pays, then Release commission to pay the agent: the payment is recorded in Finance automatically." : "Your commission on closed deals and whether it's been paid."} />
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {(["pending", "received", "paid"] as const).map((st) => (
           <Link key={st} href={hrefWith("/crm/commissions", keep, { state: sp.state === st ? undefined : st })} className={cn("rounded-xl border p-4", sp.state === st ? "border-navy-900" : "border-line bg-white hover:bg-canvas")}>
@@ -75,14 +77,12 @@ export default async function CommissionsPage({ searchParams }: { searchParams: 
                   <td className="px-3 py-2 text-muted">{d.closedAt ? fmtDate(d.closedAt) : "—"}</td>
                   <td className="px-3 py-2 text-right">{fmtPKR(d.commissionAmount)}</td>
                   <td className="px-3 py-2 text-right font-medium">{fmtPKR(state === "paid" ? d.agentPaidAmount ?? share : share)}{d.agentSharePct != null && <span className="block text-xs font-normal text-muted">{d.agentSharePct}%</span>}</td>
-                  <td className="px-3 py-2"><span className={cn("rounded px-2 py-0.5 text-xs", TONE[state])}>{STATE_LABEL[state]}</span>{state === "paid" && d.agentPaidAt && <span className="block text-xs text-muted">{fmtDate(d.agentPaidAt)}</span>}{state === "received" && d.commissionReceivedAt && <span className="block text-xs text-muted">since {fmtDate(d.commissionReceivedAt)}</span>}</td>
+                  <td className="px-3 py-2"><span className={cn("rounded px-2 py-0.5 text-xs", TONE[state])}>{STATE_LABEL[state]}</span>{state === "paid" && d.agentPaidAt && <span className="block text-xs text-muted">{fmtDate(d.agentPaidAt)}{d.commissionEntryId && <> · <Link href={`/finance/entries/${d.commissionEntryId}`} className="hover:underline">Finance entry</Link></>}</span>}{state === "received" && d.commissionReceivedAt && <span className="block text-xs text-muted">since {fmtDate(d.commissionReceivedAt)}</span>}</td>
                   {manager && (
                     <td className="px-3 py-2">
                       <div className="flex flex-wrap justify-end gap-1">
                         {state === "pending" && <form action={markCommission}><input type="hidden" name="id" value={d.id} /><input type="hidden" name="what" value="received" /><button className="rounded-md border border-line px-2 py-1 text-xs hover:bg-canvas">Mark received</button></form>}
-                        {state === "received" && (
-                          <form action={markCommission} className="flex gap-1"><input type="hidden" name="id" value={d.id} /><input type="hidden" name="what" value="paid" /><input name="amount" placeholder={String(share ?? "")} className="w-24 rounded-md border border-line px-2 py-1 text-xs" title="Amount paid (empty = agent share)" /><button className="rounded-md bg-navy-900 px-2 py-1 text-xs text-white">Mark paid</button></form>
-                        )}
+                        {state !== "paid" && <ReleaseCommission dealId={d.id} share={share} holders={holders} compact />}
                         {state === "received" && <form action={markCommission}><input type="hidden" name="id" value={d.id} /><input type="hidden" name="what" value="unreceived" /><button className="rounded-md px-2 py-1 text-xs text-muted hover:bg-canvas" title="Undo received">Undo</button></form>}
                         {state === "paid" && <form action={markCommission}><input type="hidden" name="id" value={d.id} /><input type="hidden" name="what" value="unpaid" /><button className="rounded-md px-2 py-1 text-xs text-muted hover:bg-canvas">Undo paid</button></form>}
                       </div>

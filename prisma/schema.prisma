@@ -393,6 +393,8 @@ model Deal {
   commissionReceivedAt DateTime?
   agentPaidAt          DateTime?
   agentPaidAmount      Float?
+  /// The Finance expense recorded when the commission was released to the agent.
+  commissionEntryId    String?
   lostReason     String?
   notes          String? // @text
   ownerId        String?

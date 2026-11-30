@@ -3,9 +3,9 @@ import { dealTypes } from "@/lib/deal-types";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { startOfMonth, subDays } from "date-fns";
-import { Download, Plus, Search } from "lucide-react";
+import { Download, Plus, Search, Upload } from "lucide-react";
 import { db } from "@/lib/db";
-import { can, requirePermission, scopeMatcher, scopeWhere } from "@/lib/permissions";
+import { can, requirePermission, scopeFor, scopeMatcher, scopeWhere } from "@/lib/permissions";
 import { color, fmtPKR, getPipelines, usersInScope } from "@/lib/crm";
 import { cn, fmtDate } from "@/lib/utils";
 import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
@@ -86,6 +86,9 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
               <LinkButton href={hrefWith("/api/export/deals", { ...keep, pipeline: pipeline.id, view: undefined }, {})} variant="secondary" prefetch={false} title="Download CSV" aria-label="Download CSV">
                 <Download className="size-4" />
               </LinkButton>
+            )}
+            {canCreate && (user.isSuperAdmin || scopeFor(user, "crm.deals", "create") === "all") && (
+              <LinkButton href="/crm/deals/import" variant="secondary"><Upload className="size-4" /> Import Excel</LinkButton>
             )}
             {canCreate && (
               <LinkButton href={hrefWith("/crm/deals/new", { pipeline: sp.pipeline }, {})} prefetch>
@@ -191,7 +194,9 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
                         {show === "all" && <td className="td"><StatusPill name={d.stage.name} colorName={d.stage.color} /></td>}
                         <td className="td text-sm"><span className="block">{[d.unitNo ?? (d.units[0] && unitLabel(d.units[0].unit)), d.projectName].filter(Boolean).join(" · ") || "—"}</span>{d.community && <span className="block text-xs text-muted">{d.community}</span>}</td>
                         <td className="td whitespace-nowrap">{showValue ? fmtPKR(d.value) : "—"}</td>
-                        <td className="td whitespace-nowrap">{showValue ? (d.commissionAmount ?? (d.value && d.commissionPct ? (d.value * d.commissionPct) / 100 : null)) != null ? fmtPKR(d.commissionAmount ?? (d.value! * d.commissionPct!) / 100) : "—" : "—"}</td>
+                        <td className="td whitespace-nowrap">{showValue ? (d.commissionAmount ?? (d.value && d.commissionPct ? (d.value * d.commissionPct) / 100 : null)) != null ? fmtPKR(d.commissionAmount ?? (d.value! * d.commissionPct!) / 100) : "—" : "—"}
+                          {showValue && d.stage.kind === "won" && (d.commissionAmount || d.commissionPct) && <span className={cn("mt-0.5 block w-fit rounded px-1.5 text-[10px] font-medium", d.agentPaidAt ? "bg-emerald-50 text-emerald-700" : d.commissionReceivedAt ? "bg-sky-50 text-sky-700" : "bg-amber-50 text-amber-700")}>{d.agentPaidAt ? "Released to agent" : d.commissionReceivedAt ? "Received · to release" : "Waiting for developer"}</span>}
+                        </td>
                         <td className="td whitespace-nowrap text-muted">{fmtDate(show === "closed" ? d.closedAt : d.expectedClose)}</td>
                         <td className="td text-muted">{d.owner?.name ?? "—"}</td>
                       </tr>
