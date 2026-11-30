@@ -92,6 +92,11 @@ export async function restoreMissingFromBackup(maxZips = 15) {
 
 /** At start-up: if pictures / bills are missing and Google Drive backup is connected, restore them in the background. */
 export async function autoRestoreMissing() {
+  // At most once a day: downloading backups is heavy, and the host restarts the app often.
+  const key = "uploads.autoRestoreAt";
+  const last = await db.setting.findUnique({ where: { key } });
+  if (last && Date.now() - Number(last.value) < 24 * 3_600_000) return null;
+  await db.setting.upsert({ where: { key }, update: { value: String(Date.now()) }, create: { key, value: String(Date.now()) } });
   const { missing } = await missingUploads();
   if (!missing.length) return null;
   const r = await restoreMissingFromBackup().catch((e) => ({ error: String(e) }));

@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { format, startOfDay } from "date-fns";
 import { requirePermission, scopeFor } from "@/lib/permissions";
 import { db } from "@/lib/db";
+import { memo } from "@/lib/memo";
 import { OLD_OUTCOMES, OUTCOMES, outcome } from "@/lib/calls";
 import { fmtPhone } from "@/lib/crm-shared";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
@@ -39,12 +40,15 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     ...(q ? { OR: [{ phone: { contains: q } }, { notes: { contains: q } }, { target: { name: { contains: q } } }] } : {}),
   };
   // Choices for the filters: campaigns I called in (supervisors: all) and, for supervisors, the agents.
-  const usedCamps = (await db.callLog.groupBy({ by: ["campaignId"], where: all ? {} : { agentId: user.id } })).map((g) => g.campaignId).filter((x): x is string => !!x);
+  // These scan the whole call log, so they're kept for 10 minutes; the calls themselves load fresh every time.
   const [logs, total, campaigns, agentList] = await Promise.all([
     db.callLog.findMany({ where, include: { target: { select: { name: true } } }, orderBy: { startedAt: "desc" }, take: LIMIT }),
     db.callLog.count({ where }),
-    db.callCampaign.findMany({ where: { id: { in: usedCamps } }, orderBy: { createdAt: "desc" }, select: { id: true, name: true } }),
-    all ? db.user.findMany({ where: { id: { in: (await db.callLog.groupBy({ by: ["agentId"], where: { startedAt: { gte: new Date(Date.now() - 90 * 86_400_000) } } })).map((g) => g.agentId) } }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : Promise.resolve([] as { id: string; name: string }[]),
+    memo(`callHistCamps:${all ? "all" : user.id}`, 600_000, async () => {
+      const used = (await db.callLog.groupBy({ by: ["campaignId"], where: all ? {} : { agentId: user.id } })).map((g) => g.campaignId).filter((x): x is string => !!x);
+      return db.callCampaign.findMany({ where: { id: { in: used } }, orderBy: { createdAt: "desc" }, select: { id: true, name: true } });
+    }),
+    all ? memo("callHistAgents", 600_000, async () => db.user.findMany({ where: { id: { in: (await db.callLog.groupBy({ by: ["agentId"], where: { startedAt: { gte: new Date(Date.now() - 90 * 86_400_000) } } })).map((g) => g.agentId) } }, orderBy: { name: "asc" }, select: { id: true, name: true } })) : Promise.resolve([] as { id: string; name: string }[]),
   ]);
   const campName = new Map(campaigns.map((c) => [c.id, c.name]));
   const canAdd = canDo(user, "calls", "edit");

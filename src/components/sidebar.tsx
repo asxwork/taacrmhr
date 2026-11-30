@@ -22,7 +22,16 @@ const isActive = (pathname: string, href: string) => {
   return pathname === path || (path !== "/me" && path !== "/hr" && pathname.startsWith(path + "/"));
 };
 
-export function Sidebar({ apps, initialApp, user, unread, urgent = 0, chat = -1, initiallyCollapsed }: Props) {
+export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgent0 = 0, chat: chat0 = -1, initiallyCollapsed }: Props) {
+  // Bell / chat counts: start from the server, then updated live by the notification check (no page reload).
+  const [counts, setCounts] = useState({ unread: unread0, urgent: urgent0, chat: chat0 });
+  useEffect(() => setCounts({ unread: unread0, urgent: urgent0, chat: chat0 }), [unread0, urgent0, chat0]);
+  useEffect(() => {
+    const on = (e: Event) => setCounts((c) => ({ ...c, ...(e as CustomEvent<Partial<typeof c>>).detail }));
+    window.addEventListener("ams:counts", on);
+    return () => window.removeEventListener("ams:counts", on);
+  }, []);
+  const { unread, urgent, chat } = counts;
   const pathname = usePathname();
   const router = useRouter();
   const params = useSearchParams();

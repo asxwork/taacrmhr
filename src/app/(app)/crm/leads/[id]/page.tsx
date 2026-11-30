@@ -41,13 +41,9 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   // Old employee's lead (inactive owner): read-only for everyone but a Super Admin.
   const ownerGone = !!lead.owner && !lead.owner.active;
   const row = { ...lead, ownerActive: lead.owner?.active ?? null };
-  const canEdit = can(user, "crm.leads", "edit") && (await leadChangeMatcher(user, "edit"))(row);
-  const canDelete = can(user, "crm.leads", "delete") && (await leadChangeMatcher(user, "delete"))(row);
-  const canConvert = canEdit && !lead.convertedAt && can(user, "crm.deals", "create");
-  const tab = sp.tab === "units" || sp.tab === "deals" ? sp.tab : "general";
-  const editing = !!sp.edit && canEdit;
-
-  const [statuses, activities, sources, projects, owners, actOwners, pipelines] = await Promise.all([
+  // Everything the page needs, side by side (each is a database trip on the live server).
+  const [editMatch, deleteMatch, statuses, activities, sources, projects, owners, actOwners, pipelines, fields, closedStages, rates] = await Promise.all([
+    leadChangeMatcher(user, "edit"), leadChangeMatcher(user, "delete"),
     db.leadStatus.findMany({ where: { active: true, kind: "open" }, orderBy: { sortOrder: "asc" } }),
     db.activity.findMany({ where: { leadId: id }, include: TIMELINE_INCLUDE, orderBy: { createdAt: "desc" } }),
     db.leadSource.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
@@ -55,14 +51,22 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
     assignableUsers(user, "crm.leads"),
     assignableUsers(user, "crm.activities"),
     db.pipeline.findMany({ orderBy: { sortOrder: "asc" } }),
+    fieldAccess(user),
+    db.leadStatus.findMany({ where: { kind: "junk", active: true }, orderBy: { sortOrder: "asc" } }),
+    import("@/lib/lead-score-data").then((m) => m.sourceRates()),
   ]);
+  const canEdit = can(user, "crm.leads", "edit") && editMatch(row);
+  const canDelete = can(user, "crm.leads", "delete") && deleteMatch(row);
+  const canConvert = canEdit && !lead.convertedAt && can(user, "crm.deals", "create");
+  const tab = sp.tab === "units" || sp.tab === "deals" ? sp.tab : "general";
+  const editing = !!sp.edit && canEdit;
+
   const [editableIds, matches, templates] = await Promise.all([
     editableActivityIds(user, activities.map((a) => a.id)),
     lead.convertedAt || lead.status.kind === "junk" ? [] : matchUnitsForLead(user, lead),
     can(user, "crm.templates") ? disabledFeatures().then((off) => (off.has("templates") ? [] : db.messageTemplate.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, channel: true } }))) : [],
   ]);
   // Field rules: masked/hidden phone, email and budget never reach the page (calls go through the dial link).
-  const fields = await fieldAccess(user);
   const pm = fields["lead.phone"], em = fields["lead.email"], bm = fields["lead.budget"];
   const phoneList = pm === "hidden" ? [] : list(lead.phones, [lead.phone, lead.phone2], "Mobile");
   const emailList = em === "hidden" ? [] : list(lead.emails, [lead.email], "Work");
@@ -79,7 +83,6 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
     ...(em !== "full" && { email: shown(lead.email, em, maskEmail), emails: null }),
     ...(bm === "hidden" && { budgetMin: null, budgetMax: null }),
   };
-  const closedStages = await db.leadStatus.findMany({ where: { kind: "junk", active: true }, orderBy: { sortOrder: "asc" } });
   const closed = !!lead.convertedAt || lead.status.kind === "converted";
   const isJunk = lead.status.kind === "junk";
   const budget = bm === "hidden" ? null : lead.budgetMin && lead.budgetMax && lead.budgetMin !== lead.budgetMax
@@ -95,14 +98,11 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   );
 
   // Lead score (Hot / Warm / Cold) and why.
-  const score = await (async () => {
-    const statuses = await db.leadStatus.findMany({ where: { active: true, kind: "open" }, orderBy: { sortOrder: "asc" }, select: { id: true } });
-    const [rates, done, visit, nextAct] = await Promise.all([
-      (await import("@/lib/lead-score-data")).sourceRates(),
-      db.activity.count({ where: { leadId: lead.id, doneAt: { not: null } } }),
-      db.activity.count({ where: { leadId: lead.id, type: "visit", OR: [{ doneAt: { not: null } }, { checkInAt: { not: null } }] } }),
-      db.activity.findFirst({ where: { leadId: lead.id, doneAt: null, dueAt: { not: null } }, orderBy: { dueAt: "asc" }, select: { dueAt: true } }),
-    ]);
+  // Worked out from the activities already loaded (no extra database trips).
+  const score = (() => {
+    const done = activities.filter((a) => a.doneAt).length;
+    const visit = activities.filter((a) => a.type === "visit" && (a.doneAt || a.checkInAt)).length;
+    const nextAct = activities.filter((a) => !a.doneAt && a.dueAt).sort((a, b) => +a.dueAt! - +b.dueAt!)[0];
     return leadScoreParts({ kind: lead.status.kind, stageIndex: Math.max(0, statuses.findIndex((s) => s.id === lead.statusId)), stageCount: statuses.length, createdAt: lead.createdAt, lastActivityAt: lead.lastActivityAt,
       hasBudget: !!(lead.budgetMin || lead.budgetMax), hasProperty: !!(lead.projectId || lead.unitId), nextDue: nextAct?.dueAt ?? null, sourceRate: lead.sourceId ? rates.get(lead.sourceId) ?? null : null,
       doneActivities: done, visited: visit > 0, fullContact: !!(lead.phone && lead.email) });

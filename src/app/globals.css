@@ -375,3 +375,7 @@ a, button, label, summary, select { touch-action: manipulation; }
   .auto-filter:where(.flex) > :is(select.input, input.input) { width: calc(50% - 0.25rem) !important; flex: 0 0 auto; }
   .auto-filter:where(.flex) > input.input:is([type="text"], [type="search"], :not([type])) { width: 100% !important; }
 }
+
+/* Speed: pages and card grids show at once (the entrance animations added ~¼ s of perceived delay everywhere). */
+.anim-page { animation-duration: 120ms; }
+.stagger > * { animation: none !important; }

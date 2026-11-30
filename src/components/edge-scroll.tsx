@@ -14,6 +14,8 @@ export function EdgeScroll({ target }: { target: RefObject<HTMLElement | null> }
   const wrap = useRef<HTMLDivElement>(null);
   const [can, setCan] = useState({ left: false, right: false });
   const [near, setNear] = useState<"left" | "right" | null>(null);
+  // Where the half-circle sits vertically: at the mouse's height (a long table's middle can be far off screen).
+  const [y, setY] = useState<number | null>(null);
   const speed = useRef(0);
   const frame = useRef<number | null>(null);
 
@@ -33,7 +35,11 @@ export function EdgeScroll({ target }: { target: RefObject<HTMLElement | null> }
     const move = (e: MouseEvent) => {
       const r = el.getBoundingClientRect();
       if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) return setNear(null);
-      setNear(e.clientX - r.left < 90 ? "left" : r.right - e.clientX < 90 ? "right" : null);
+      const side = e.clientX - r.left < 90 ? "left" : r.right - e.clientX < 90 ? "right" : null;
+      setNear(side);
+      // Box taller than the screen: keep the half-circle next to the mouse (not while sliding, so it doesn't jump).
+      if (r.height > window.innerHeight * 0.8 && !speed.current) setY(Math.min(Math.max(e.clientY - r.top, 56), r.height - 56));
+      else if (r.height <= window.innerHeight * 0.8) setY(null);
     };
     const leave = () => setNear(null);
     // Watch the wrapper (box + half-circles): the half-circle sits above the box, so the box alone would think
@@ -63,7 +69,7 @@ export function EdgeScroll({ target }: { target: RefObject<HTMLElement | null> }
   const side = (dir: "left" | "right") => {
     const show = can[dir] && near === dir;
     return (
-      <button type="button" tabIndex={-1} aria-hidden
+      <button type="button" tabIndex={-1} aria-hidden style={y != null ? { top: y } : undefined}
         onMouseMove={hover(dir === "right" ? 1 : -1)} onMouseLeave={stop} onClick={() => target.current?.scrollBy({ left: (dir === "right" ? 1 : -1) * 320, behavior: "smooth" })}
         className={cn("pointer-events-auto absolute top-1/2 z-20 hidden h-28 w-14 -translate-y-1/2 items-center bg-black/25 text-white backdrop-blur-[2px] transition-opacity duration-150 sm:flex",
           dir === "left" ? "left-0 justify-start rounded-r-full pl-2" : "right-0 justify-end rounded-l-full pr-2",

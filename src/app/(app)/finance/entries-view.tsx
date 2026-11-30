@@ -3,6 +3,7 @@ import Link from "@/components/link";
 import { format, parse } from "date-fns";
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Download, Paperclip, Plus, Search, ShieldCheck, Trash2, Copy, Lock, FileText } from "lucide-react";
 import { ProofInputs } from "./proof-inputs";
+import { EdgeScrollBox } from "@/components/edge-scroll-box";
 import { db } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import type { SessionUser } from "@/lib/auth";
@@ -112,7 +113,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
       {sp.party && <p className="mb-3 text-sm">Paid to <b>{sp.party}</b> · <Link href={href({ party: undefined })} className="text-navy-900 hover:underline">show everyone</Link></p>}
       <Card className="overflow-hidden">
         {entries.length === 0 ? <EmptyState title="No entries" description={canAdd ? "Add an expense, money in or a transfer above, or import your Excel sheet." : undefined} /> : (
-          <div className="overflow-x-auto">
+          <EdgeScrollBox>
             <table className="w-full min-w-[880px] text-sm">
               <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted">
                 <tr><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">What</th><th className="px-4 py-2.5">Category</th><th className="px-4 py-2.5">By</th><th className="px-4 py-2.5">To / from</th><th className="px-4 py-2.5 text-right">Amount</th><th className="px-3 py-2.5">Proof</th><th className="w-20" /></tr>
@@ -153,7 +154,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
                 ))}
               </tbody>
             </table>
-          </div>
+          </EdgeScrollBox>
         )}
         {count > PAGE && (
           <div className="flex items-center justify-between border-t border-line px-4 py-3 text-sm">

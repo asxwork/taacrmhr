@@ -29,12 +29,17 @@ export function NotificationPulse({ unread, chat }: { unread: number; chat: numb
         else if (newChat) playAmsSound("chat");
         const changed = d.unread !== s.unread || d.chat !== s.chat;
         seen.current = { unread: d.unread, chat: d.chat, latest: d.latest?.id ?? null };
-        if (changed) router.refresh();
+        // Only the counts change: update the bell and chat badges in place. Reloading the whole page here made
+        // agents' screens refresh in the middle of their work every time a notification arrived.
+        if (changed) {
+          window.dispatchEvent(new CustomEvent("ams:counts", { detail: { unread: d.unread, urgent: d.urgent, chat: d.chat } }));
+          if (/^\/(notifications|chat)/.test(location.pathname)) router.refresh();
+        }
       } catch { /* offline: try again next time */ }
     };
     // First check just records the newest one (no sound for what was already there when the page opened).
     void fetch("/api/notifications/pulse", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((d) => { if (d) seen.current.latest = d.latest?.id ?? null; }).catch(() => {});
-    const t = setInterval(tick, 20_000);
+    const t = setInterval(tick, 30_000);
     const onShow = () => { if (!document.hidden) void tick(); };
     document.addEventListener("visibilitychange", onShow);
     return () => { stop = true; clearInterval(t); document.removeEventListener("visibilitychange", onShow); window.removeEventListener("pointerdown", unlock); window.removeEventListener("keydown", unlock); };
