@@ -7,7 +7,7 @@ import { requireUser, type SessionUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { parseAmount, phoneKey } from "@/lib/crm-shared";
-import { OUTCOMES, applyCallOrder, convertToLead, importNumbers, isCallSupervisor, isCsrAgent, makeBatches, makeSecondRound, parseNumbers, recordOutcome, type Outcome } from "@/lib/calls";
+import { OUTCOMES, applyCallOrder, convertToLead, importNumbers, isCallSupervisor, isCsrAgent, makeBatches, makeSecondRound, makeSecondRoundForBatch, parseNumbers, recordOutcome, type Outcome } from "@/lib/calls";
 import { linkRecording } from "@/lib/softphone";
 import { str, type FormState } from "@/lib/utils";
 
@@ -330,26 +330,35 @@ export async function saveCallOrder(_: FormState, fd: FormData): Promise<FormSta
  * waiting for another try stop coming back (due callbacks stay), their batches show as completed, supervisors are told,
  * and a campaign with nothing left to call becomes done.
  */
+/**
+ * The agent marks one batch (or their numbers given outside a batch) completed. Its not answered / switched off /
+ * wrong numbers come back to them as a new 2nd-round batch in the same campaign (CSR).
+ */
 export async function completeMyNumbers(fd: FormData) {
   const user = await requireUser();
   if (!can(user, "calls", "edit")) return;
   const campaignId = str(fd, "campaignId");
-  const mine = { campaignId, assigneeId: user.id };
+  const batchId = str(fd, "batchId") || null;
+  const mine = { campaignId, assigneeId: user.id, batchId };
   if (await db.callTarget.count({ where: { ...mine, status: "new" } })) return; // still uncalled numbers
   const closed = (await db.callTarget.updateMany({ where: { ...mine, status: "retry" }, data: { status: "done" } })).count;
-  await db.callBatch.updateMany({ where: { campaignId, assigneeId: user.id, completedAt: null }, data: { completedAt: new Date() } });
-  const c = await db.callCampaign.findUnique({ where: { id: campaignId }, select: { name: true, kind: true } });
+  if (batchId) await db.callBatch.updateMany({ where: { id: batchId, assigneeId: user.id, completedAt: null }, data: { completedAt: new Date() } });
+  const [c, batch] = await Promise.all([
+    db.callCampaign.findUnique({ where: { id: campaignId }, select: { name: true, kind: true } }),
+    batchId ? db.callBatch.findUnique({ where: { id: batchId }, select: { name: true } }) : null,
+  ]);
+  const what = batch?.name ?? `numbers in ${c?.name ?? "the campaign"}`;
   const total = await db.callTarget.count({ where: mine });
-  await audit(user.id, "update", "callBatch", campaignId, `${user.name} completed their ${total} number(s) in ${c?.name}${closed ? ` (${closed} not reached closed)` : ""}`);
-  // CSR agents: unanswered, switched-off and wrong numbers come back to them in the campaign's 2nd round.
-  const round = isCsrAgent(user) || c?.kind === "csr" ? await makeSecondRound(campaignId, user.id) : null;
-  if (round?.added) await audit(user.id, "create", "callBatch", round.campaignId, `${round.added} number(s) in ${c?.name} started a 2nd round for ${user.name}`);
+  await audit(user.id, "update", "callBatch", batchId ?? campaignId, `${user.name} completed ${what} (${total} number(s))${closed ? `, ${closed} not reached` : ""}`);
+  const csr = isCsrAgent(user) || c?.kind === "csr";
+  const round = !csr ? null : batchId ? await makeSecondRoundForBatch(batchId, user.id) : await makeSecondRound(campaignId, user.id);
+  if (round?.added) await audit(user.id, "create", "callBatch", round.campaignId, `${round.added} number(s) from ${what} became a 2nd-round batch for ${user.name}`);
   // Nothing left to call anywhere in the campaign: it's done.
   const left = await db.callTarget.count({ where: { campaignId, status: { in: ["new", "retry", "callback"] } } });
   if (!left) await db.callCampaign.update({ where: { id: campaignId }, data: { status: "done" } });
   const { notify } = await import("@/lib/notify");
   const supervisors = await db.user.findMany({ where: { active: true, OR: [{ isSuperAdmin: true }, { roles: { some: { role: { permissions: { some: { module: "calls", action: "assign", scope: "all" } } } } } }] }, select: { id: true } });
-  for (const s of supervisors) if (s.id !== user.id) await notify(s.id, `${user.name} completed their numbers: ${c?.name ?? "campaign"}`, { body: `${total} number(s)${left ? `, ${left} still open in the campaign` : ", campaign finished"}.${round?.added ? ` ${round.added} unanswered / switched-off / wrong number(s) given back to them as a 2nd round in this campaign.` : ""}`, link: `/calls/campaigns/${campaignId}` }).catch(() => {});
+  for (const s of supervisors) if (s.id !== user.id) await notify(s.id, `${user.name} completed ${what}`, { body: `${total} number(s) in ${c?.name ?? "the campaign"}${left ? `, ${left} still open in the campaign` : ", campaign finished"}.${round?.added ? ` ${round.added} not answered / switched off / wrong number(s) given back to them as a new 2nd-round batch.` : ""}`, link: `/calls/campaigns/${campaignId}` }).catch(() => {});
   refresh();
 }
 
@@ -417,10 +426,11 @@ export async function bulkCallLogs(_: FormState, fd: FormData): Promise<FormStat
 }
 
 /** Dialer: which of my campaigns to call from (empty = all of them, in queue order). */
+/** The dialer's picker: all my numbers, one campaign (its id) or one batch ("b:<batchId>"). */
 export async function setDialCampaign(fd: FormData) {
   const user = await requireUser();
   const key = `calls.camp.${user.id}`;
-  const id = str(fd, "campaignId");
+  const id = str(fd, "campaignId").slice(0, 60);
   if (id) await db.setting.upsert({ where: { key }, update: { value: id }, create: { key, value: id } });
   else await db.setting.deleteMany({ where: { key } });
   revalidatePath("/calls");

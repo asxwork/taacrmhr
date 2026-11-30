@@ -39,9 +39,9 @@ export const outcome = (v: string | null | undefined) => OUTCOMES.find((o) => o.
 export const RETRY_AFTER_HOURS = 3;
 
 /** The agent's queue in calling order: due callbacks, new numbers, then retries whose wait is over. */
-export function queueWhere(agentId: string, now = new Date(), campaignId?: string | null): Prisma.CallTargetWhereInput {
+export function queueWhere(agentId: string, now = new Date(), campaignId?: string | null, batchId?: string | null): Prisma.CallTargetWhereInput {
   return {
-    assigneeId: agentId, campaign: { status: "active" }, ...(campaignId ? { campaignId } : {}),
+    assigneeId: agentId, campaign: { status: "active" }, ...(campaignId ? { campaignId } : {}), ...(batchId ? { batchId } : {}),
     OR: [
       { status: "callback", callbackAt: { lte: now } },
       { status: "new" },
@@ -56,8 +56,8 @@ export function queueWhere(agentId: string, now = new Date(), campaignId?: strin
 /** The agent's next number; with campaignId only from that campaign (the campaign picked at the top of the dialer). */
 const pkHour = (d = new Date()) => new Date(+d + 5 * 3_600_000).getUTCHours();
 
-export async function nextTarget(agentId: string, campaignId?: string | null, opts: { bestTime?: boolean } = {}) {
-  const where = queueWhere(agentId, new Date(), campaignId);
+export async function nextTarget(agentId: string, campaignId?: string | null, opts: { bestTime?: boolean; batchId?: string | null } = {}) {
+  const where = queueWhere(agentId, new Date(), campaignId, opts.batchId);
   // Best time to call: callbacks still come first; then retries (and new numbers known from other campaigns) that
   // usually pick up around this hour.
   const callback = await db.callTarget.findFirst({ where: { AND: [where, { status: "callback" }] }, include: { campaign: true, logs: { orderBy: { startedAt: "desc" }, take: 5 } }, orderBy: { callbackAt: "asc" } });
@@ -298,6 +298,32 @@ export const SECOND_ROUND_OUTCOMES = ["not_answered", "busy", "voicemail", "swit
  * A CSR agent completed their numbers in a campaign: their unanswered, switched-off and wrong numbers start a 2nd round
  * in the SAME campaign, given back to them as a new batch. Only first-round numbers move, so there's no 3rd round.
  */
+/**
+ * A completed batch's not answered / busy / switched off / wrong numbers become a new batch for the same agent
+ * ("2nd round · <batch>") in the same campaign. A 2nd-round batch has no further round.
+ */
+export async function makeSecondRoundForBatch(batchId: string, agentId: string) {
+  const b = await db.callBatch.findUnique({ where: { id: batchId }, select: { id: true, name: true, campaignId: true, campaign: { select: { name: true, status: true } } } });
+  if (!b) return null;
+  const rows = await db.callTarget.findMany({
+    where: { batchId, assigneeId: agentId, round: 1, outcome: { in: SECOND_ROUND_OUTCOMES }, status: { in: ["done", "retry"] } },
+    select: { id: true, outcome: true, notes: true, phoneKey: true },
+  });
+  const dnc = new Set((await db.dncNumber.findMany({ where: { phoneKey: { in: rows.map((r) => r.phoneKey) } }, select: { phoneKey: true } })).map((d) => d.phoneKey));
+  const keep = rows.filter((r) => !dnc.has(r.phoneKey));
+  if (!keep.length) return { campaignId: b.campaignId, name: b.campaign.name, added: 0 };
+  const batch = await db.callBatch.create({ data: { campaignId: b.campaignId, name: `2nd round · ${b.name}`.slice(0, 190), assigneeId: agentId } });
+  const labels: Record<string, string> = { not_answered: "Not answered", busy: "Busy", voicemail: "Voicemail", switched_off: "Switched off", wrong_number: "Wrong number" };
+  for (const r of keep) {
+    await db.callTarget.update({ where: { id: r.id }, data: {
+      round: 2, status: "new", attempts: 0, outcome: null, callbackAt: null, batchId: batch.id, givenAt: new Date(),
+      notes: [r.notes, `1st round: ${labels[r.outcome ?? ""] ?? r.outcome}`].filter(Boolean).join("\n"),
+    } });
+  }
+  if (b.campaign.status !== "active") await db.callCampaign.update({ where: { id: b.campaignId }, data: { status: "active" } });
+  return { campaignId: b.campaignId, name: b.campaign.name, added: keep.length, batchName: batch.name };
+}
+
 export async function makeSecondRound(campaignId: string, agentId: string) {
   const c = await db.callCampaign.findUnique({ where: { id: campaignId }, select: { id: true, name: true, status: true } });
   if (!c) return null;

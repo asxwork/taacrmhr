@@ -39,30 +39,38 @@ export default async function DialerPage({ searchParams }: { searchParams: Promi
   // The campaign picked at the top (empty = all my campaigns); forgotten when it's no longer in my queue.
   const [pickRow, queueByCamp] = await Promise.all([
     db.setting.findUnique({ where: { key: `calls.camp.${user.id}` } }),
-    db.callTarget.groupBy({ by: ["campaignId"], where: queueWhere(user.id), _count: true }),
+    db.callTarget.groupBy({ by: ["campaignId", "batchId"], where: queueWhere(user.id), _count: true }),
   ]);
-  const picked = pickRow?.value && queueByCamp.some((r) => r.campaignId === pickRow.value) ? pickRow.value : null;
+  const queueByBatch = queueByCamp;
+  // Picked: a campaign (its id) or one batch ("b:<id>"); forgotten when it's no longer in my queue.
+  const pickedBatch = pickRow?.value?.startsWith("b:") && queueByBatch.some((r) => r.batchId === pickRow.value.slice(2)) ? pickRow.value.slice(2) : null;
+  const picked = pickedBatch ? queueByBatch.find((r) => r.batchId === pickedBatch)!.campaignId : pickRow?.value && queueByBatch.some((r) => r.campaignId === pickRow.value) ? pickRow.value : null;
   const [target, queued, callbacks, s, lastLog, note, modeRow, myCounts, myBatches, lastCalls] = await Promise.all([
-    disabledFeatures().then((off) => nextTarget(user.id, picked, { bestTime: !off.has("calls-besttime") })),
-    db.callTarget.count({ where: queueWhere(user.id, new Date(), picked) }),
+    disabledFeatures().then((off) => nextTarget(user.id, picked, { bestTime: !off.has("calls-besttime"), batchId: pickedBatch })),
+    db.callTarget.count({ where: queueWhere(user.id, new Date(), picked, pickedBatch) }),
     db.callTarget.count({ where: { assigneeId: user.id, status: "callback" } }),
     agentDay(user.id, day.start, day.end),
     db.callLog.findFirst({ where: { agentId: user.id, startedAt: { gte: new Date(Date.now() - 90_000) } }, orderBy: { startedAt: "desc" }, include: { target: { select: { name: true, phone: true, leadId: true } } } }),
     db.callDayNote.findUnique({ where: { agentId_date: { agentId: user.id, date: day.date } } }),
     db.setting.findUnique({ where: { key: `calls.mode.${user.id}` } }),
-    db.callTarget.groupBy({ by: ["campaignId", "status"], where: { assigneeId: user.id }, _count: true }),
-    db.callBatch.findMany({ where: { assigneeId: user.id }, select: { campaignId: true, completedAt: true } }),
+    db.callTarget.groupBy({ by: ["campaignId", "batchId", "status"], where: { assigneeId: user.id }, _count: true }),
+    db.callBatch.findMany({ where: { assigneeId: user.id }, select: { id: true, name: true, campaignId: true, completedAt: true } }),
     db.callLog.findMany({ where: { agentId: user.id }, orderBy: { startedAt: "desc" }, take: 3, include: { target: { select: { name: true } } } }),
   ]);
   // My share of each campaign: how many numbers, how many still never called, and whether I marked it completed.
   const campIds = [...new Set(myCounts.map((r) => r.campaignId))];
   const campNames = new Map((await db.callCampaign.findMany({ where: { id: { in: campIds } }, select: { id: true, name: true, status: true } })).map((c) => [c.id, c]));
-  const mine = campIds.map((id) => {
-    const n = (...st: string[]) => myCounts.filter((r) => r.campaignId === id && st.includes(r.status)).reduce((a, r) => a + r._count, 0);
-    const batches = myBatches.filter((b) => b.campaignId === id);
-    return { id, name: campNames.get(id)?.name ?? "Campaign", total: n("new", "retry", "callback", "done", "dnc"), fresh: n("new"), retry: n("retry"), callback: n("callback"),
-      completed: batches.length > 0 && batches.every((b) => b.completedAt) };
-  }).filter((c) => c.total > 0 && !(c.completed && !c.fresh && !c.retry && !c.callback && campNames.get(c.id)?.status === "done"));
+  const batchById = new Map(myBatches.map((b) => [b.id, b]));
+  // My share, batch by batch (numbers given outside a batch count as one "Other numbers" group per campaign).
+  const groups = [...new Set(myCounts.map((r) => `${r.campaignId}|${r.batchId ?? ""}`))];
+  const mine = groups.map((g) => {
+    const [campaignId, batchId] = g.split("|") as [string, string];
+    const n = (...st: string[]) => myCounts.filter((r) => r.campaignId === campaignId && (r.batchId ?? "") === batchId && st.includes(r.status)).reduce((a, r) => a + r._count, 0);
+    const b = batchId ? batchById.get(batchId) : undefined;
+    return { id: g, campaignId, batchId: batchId || null, campaign: campNames.get(campaignId)?.name ?? "Campaign", name: b?.name ?? "Other numbers",
+      total: n("new", "retry", "callback", "done", "dnc"), fresh: n("new"), retry: n("retry"), callback: n("callback"), completed: !!b?.completedAt, second: !!b?.name.startsWith("2nd round") };
+  }).filter((c) => c.total > 0 && !(c.completed && !c.fresh && !c.callback && campNames.get(c.campaignId)?.status === "done"))
+    .sort((a, b) => a.campaign.localeCompare(b.campaign) || Number(a.completed) - Number(b.completed) || a.name.localeCompare(b.name));
   const mode = modeRow?.value === "landline" ? "landline" : "system";
   const givenBy = target?.givenById ? (await db.user.findUnique({ where: { id: target.givenById }, select: { name: true, isSuperAdmin: true } })) : null;
   let extra: Record<string, string> = {};
@@ -86,24 +94,31 @@ export default async function DialerPage({ searchParams }: { searchParams: Promi
   const { END_REASONS } = await import("@/lib/call-goals");
   const endMissed = goalRows.filter((g) => g.st === "below").map((g) => `${g.l} ${g.n} of ${g.goal.min}`);
   const endChk = off.has("calls-endday") ? null : { missed: endMissed, noLead: s.leads === 0 && s.interested === 0, needsReason: endMissed.length > 0 || (s.leads === 0 && s.interested === 0) };
-  const queueCamps = queueByCamp.map((r) => ({ id: r.campaignId, n: r._count, name: campNames.get(r.campaignId)?.name ?? "Campaign" }));
+  const queueCamps = [...new Set(queueByBatch.map((r) => r.campaignId))].map((id) => ({ id, n: queueByBatch.filter((r) => r.campaignId === id).reduce((a, r) => a + r._count, 0), name: campNames.get(id)?.name ?? "Campaign" }));
+  // Picker: all my numbers, each campaign, and each of its batches when it has more than one.
+  const pickOptions = [{ id: "", label: `All my numbers (${queueCamps.reduce((a, c) => a + c.n, 0)})` }, ...queueCamps.flatMap((c) => {
+    const bs = queueByBatch.filter((r) => r.campaignId === c.id);
+    return [{ id: c.id, label: `${c.name} (${c.n})` }, ...(bs.length > 1 ? bs.map((r) => ({ id: r.batchId ? `b:${r.batchId}` : c.id, label: `   ↳ ${r.batchId ? batchById.get(r.batchId)?.name ?? "Batch" : "Other numbers"} (${r._count})` })).filter((o) => o.id !== c.id) : [])];
+  })];
   const waText = (target?.campaign.waMessage ?? "").replace(/\{\{\s*name\s*\}\}/g, target?.name ?? "").replace(/\{\{\s*agent\s*\}\}/g, user.name);
 
   const myCampaigns = mine.length > 0 && (
     <Card className="p-5">
-      <p className="mb-3 text-xs uppercase tracking-wide text-muted">My campaigns</p>
+      <p className="mb-3 text-xs uppercase tracking-wide text-muted">My batches</p>
       <ul className="space-y-3">
-        {mine.map((c) => {
+        {mine.map((c, i) => {
           const called = c.total - c.fresh;
           return (
             <li key={c.id}>
+              {(i === 0 || mine[i - 1]!.campaignId !== c.campaignId) && <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{c.campaign}</p>}
               <div className="flex items-baseline justify-between gap-2 text-sm"><span className="min-w-0 truncate font-medium">{c.name}</span><span className="shrink-0 tabular-nums text-xs text-muted">{called} / {c.total} called</span></div>
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-canvas"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.round((called / Math.max(1, c.total)) * 100)}%` }} /></div>
               {c.completed ? <p className="mt-1.5 text-xs font-medium text-emerald-700">Completed ✓{c.callback ? ` · ${c.callback} callback(s) still planned` : ""}</p>
                 : c.fresh === 0 ? (
                   <form action={completeMyNumbers} className="mt-2">
-                    <input type="hidden" name="campaignId" value={c.id} />
-                    <button className="h-8 w-full rounded-lg bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700">Mark as completed{c.retry ? ` (${c.retry} not reached start the 2nd round)` : ""}</button>
+                    <input type="hidden" name="campaignId" value={c.campaignId} />
+                    {c.batchId && <input type="hidden" name="batchId" value={c.batchId} />}
+                    <button className="h-8 w-full rounded-lg bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700">Mark as completed{c.retry ? (c.second ? ` (${c.retry} not reached will close)` : ` (${c.retry} not reached → 2nd round batch)`) : ""}</button>
                   </form>
                 ) : <p className="mt-1.5 text-xs text-muted">{c.fresh} not called yet</p>}
             </li>
@@ -236,11 +251,11 @@ export default async function DialerPage({ searchParams }: { searchParams: Promi
         <Card className="mb-4 flex flex-wrap items-start gap-x-8 gap-y-2 border-l-4 border-l-navy-900 px-5 py-3">
           <div className="min-w-[18rem] flex-1">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Campaign</p>
-            {queueCamps.length > 1 ? (
+            {pickOptions.length > 2 ? (
               // Several campaigns: switch here (All = numbers from every campaign, in queue order).
-              <CampaignSwitch key={picked ?? "all"} action={setDialCampaign} value={picked ?? ""} options={[{ id: "", label: `All my campaigns (${queueCamps.reduce((a, c) => a + c.n, 0)})` }, ...queueCamps.map((c) => ({ id: c.id, label: `${c.name} (${c.n})` }))]} />
+              <CampaignSwitch key={pickedBatch ?? picked ?? "all"} action={setDialCampaign} value={pickedBatch ? `b:${pickedBatch}` : picked ?? ""} options={pickOptions} />
             ) : <p className="font-semibold">{target.campaign.name}</p>}
-            {(picked === null && queueCamps.length > 1) && <p className="mt-0.5 text-xs text-muted">This number: <b className="font-medium text-ink">{target.campaign.name}</b></p>}
+            {(!pickedBatch && pickOptions.length > 2) && <p className="mt-0.5 text-xs text-muted">This number: <b className="font-medium text-ink">{target.campaign.name}</b>{target.batchId && batchById.get(target.batchId) ? ` · ${batchById.get(target.batchId)!.name}` : ""}</p>}
             {target.round === 2 && <span className="mt-1 inline-block"><Badge tone="amber">2nd round</Badge></span>}
             {target.bestHour != null && !off.has("calls-besttime") && <p className="mt-1 text-xs text-emerald-700">🕑 Usually picks up around {hourLabel(target.bestHour)}</p>}
             {target.campaign.description && <p className="mt-0.5 whitespace-pre-line text-sm text-muted">{target.campaign.description}</p>}
