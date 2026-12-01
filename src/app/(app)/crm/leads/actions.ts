@@ -8,7 +8,7 @@ import Papa from "papaparse";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
-import { assignableUsers, logSystem, ownerBranch, parseAmount, phoneKey, resolveOwner } from "@/lib/crm";
+import { assignableUsers, fmtPKR, logSystem, ownerBranch, parseAmount, phoneKey, resolveOwner } from "@/lib/crm";
 import { str, type FormState } from "@/lib/utils";
 import { notify } from "@/lib/notify";
 import { nextNumber } from "@/lib/sequence";
@@ -177,17 +177,24 @@ export async function convertLead(_: FormState, fd: FormData): Promise<FormState
   if (!lead) return { error: "Lead not found." };
   if (lead.convertedAt) return { error: "This lead is already converted." };
 
-  // Converting = closing: the deal goes straight to the pipeline's Won stage with the commission form.
+  // A deal is a committed deal: the client paid a token, is finalizing, pays the down payment soon, or has closed.
   const pipeline = await db.pipeline.findUnique({
     where: { id: str(fd, "pipelineId") },
-    include: { stages: { where: { kind: "won" }, orderBy: { sortOrder: "asc" }, take: 1 } },
+    include: { stages: { where: { retired: false, kind: { in: ["open", "won"] } }, orderBy: { sortOrder: "asc" } } },
   });
-  if (!pipeline?.stages[0]) return { error: "This pipeline has no Won stage (Settings → CRM → Deal pipelines)." };
+  if (!pipeline?.stages.length) return { error: "This pipeline has no stages (Settings → CRM → Deal pipelines)." };
+  const stage = pipeline.stages.find((s) => s.id === str(fd, "stageId")) ?? pipeline.stages.find((s) => s.kind === "won")!;
+  const isClosed = stage.kind === "won";
   const title = str(fd, "title") || lead.name;
   const value = parseAmount(str(fd, "value"));
   if (!value) return { error: "Enter the deal value." };
-  const closedAt = str(fd, "closedAt") ? new Date(`${str(fd, "closedAt")}T12:00:00+05:00`) : new Date();
-  if (Number.isNaN(+closedAt)) return { error: "Choose the closing date." };
+  const dayOf = (k: string) => (str(fd, k) ? new Date(`${str(fd, k)}T12:00:00+05:00`) : null);
+  const closedAt = isClosed ? dayOf("closedAt") ?? new Date() : null;
+  if (closedAt && Number.isNaN(+closedAt)) return { error: "Choose the closing date." };
+  const tokenAmount = parseAmount(str(fd, "tokenAmount")), tokenDate = dayOf("tokenDate");
+  const downPaymentAmount = parseAmount(str(fd, "downPaymentAmount")), downPaymentDue = dayOf("downPaymentDue");
+  if (!isClosed && !tokenAmount) return { error: "Enter the token amount the client paid (a deal starts once a token is paid)." };
+  if (/down ?payment/i.test(stage.name) && !downPaymentDue) return { error: "Choose the day the client pays the down payment." };
   const pctRaw = parseFloat(str(fd, "commissionPct"));
   const commissionPct = Number.isFinite(pctRaw) && pctRaw >= 0 && pctRaw <= 100 ? pctRaw : null;
 
@@ -206,7 +213,8 @@ export async function convertLead(_: FormState, fd: FormData): Promise<FormState
   const form = commissionData(fd, value, commissionPct);
   const deal = await db.deal.create({
     data: {
-      title, pipelineId: pipeline.id, stageId: pipeline.stages[0].id, stageChangedAt: closedAt, closedAt, contactId: contact.id, leadId: lead.id, sourceId: lead.sourceId,
+      title, pipelineId: pipeline.id, stageId: stage.id, stageChangedAt: closedAt ?? new Date(), closedAt, contactId: contact.id, leadId: lead.id, sourceId: lead.sourceId,
+      tokenAmount, tokenDate: tokenAmount ? tokenDate ?? new Date() : null, downPaymentAmount, downPaymentDue,
       value, commissionPct, ownerId: lead.ownerId, branchId: lead.branchId, notes: str(fd, "notes").slice(0, 4000) || null,
       ...form,
       // A unit picked from Inventory fills the property fields left empty.
@@ -216,13 +224,13 @@ export async function convertLead(_: FormState, fd: FormData): Promise<FormState
   if (unit) {
     const error = await attachUnitToDeal(deal, unit, user.id);
     if (error) await logSystem({ dealId: deal.id }, `Couldn't link ${unit.unitNo}: ${error}`, user.id);
-    else await syncDealUnits(deal.id); // the deal is won: the unit is marked sold
+    else await syncDealUnits(deal.id); // booked on a token, sold when closed (the stage's unit status)
   }
   const converted = await db.leadStatus.findFirst({ where: { kind: "converted" }, orderBy: { sortOrder: "asc" } });
   await db.lead.update({ where: { id: lead.id }, data: { statusId: converted?.id ?? lead.statusId, convertedAt: new Date(), contactId: contact.id } });
   { const lr = await import("@/lib/lead-rules"); const p = await lr.leadPayload(lead.id); if (p) void lr.fireHook("lead.converted", { lead: p }); }
   await logSystem({ leadId: lead.id }, `Converted to deal “${title}”`, user.id);
-  await logSystem({ dealId: deal.id }, `Deal closed (Won) from lead ${lead.name}`, user.id);
+  await logSystem({ dealId: deal.id }, `${isClosed ? "Deal closed" : `Deal started at ${stage.name}`} from lead ${lead.name}${tokenAmount ? ` · token ${fmtPKR(tokenAmount)}` : ""}`, user.id);
   await audit(user.id, "update", "lead", lead.id, `Converted lead ${lead.name} to deal ${title}`);
 
   revalidatePath("/crm/leads");

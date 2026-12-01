@@ -268,8 +268,9 @@ async function seedCrm() {
   }
 
   const pipelines = [
-    { name: "Sales", isDefault: true, stages: [["New", "blue", "open", 10], ["Negotiation", "violet", "open", 30], ["Token / Booking", "amber", "open", 60], ["Agreement", "teal", "open", 80], ["Payment Plan", "gold", "open", 90], ["Won", "green", "won", 100], ["Lost", "red", "lost", 0]] },
-    { name: "Rentals", isDefault: false, stages: [["New", "blue", "open", 10], ["Viewing", "violet", "open", 40], ["Negotiation", "amber", "open", 70], ["Won", "green", "won", 100], ["Lost", "red", "lost", 0]] },
+    // Deals are committed deals only (token paid or further); talks in progress stay leads.
+    { name: "Sales", isDefault: true, stages: [["Token / Booking", "amber", "open", 50], ["Finalizing", "teal", "open", 70], ["Down payment due", "gold", "open", 85], ["Closed", "green", "won", 100], ["Cancelled", "red", "lost", 0]] },
+    { name: "Rentals", isDefault: false, stages: [["Token", "amber", "open", 60], ["Agreement signing", "teal", "open", 85], ["Closed", "green", "won", 100], ["Cancelled", "red", "lost", 0]] },
   ] as const;
   for (const [i, p] of pipelines.entries()) {
     if (await db.pipeline.findUnique({ where: { name: p.name } })) continue;
@@ -312,8 +313,8 @@ main()
 async function seedInventory() {
   // Which unit status each deal stage applies (only fills blanks, so admin edits survive re-seeding).
   const mapping: [string, string, string][] = [
-    ["Sales", "Token / Booking", "booked"], ["Sales", "Agreement", "booked"], ["Sales", "Payment Plan", "booked"], ["Sales", "Won", "sold"],
-    ["Rentals", "Negotiation", "hold"], ["Rentals", "Won", "rented"],
+    ["Sales", "Token / Booking", "booked"], ["Sales", "Finalizing", "booked"], ["Sales", "Down payment due", "booked"], ["Sales", "Closed", "sold"],
+    ["Rentals", "Token", "hold"], ["Rentals", "Agreement signing", "hold"], ["Rentals", "Closed", "rented"],
   ];
   for (const [pipeline, stage, unitStatus] of mapping) {
     await db.stage.updateMany({ where: { name: stage, pipeline: { name: pipeline }, unitStatus: null }, data: { unitStatus } });

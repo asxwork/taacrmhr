@@ -6,12 +6,14 @@ import { saveDeal } from "./actions";
 import { withCurrent } from "@/lib/deal-types-shared";
 import { CommissionFields } from "@/components/crm/commission-fields";
 import type { CommissionValues } from "@/lib/deal-commission";
+import { DealStageFields } from "@/components/crm/deal-stage-fields";
 
 type DealValues = {
   id: string; title: string; pipelineId: string; contactId: string | null; value: number | null; commissionPct: number | null;
   expectedClose: Date | null; sourceId: string | null; notes: string | null; ownerId: string | null; dealType?: string | null;
 } & CommissionValues;
 type Opt = { id: string; name: string };
+type PipelineOpt = Opt & { isDefault?: boolean; stages?: { id: string; name: string; kind: string }[] };
 
 export function DealForm({
   deal, pipelines, contacts, sources, owners, currentUserId, cancelHref, defaultPipelineId, defaultContactId, unit, hideValue = false, types = [],
@@ -21,7 +23,7 @@ export function DealForm({
   /** Field rules hide deal values: no value/commission inputs (the server keeps the stored ones). */
   hideValue?: boolean;
   deal?: DealValues | null;
-  pipelines: Opt[];
+  pipelines: PipelineOpt[];
   contacts: (Opt & { phone: string | null })[];
   sources: Opt[];
   owners: Opt[];
@@ -44,15 +46,7 @@ export function DealForm({
           Property: <b className="font-medium">{unit.label}</b>. It&apos;s linked to the deal and held, booked and sold as the deal moves through its stages.
         </p>
       )}
-      {!deal && (
-        <Field label="Pipeline">
-          <select name="pipelineId" defaultValue={defaultPipelineId} className="input">
-            {pipelines.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-        </Field>
-      )}
+      {!deal && <DealStageFields pipelines={pipelines.map((p) => ({ id: p.id, name: p.name, isDefault: defaultPipelineId ? p.id === defaultPipelineId : !!p.isDefault, stages: p.stages ?? [] }))} />}
       {types.length > 0 && (
         <Field label="Type">
           <select name="dealType" defaultValue={deal?.dealType ?? unit?.type ?? ""} className="input">
@@ -65,7 +59,7 @@ export function DealForm({
         {!hideValue && <Field label="Value (PKR)" hint="e.g. 2.5 cr, 80 lac">
           <input name="value" defaultValue={deal?.value ?? unit?.price ?? ""} className="input" />
         </Field>}
-        <Field label={deal ? "Expected / closing date" : "Closing date"}>
+        <Field label="Expected closing date">
           <input name="expectedClose" type="date" defaultValue={deal?.expectedClose ? format(deal.expectedClose, "yyyy-MM-dd") : ""} className="input" />
         </Field>
       </div>

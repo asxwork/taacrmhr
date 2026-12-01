@@ -35,8 +35,9 @@ export const SECTIONS: Section[] = [
   {
     key: "deals",
     tabs: [
-      { href: "/crm/deals", label: "Closed deals", module: "crm.deals", params: { show: null } },
-      { href: "/crm/deals?show=all", label: "All deals", module: "crm.deals", params: { show: "all" } },
+      { href: "/crm/deals", label: "Deals", module: "crm.deals", params: { show: null } },
+      { href: "/crm/deals?show=board", label: "Board", module: "crm.deals", params: { show: "board" } },
+      { href: "/crm/deals/report", label: "Report", module: "crm.deals" },
       { href: "/crm/commissions", label: "Commissions", module: "crm.deals" },
     ],
   },

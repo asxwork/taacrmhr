@@ -12,7 +12,7 @@ import { fmtDate } from "@/lib/utils";
 import { unitStatus, unitWhere } from "@/lib/inventory";
 import { fileUrl } from "@/lib/files";
 import { DealProperty } from "./deal-property";
-import { SubmitButton } from "@/components/action-form";
+import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Button, Card, Drawer, Field, LinkButton } from "@/components/ui";
 import { InfoList, StageBar, StatusPill } from "@/components/crm/bits";
 import { Composer } from "@/components/crm/composer";
@@ -20,18 +20,23 @@ import { Timeline } from "@/components/crm/timeline";
 import { DealForm } from "../deal-form";
 import { dealTypes } from "@/lib/deal-types";
 import { deleteDeal, setDealStage } from "../actions";
+import { cancelDeal, dealBackToLead, moveRetiredDeals } from "../extra-actions";
+import { DealDocsCard, DealMoneyCard } from "@/components/crm/deal-extras";
+import { ConfirmButton } from "@/components/confirm-button";
+import { APP_URL } from "@/lib/notify";
+import { disabledFeatures } from "@/lib/features";
 import { fieldAccess } from "@/lib/field-rules";
 
 export const metadata = { title: "Deal" };
 
-export default async function DealPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; lost?: string }> }) {
+export default async function DealPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; lost?: string; cancel?: string; money?: string }> }) {
   const user = await requirePermission("crm.deals");
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const scope = (await scopeWhere(user, "crm.deals"))!;
   const deal = await db.deal.findFirst({
     where: { id, ...scope },
     include: {
-      stage: true, pipeline: { include: { stages: { orderBy: { sortOrder: "asc" } } } }, contact: true, lead: true, owner: true, branch: true, source: true,
+      stage: true, pipeline: { include: { stages: { where: { retired: false }, orderBy: { sortOrder: "asc" } } } }, contact: true, documents: { orderBy: { createdAt: "desc" } }, lead: true, owner: true, branch: true, source: true,
       units: { include: { unit: { include: { project: true, block: true, images: { orderBy: { sortOrder: "asc" }, take: 1 } } } } },
       paymentPlan: { include: { items: true } },
     },
@@ -93,6 +98,8 @@ export default async function DealPage({ params, searchParams }: { params: Promi
   const share = commission != null ? Math.round((commission * (deal.agentSharePct ?? 100)) / 100) : null;
   const cState = deal.agentPaidAt ? "paid" : deal.commissionReceivedAt ? "received" : "pending";
   const wa = deal.contact?.phoneKey?.replace(/^0/, "92");
+  const off = await disabledFeatures();
+  const refundHolders = (sp.cancel || sp.lost) && can(user, "finance", "create") ? await db.finAccount.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [];
 
   return (
     <>
@@ -118,13 +125,13 @@ export default async function DealPage({ params, searchParams }: { params: Promi
             <form action={setDealStage}>
               <input type="hidden" name="dealId" value={id} />
               <button name="stepId" value={won.id} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-600 px-3.5 text-sm font-medium text-white hover:bg-emerald-700">
-                <ThumbsUp className="size-4" /> Won
+                <ThumbsUp className="size-4" /> Close deal
               </button>
             </form>
           )}
           {canEdit && !closed && lost && (
-            <LinkButton href={`${path}?lost=1`} variant="danger" scroll={false}>
-              <ThumbsDown className="size-4" /> Lost
+            <LinkButton href={`${path}?cancel=1`} variant="danger" scroll={false}>
+              <ThumbsDown className="size-4" /> Cancel deal
             </LinkButton>
           )}
         </div>
@@ -133,9 +140,16 @@ export default async function DealPage({ params, searchParams }: { params: Promi
       {closed ? (
         <form action={setDealStage} className={`mb-6 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-2.5 text-sm ${deal.stage.kind === "won" ? "border-emerald-100 bg-emerald-50 text-emerald-800" : "border-red-100 bg-red-50 text-red-700"}`}>
           <input type="hidden" name="dealId" value={id} />
-          {deal.stage.kind === "won" ? "Deal won" : `Deal lost${deal.lostReason ? `: ${deal.lostReason}` : ""}`} on {fmtDate(deal.closedAt)}.
+          {deal.stage.kind === "won" ? "Deal closed" : `Deal cancelled${deal.lostReason ? `: ${deal.lostReason}` : ""}`} on {fmtDate(deal.closedAt)}.
           {canEdit && openStages[0] && <button name="stepId" value={openStages.at(-1)!.id} className="font-medium underline">Reopen</button>}
+          {canEdit && deal.stage.kind === "won" && lost && can(user, "crm.deals", "reopen") && <Link href={`${path}?cancel=1`} scroll={false} className="ml-auto text-xs text-red-700 hover:underline">Cancel this deal</Link>}
         </form>
+      ) : deal.stage.retired ? (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span className="flex-1">This deal is still in <b>{deal.stage.name}</b>, an old stage from before deals were for committed clients only. Has the client paid a token?</span>
+          {canEdit && <form action={moveRetiredDeals}><input type="hidden" name="dealId" value={id} /><button className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700">Yes, move to {openStages[0]?.name ?? "Token"}</button></form>}
+          {canDelete && <form action={dealBackToLead}><input type="hidden" name="dealId" value={id} /><input type="hidden" name="from" value="deal" /><ConfirmButton message="Remove this deal and reopen its lead? The history stays on the lead." className="rounded-md border border-amber-300 px-3 py-1.5 text-xs font-medium hover:bg-amber-100">No, back to lead</ConfirmButton></form>}
+        </div>
       ) : (
         <div className="mb-6">
           <StageBar steps={openStages} currentId={deal.stageId} action={setDealStage} hidden={{ dealId: id }} disabled={!canEdit} />
@@ -196,6 +210,9 @@ export default async function DealPage({ params, searchParams }: { params: Promi
             />
             {deal.notes && <p className="mt-3 whitespace-pre-line rounded-md bg-canvas p-3 text-sm">{deal.notes}</p>}
           </Card>
+          <DealMoneyCard deal={deal} canEdit={canEdit} clientPage={!off.has("crm-dealclient")} showValue={showValue} editing={!!sp.money} appUrl={APP_URL()}
+            plan={deal.paymentPlan && { total: deal.paymentPlan.total, paid: deal.paymentPlan.items.reduce((s, i) => s + i.paidAmount, 0), overdue: deal.paymentPlan.items.filter((i) => i.paidAmount < i.amount && i.dueDate < new Date(new Date().setHours(0, 0, 0, 0))).length }} />
+          {!off.has("crm-dealdocs") && <DealDocsCard dealId={id} pipelineName={deal.pipeline.name} docs={deal.documents} canEdit={canEdit} />}
           <Card className="p-5">
             <h2 className="mb-2 text-sm font-medium">Commission form</h2>
             <InfoList
@@ -258,16 +275,24 @@ export default async function DealPage({ params, searchParams }: { params: Promi
         </Drawer>
       )}
 
-      {sp.lost && canEdit && lost && !closed && (
-        <Drawer title="Mark deal as lost" closeHref={path} width="max-w-md">
-          <form action={setDealStage} className="space-y-4">
+      {(sp.cancel || sp.lost) && canEdit && lost && deal.stage.kind !== "lost" && (
+        <Drawer title="Cancel deal" closeHref={path} width="max-w-md">
+          <p className="mb-4 text-sm text-muted">The deal moves to {lost.name} and its unit goes back to available.</p>
+          <ActionForm action={cancelDeal} className="space-y-4" successHref={path}>
             <input type="hidden" name="dealId" value={id} />
-            <input type="hidden" name="stepId" value={lost.id} />
-            <Field label="Reason">
-              <input name="reason" required autoFocus className="input" placeholder="e.g. Budget mismatch, bought elsewhere" />
-            </Field>
-            <SubmitButton variant="danger">Mark lost</SubmitButton>
-          </form>
+            <Field label="Why was it cancelled?"><input name="reason" required autoFocus className="input" placeholder="e.g. Client couldn't arrange the down payment" /></Field>
+            {showValue && <div className="grid grid-cols-2 gap-3">
+              <Field label="Refund to client" hint="Empty if none"><input name="refundAmount" className="input" placeholder={deal.tokenAmount ? String(deal.tokenAmount) : "0"} /></Field>
+              <Field label="Refund date"><input type="date" name="refundDate" className="input" /></Field>
+            </div>}
+            {showValue && refundHolders.length > 0 && (
+              <div className="space-y-2 rounded-lg border border-line p-3 text-sm">
+                <label className="flex items-center gap-2"><input type="checkbox" name="toFinance" defaultChecked className="accent-navy-900" /> Record the refund in Finance</label>
+                <select name="accountId" className="input h-9" aria-label="Paid from"><option value="">Paid from…</option>{refundHolders.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>
+              </div>
+            )}
+            <SubmitButton variant="danger">Cancel deal</SubmitButton>
+          </ActionForm>
         </Drawer>
       )}
     </>

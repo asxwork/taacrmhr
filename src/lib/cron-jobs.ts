@@ -31,6 +31,8 @@ export async function runDaily(forceWeekly = false) {
     const to = await db.user.findMany({ where: { active: true, OR: [{ isSuperAdmin: true }, { roles: { some: { role: { permissions: { some: { module: "reports.crm", action: "view", scope: "all" } } } } } }] }, select: { id: true } });
     for (const u of to) await notify(u.id, `Yesterday: ${r.total} leads, ${r.contacted} contacted, ${r.stillNew} still New Request`, { body: r.agents.slice(0, 6).map((a) => `${a.name}: ${a.assigned} (${a.stillNew} not attended)`).join("\n"), link: "/reports/daily" }).catch(() => {});
   })().catch((e) => console.error("Daily leads report failed:", e));
+  // Deals: down payments and instalments due; inventory: listings not updated in 30 days.
+  await (await import("./deal-reminders")).runDealReminders().catch((e) => console.error("Deal reminders failed:", e));
   // Deleted leads older than 30 days leave the Trash for good.
   await (await import("./lead-trash")).purgeTrash().catch((e) => console.error("Trash purge failed:", e));
   // 0. Approved salary revisions whose effective date has arrived.

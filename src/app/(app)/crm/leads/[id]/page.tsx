@@ -23,6 +23,7 @@ import { fieldAccess } from "@/lib/field-rules";
 import { maskEmail, maskPhone, shown } from "@/lib/field-defs";
 import { LeadForm } from "../lead-form";
 import { assignLeadOwner, convertLead, deleteLead, setLeadStatus } from "../actions";
+import { DealStageFields } from "@/components/crm/deal-stage-fields";
 import { OwnerPicker } from "@/components/crm/owner-picker";
 import { CommissionFields } from "@/components/crm/commission-fields";
 import { SafeImg } from "@/components/safe-img";
@@ -54,7 +55,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
     db.project.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
     assignableUsers(user, "crm.leads"),
     assignableUsers(user, "crm.activities"),
-    db.pipeline.findMany({ orderBy: { sortOrder: "asc" } }),
+    db.pipeline.findMany({ orderBy: { sortOrder: "asc" }, include: { stages: { where: { retired: false }, orderBy: { sortOrder: "asc" } } } }),
     fieldAccess(user),
     db.leadStatus.findMany({ where: { kind: "junk", active: true }, orderBy: { sortOrder: "asc" } }),
     import("@/lib/lead-score-data").then((m) => m.sourceRates()),
@@ -177,7 +178,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               </details>
             )}
             {lead.email && em === "full" && <a href={`mailto:${lead.email}`} className={iconBtn} title={lead.email} aria-label="Email"><Mail className="size-4" /></a>}
-            {canConvert && <LinkButton href={`${path}?convert=1`} scroll={false}><ArrowRightLeft className="size-4" /> Close deal</LinkButton>}
+            {canConvert && <LinkButton href={`${path}?convert=1`} scroll={false}><ArrowRightLeft className="size-4" /> Convert to deal</LinkButton>}
           </div>
         </div>
         {/* At a glance: what's next, when they were last contacted, how old the lead is, what's been done */}
@@ -375,34 +376,25 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
       )}
 
       {sp.convert && canConvert && (
-        <Drawer title="Close the deal" closeHref={path} width="max-w-2xl">
+        <Drawer title="Convert to deal" closeHref={path} width="max-w-2xl">
           <p className="mb-4 text-sm text-muted">
-            Converting means the deal is closed: it&apos;s saved as <b className="text-ink">Won</b> with this commission form, and a contact is made for {lead.name} (or the one with the same phone is linked). The lead is marked converted and its history carries over.
+            Only committed clients become deals: a token is paid, the deal is finalizing, the down payment is due, or it&apos;s closed. A contact is made for {lead.name} (or the one with the same phone is linked), the lead is marked converted and its history carries over.
           </p>
           <ActionForm action={convertLead} className="space-y-4">
             <input type="hidden" name="leadId" value={id} />
             <Field label="Deal title">
               <input name="title" defaultValue={[lead.project?.name ?? lead.projectName ?? lead.propertyType, lead.location].filter(Boolean).join(" — ") || lead.name} className="input" />
             </Field>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {pipelines.length > 1 ? (
-                <Field label="Pipeline">
-                  <select name="pipelineId" defaultValue={pipelines.find((p) => p.isDefault)?.id} className="input">
-                    {pipelines.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </Field>
-              ) : <input type="hidden" name="pipelineId" value={pipelines[0]?.id ?? ""} />}
+            <DealStageFields pipelines={pipelines.map((p) => ({ id: p.id, name: p.name, isDefault: p.isDefault, stages: p.stages.map((s) => ({ id: s.id, name: s.name, kind: s.kind })) }))} />
+            <div className="grid grid-cols-2 gap-3">
               <Field label="Deal value">
                 <input name="value" required defaultValue={lead.budgetMax ?? lead.budgetMin ?? ""} placeholder="e.g. 2.5 cr" className="input" />
               </Field>
               <Field label="Commission %">
                 <input name="commissionPct" inputMode="decimal" placeholder="e.g. 2" className="input" />
               </Field>
-              <Field label="Closing date">
-                <input type="date" name="closedAt" required defaultValue={new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10)} className="input" />
-              </Field>
             </div>
-            <Field label="Unit from Inventory" hint="Optional: links the unit (marked sold). Or just type the unit below.">
+            <Field label="Unit from Inventory" hint="Optional: links the unit (booked on a token, sold when closed). Or just type the unit below.">
               <select name="unitId" defaultValue={lead.unit && !lead.unit.activeDealId ? lead.unit.id : ""} className="input">
                 <option value="">Not in Inventory</option>
                 {lead.unit && !lead.unit.activeDealId && <option value={lead.unit.id}>{unitLabel(lead.unit)}{lead.unit.price ? ` · ${fmtPKR(lead.unit.price)}` : ""} (enquired about)</option>}
@@ -413,7 +405,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
             </Field>
             <CommissionFields d={{ projectName: lead.project?.name ?? lead.projectName, community: lead.location }} />
             <Field label="Notes"><textarea name="notes" rows={2} className="input" /></Field>
-            <SubmitButton pendingText="Saving…">Close deal</SubmitButton>
+            <SubmitButton pendingText="Saving…">Save deal</SubmitButton>
           </ActionForm>
         </Drawer>
       )}

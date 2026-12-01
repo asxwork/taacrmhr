@@ -9,7 +9,7 @@ export * from "./crm-shared";
 /** Pipelines with ordered stages. Cached until a pipeline or stage is written (db.ts clears "pipelines"). */
 export function getPipelines() {
   return memo("pipelines", 300_000, () =>
-    db.pipeline.findMany({ include: { stages: { orderBy: { sortOrder: "asc" } } }, orderBy: { sortOrder: "asc" } }),
+    db.pipeline.findMany({ include: { stages: { where: { retired: false }, orderBy: { sortOrder: "asc" } } }, orderBy: { sortOrder: "asc" } }),
   );
 }
 

@@ -46,6 +46,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
     const personal = proof?.entry.personal ?? !!(await db.finEntry.findFirst({ where: { receipt: rel, personal: true }, select: { id: true } }));
     if (!can(user, personal ? "finance.personal" : "finance") && !can(user, "finance.boss")) return new Response("Not found", { status: 404 });
   }
+  // Deal papers (CNIC, booking form, agreement): people who can see deals.
+  if (rel.startsWith("deals/") && !can(user, "crm.deals")) return new Response("Not found", { status: 404 });
   // Ad payment receipts: the marketing team and Finance.
   if (rel.startsWith("marketing/receipts/") && !can(user, "marketing") && !can(user, "finance")) return new Response("Not found", { status: 404 });
   // Check-in selfies: the person themselves and attendance managers.

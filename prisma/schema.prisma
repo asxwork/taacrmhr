@@ -228,6 +228,8 @@ model Stage {
   sortOrder   Int      @default(0)
   /// Unit status applied to linked units when a deal enters this stage (null = release hold)
   unitStatus  String?
+  /// Old stage kept only for deals still in it (deals are committed deals only): not offered for new deals.
+  retired     Boolean  @default(false)
   deals       Deal[]
 
   @@index([pipelineId])
@@ -407,6 +409,19 @@ model Deal {
   closedAt       DateTime?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
+  /// Token / booking paid by the client.
+  tokenAmount       Float?
+  tokenDate         DateTime?
+  /// Down payment the client pays on a set day (reminder that day).
+  downPaymentAmount Float?
+  downPaymentDue    DateTime?
+  downPaymentPaidAt DateTime?
+  /// Cancelled deals: money returned to the client (and the Finance entry for it).
+  refundAmount      Float?
+  refundEntryId     String?
+  /// Client's own page (/d/<token>, no login): payment schedule and what's paid.
+  clientToken       String?
+  documents         DealDocument[]
   activities     Activity[]
   units          DealUnit[]
   paymentPlan    PaymentPlan?
@@ -415,6 +430,7 @@ model Deal {
   @@index([branchId])
   @@index([stageId])
   @@index([closedAt])
+  @@index([clientToken])
 }
 
 /// type: note | call | meeting | visit | task | email | system
@@ -548,6 +564,17 @@ model Unit {
   publicToken        String?
   ownerToken         String?
   publicViews        Int         @default(0)
+  /// Listing headline (Zameen title, or typed).
+  title              String?
+  /// Imported listings: zameen | excel; their id and link on the portal (re-syncs update instead of duplicating).
+  externalSource     String?
+  externalId         String?
+  externalUrl        String? // @text
+  syncedAt           DateTime?
+  /// Not seen in the last portal sync (removed or sold there).
+  offPortalAt        DateTime?
+  /// "Still available?" asked to the agent (stale listing reminder).
+  staleAskedAt       DateTime?
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
   images             UnitImage[]
@@ -558,6 +585,7 @@ model Unit {
 
   @@index([publicToken])
   @@index([ownerToken])
+  @@index([externalSource, externalId])
 
   @@index([projectId])
   @@index([status])
@@ -3079,4 +3107,19 @@ model MktCreative {
   createdAt   DateTime @default(now())
 
   @@index([projectId])
+}
+
+/// Papers of a deal (booking form, CNIC, token receipt, agreement, payment receipts…), with a checklist by kind.
+model DealDocument {
+  id           String   @id @default(cuid())
+  dealId       String
+  deal         Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  kind         String   @default("other")
+  name         String
+  path         String
+  size         Int?
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  @@index([dealId])
 }

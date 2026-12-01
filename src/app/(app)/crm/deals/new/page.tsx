@@ -17,7 +17,7 @@ export default async function NewDealPage({ searchParams }: { searchParams: Prom
   if (!can(user, "crm.deals", "create")) redirect("/crm/deals");
   const sp = await searchParams;
   const [pipelines, contacts, sources, owners, unit, fields, types] = await Promise.all([
-    db.pipeline.findMany({ select: { id: true, name: true, isDefault: true }, orderBy: { sortOrder: "asc" } }),
+    db.pipeline.findMany({ select: { id: true, name: true, isDefault: true, stages: { where: { retired: false }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, kind: true } } }, orderBy: { sortOrder: "asc" } }),
     scopeWhere(user, "crm.contacts").then((w) => db.contact.findMany({ where: w ?? { id: "" }, select: { id: true, name: true, phone: true }, orderBy: { name: "asc" }, take: 500 })),
     db.leadSource.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }),
     assignableUsers(user, "crm.deals"),

@@ -68,16 +68,24 @@ export async function saveDeal(_: FormState, fd: FormData): Promise<FormState> {
     }
     await audit(user.id, "update", "deal", id, `Updated deal ${title}`);
   } else {
-    // Deals are closed deals: a new one is saved as Won, closed on the date given (today if empty).
+    // Deals are committed deals: they start at Token / Booking, Finalizing, Down payment due or Closed.
     const pipeline = await db.pipeline.findUnique({
       where: { id: str(fd, "pipelineId") },
-      include: { stages: { where: { kind: "won" }, orderBy: { sortOrder: "asc" }, take: 1 } },
+      include: { stages: { where: { retired: false, kind: { in: ["open", "won"] } }, orderBy: { sortOrder: "asc" } } },
     });
-    if (!pipeline?.stages[0]) return { error: "This pipeline has no Won stage (Settings → CRM → Deal pipelines)." };
-    const closedAt = data.expectedClose ?? new Date();
-    const deal = await db.deal.create({ data: { ...data, pipelineId: pipeline.id, stageId: pipeline.stages[0].id, closedAt, stageChangedAt: closedAt } });
+    if (!pipeline?.stages.length) return { error: "This pipeline has no stages (Settings → CRM → Deal pipelines)." };
+    const stage = pipeline.stages.find((s) => s.id === str(fd, "stageId")) ?? pipeline.stages.find((s) => s.kind === "won")!;
+    const dayOf = (k: string) => (str(fd, k) ? new Date(`${str(fd, k)}T12:00:00+05:00`) : null);
+    const tokenAmount = parseAmount(str(fd, "tokenAmount"));
+    if (stage.kind !== "won" && !tokenAmount) return { error: "Enter the token amount the client paid (a deal starts once a token is paid)." };
+    if (/down ?payment/i.test(stage.name) && !dayOf("downPaymentDue")) return { error: "Choose the day the client pays the down payment." };
+    const closedAt = stage.kind === "won" ? dayOf("closedAt") ?? data.expectedClose ?? new Date() : null;
+    const deal = await db.deal.create({ data: {
+      ...data, pipelineId: pipeline.id, stageId: stage.id, closedAt, stageChangedAt: closedAt ?? new Date(),
+      tokenAmount, tokenDate: tokenAmount ? dayOf("tokenDate") ?? new Date() : null, downPaymentAmount: parseAmount(str(fd, "downPaymentAmount")), downPaymentDue: dayOf("downPaymentDue"),
+    } });
     dealId = deal.id;
-    await logSystem({ dealId }, "Deal created", user.id);
+    await logSystem({ dealId }, `Deal created at ${stage.name}${tokenAmount ? ` · token ${tokenAmount.toLocaleString("en-PK")}` : ""}`, user.id);
     const unitScope = str(fd, "unitId") ? await unitWhere(user, "view") : null;
     const unit = unitScope ? await db.unit.findFirst({ where: { id: str(fd, "unitId"), ...unitScope }, include: { project: true, block: true } }) : null;
     if (unit) {
@@ -97,11 +105,11 @@ async function applyStage(user: SessionUser, id: string, stageId: string, reason
   const deal = await editableDealFor(user, id);
   if (!deal) return { error: "You can't change this deal." };
   const stage = await db.stage.findUnique({ where: { id: stageId } });
-  if (!stage || stage.pipelineId !== deal.pipelineId) return { error: "Unknown stage." };
+  if (!stage || stage.pipelineId !== deal.pipelineId || stage.retired) return { error: "Unknown stage." };
   if (deal.stageId === stageId) return {};
   // Reopening a won/lost deal or moving it backwards is its own permission (Deals → Move back / reopen).
   if ((deal.stage.kind !== "open" || stage.sortOrder < deal.stage.sortOrder) && !can(user, "crm.deals", "reopen")) return { error: "Your role can't move deals back or reopen them." };
-  if (stage.kind === "lost" && !reason) return { error: "A reason is required to mark a deal lost." };
+  if (stage.kind === "lost" && !reason) return { error: "Write why the deal was cancelled." };
 
   await db.deal.update({
     where: { id },
