@@ -8,13 +8,14 @@ import { color as stageColor } from "@/lib/crm-shared";
 import { PERIODS, resolvePeriod } from "@/lib/reports";
 import { agentPerformance, agentScore, scoreTone, STALE_DAYS, type AgentRow } from "@/lib/agent-reports";
 import { cn } from "@/lib/utils";
+import { salesPeopleIds } from "@/lib/sales-people";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { Avatar } from "@/components/ui";
 import { hrefWith } from "@/components/crm/bits";
 
 export const metadata = { title: "Agent performance" };
-type SP = { period?: string; from?: string; to?: string; branch?: string; scope?: string };
+type SP = { period?: string; from?: string; to?: string; branch?: string; scope?: string; who?: string };
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : null);
 const hours = (h: number | null) => (h === null ? "—" : h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h.toFixed(1)} h` : `${Math.round(h / 24)} days`);
@@ -29,8 +30,10 @@ export default async function AgentPerformancePage({ searchParams }: { searchPar
     agentPerformance(from, to, sp.branch || undefined),
     db.branch.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
   ]);
-  const keep = { period: sp.period, from: sp.from, to: sp.to };
-  const rows = rawRows.map((r) => ({ ...r, score: agentScore(r) })).sort((a, b) => b.score - a.score);
+  const everyone = sp.who === "all";
+  const keep = { period: sp.period, from: sp.from, to: sp.to, who: everyone ? "all" : undefined };
+  const sales = await salesPeopleIds();
+  const rows = rawRows.filter((r) => everyone || sales.has(r.id)).map((r) => ({ ...r, score: agentScore(r) })).sort((a, b) => b.score - a.score);
   const detail = (id: string) => hrefWith("/reports/agent-report", { ...keep, id }, {});
   const active = rows.filter((r) => r.newLeads || r.calls || r.open);
   const pick = <T,>(arr: T[], f: (x: T) => number) => arr.reduce<T | undefined>((b, x) => (b === undefined || f(x) > f(b) ? x : b), undefined);
@@ -50,11 +53,12 @@ export default async function AgentPerformancePage({ searchParams }: { searchPar
     db.leadStatus.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, color: true, kind: true } }),
     db.lead.groupBy({ by: ["ownerId", "statusId"], where: { ownerId: { not: null }, ...(sp.branch ? { branchId: sp.branch } : {}), ...(inPeriod ? { createdAt: { gte: from, lte: to } } : {}) }, _count: true }),
   ]);
-  const stageOwners = [...new Set(stageCounts.map((c) => c.ownerId!))];
+  const stageOwners = [...new Set(stageCounts.map((c) => c.ownerId!))].filter((o) => everyone || sales.has(o));
   const ownerNames = new Map((await db.user.findMany({ where: { id: { in: stageOwners } }, select: { id: true, name: true, active: true } })).map((u) => [u.id, u]));
   const cellOf = (o: string, st: string) => stageCounts.find((c) => c.ownerId === o && c.statusId === st)?._count ?? 0;
   const rowTotal = (o: string) => stageCounts.filter((c) => c.ownerId === o).reduce((a, c) => a + c._count, 0);
-  const colTotal = (st: string) => stageCounts.filter((c) => c.statusId === st).reduce((a, c) => a + c._count, 0);
+  const shownOwners = new Set(stageOwners);
+  const colTotal = (st: string) => stageCounts.filter((c) => c.statusId === st && shownOwners.has(c.ownerId!)).reduce((a, c) => a + c._count, 0);
   const stageRows = stageOwners.sort((a, b) => rowTotal(b) - rowTotal(a));
   const created = inPeriod ? `&created=custom&cfrom=${format(from, "yyyy-MM-dd")}&cto=${format(to, "yyyy-MM-dd")}` : "";
   const leadsHref = (o: string, st?: string) => `/crm/leads?owner=${o}${st ? `&stage=${st}` : ""}${created}`;
@@ -83,6 +87,10 @@ export default async function AgentPerformancePage({ searchParams }: { searchPar
         <input type="date" name="from" defaultValue={sp.period === "custom" ? sp.from : ""} className="input w-40" aria-label="From (custom)" />
         <input type="date" name="to" defaultValue={sp.period === "custom" ? sp.to : ""} className="input w-40" aria-label="To (custom)" />
         </>)}
+        <select name="who" defaultValue={everyone ? "all" : ""} className="input w-56" aria-label="Who">
+          <option value="">Sales team only</option>
+          <option value="all">Everyone (incl. left, admins)</option>
+        </select>
         {branches.length > 1 && (
           <select name="branch" defaultValue={sp.branch ?? ""} className="input w-40">
             <option value="">All branches</option>
@@ -176,7 +184,7 @@ export default async function AgentPerformancePage({ searchParams }: { searchPar
                 <tr className="bg-canvas/60 font-semibold">
                   <td className="td sticky left-0 bg-canvas">Total</td>
                   {stages.map((st) => <td key={st.id} className="td text-right tabular-nums">{colTotal(st.id) || "·"}</td>)}
-                  <td className="td text-right tabular-nums">{stageCounts.reduce((a, c) => a + c._count, 0)}</td>
+                  <td className="td text-right tabular-nums">{stageCounts.filter((c) => shownOwners.has(c.ownerId!)).reduce((a, c) => a + c._count, 0)}</td>
                 </tr>
               </tbody>
             </table>

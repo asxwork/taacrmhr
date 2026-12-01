@@ -23,12 +23,18 @@ import { SECTIONS } from "../src/lib/sections";
 const PAGES = new Map<string, string>();
 for (const t of SECTIONS.flatMap((x) => x.tabs)) PAGES.set(t.label.toLowerCase(), t.href);
 for (const i of NAV_ITEMS) if (i.href && !i.href.startsWith("http")) PAGES.set(i.label.toLowerCase(), i.href);
+// PAGE_ALIASES='{"batch report":"/calls/batches/<id>"}' films steps that start with those words on a real example page.
+const ALIASES = new Map(Object.entries(JSON.parse(process.env.PAGE_ALIASES ?? "{}") as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
+for (const [k, v] of ALIASES) PAGES.set(k, v);
 /** The page a step is about: the last part of an "A → B → C" path that is a known page name. */
 function pageFor(step: string, chain: string[]) {
   for (const part of chain.slice().reverse()) {
     const w = part.replace(/[“”"().,:;]/g, " ").trim().split(/\s+/);
     for (let n = Math.min(5, w.length); n >= 1; n--) { const href = PAGES.get(w.slice(0, n).join(" ").toLowerCase()); if (href) return href; }
   }
+  // No menu path in the step: one of the PAGE_ALIASES at its start.
+  const w = step.replace(/[“”"().,:;]/g, " ").trim().split(/\s+/);
+  for (let n = Math.min(5, w.length); n >= 1; n--) { const href = ALIASES.get(w.slice(0, n).join(" ").toLowerCase()); if (href) return href; }
   return null;
 }
 /** Longest the opening title card stays on screen. */

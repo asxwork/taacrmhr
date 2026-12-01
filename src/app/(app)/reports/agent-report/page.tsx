@@ -1,7 +1,8 @@
 import Link from "@/components/link";
 import { eachDayOfInterval, endOfDay, format, min, startOfWeek } from "date-fns";
 import { CalendarCheck, CircleDot, MapPin, MessageSquare, Phone, StickyNote, Trophy, Users } from "lucide-react";
-import { requirePermission } from "@/lib/permissions";
+import { requirePermission, scopeFor } from "@/lib/permissions";
+import { salesPeopleIds } from "@/lib/sales-people";
 import { db } from "@/lib/db";
 import { usersInScope } from "@/lib/crm";
 import { color as stageColor } from "@/lib/crm-shared";
@@ -25,10 +26,15 @@ const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const money = (n: number) => (n >= 1e7 ? `${(n / 1e7).toFixed(2)} Cr` : n >= 1e5 ? `${(n / 1e5).toFixed(1)} Lac` : n.toLocaleString("en-PK"));
 
 /** One agent in full for a period: score and rank, leads, contact, calls, visits, deals, stages, sources, follow-ups. */
-export default async function AgentReportPage({ searchParams }: { searchParams: Promise<{ id?: string; period?: string; from?: string; to?: string }> }) {
+export default async function AgentReportPage({ searchParams }: { searchParams: Promise<{ id?: string; period?: string; from?: string; to?: string; who?: string }> }) {
   const user = await requirePermission("reports.crm");
   const sp = await searchParams;
-  const agents = await usersInScope(user, "reports.crm", "view");
+  // Sales team by default; "Everyone" adds Super Admins, other staff and people who have left.
+  const everyone = sp.who === "all";
+  const inScope = await usersInScope(user, "reports.crm", "view");
+  const sales = await salesPeopleIds();
+  const left = everyone && scopeFor(user, "reports.crm", "view") === "all" ? await db.user.findMany({ where: { active: false }, select: { id: true, name: true, branchId: true }, orderBy: { name: "asc" } }) : [];
+  const agents = [...inScope.filter((a) => everyone || sales.has(a.id) || a.id === sp.id || (a.id === user.id && !inScope.some((x) => sales.has(x.id)))), ...left.map((a) => ({ ...a, name: `${a.name} (left)` }))];
   const id = agents.some((a) => a.id === sp.id) ? sp.id! : agents.some((a) => a.id === user.id) ? user.id : agents[0]?.id;
   const { from, to } = resolvePeriod(sp.period, sp.from, sp.to);
   const periodLabel = `${format(from, "d MMM")} – ${format(to, "d MMM yyyy")}`;
@@ -37,6 +43,10 @@ export default async function AgentReportPage({ searchParams }: { searchParams: 
     <AutoFilterForm className="mb-6 flex flex-wrap items-end gap-2">
       <select name="id" defaultValue={id ?? ""} className="input w-56" aria-label="Agent">
         {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </select>
+      <select name="who" defaultValue={everyone ? "all" : ""} className="input w-48" aria-label="Who">
+        <option value="">Sales team</option>
+        <option value="all">Everyone (incl. left)</option>
       </select>
       <select name="period" defaultValue={sp.period ?? "month"} className="input w-40" aria-label="Period">
         {PERIODS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
@@ -65,7 +75,7 @@ export default async function AgentReportPage({ searchParams }: { searchParams: 
     followUpLists({ ownerId: id }, from, 25),
     fieldAccess(user),
   ]);
-  const ranked = all.map((r) => ({ ...r, score: agentScore(r) })).sort((a, b) => b.score - a.score);
+  const ranked = all.filter((r) => sales.has(r.id) || r.id === id).map((r) => ({ ...r, score: agentScore(r) })).sort((a, b) => b.score - a.score);
   const rank = ranked.findIndex((r) => r.id === id) + 1;
   const row = ranked.find((r) => r.id === id) ?? { open: 0, newLeads: 0, contactedNew: 0, avgFirstResponseH: null, neverContacted: 0, calls: 0, callsWithNotes: 0, callDays: 0, followUpsDue: 0, onTime: 0, late: 0, overdueNow: 0, noNextStep: 0, stale: 0, closedNoContact: 0, converted: 0, score: 0 };
   const team = ranked.length ? { contact: Math.round(ranked.reduce((s, r) => s + pct(r.contactedNew, r.newLeads), 0) / ranked.length), score: Math.round(ranked.reduce((s, r) => s + r.score, 0) / ranked.length) } : { contact: 0, score: 0 };

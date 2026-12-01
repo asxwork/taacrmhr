@@ -5,6 +5,7 @@ import { requirePermission, scopeWhere } from "@/lib/permissions";
 import { periodReport, periodReportText, type Span } from "@/lib/period-report";
 import { color } from "@/lib/crm-shared";
 import { cn } from "@/lib/utils";
+import { salesPeopleIds } from "@/lib/sales-people";
 import { Card, PageHeader } from "@/components/ui";
 import { ColumnChart } from "@/components/charts";
 import { CopyLink } from "@/components/copy-link";
@@ -14,14 +15,17 @@ import { SnapHeader } from "@/components/reports/snap-header";
 export const metadata = { title: "Weekly & monthly report" };
 
 /** A week or a month against the one before: leads, contacted, visits, conversions; agents, sources, trends. */
-export default async function PeriodReportPage({ searchParams }: { searchParams: Promise<{ span?: string; back?: string }> }) {
+export default async function PeriodReportPage({ searchParams }: { searchParams: Promise<{ span?: string; back?: string; who?: string }> }) {
   const user = await requirePermission("reports.crm");
   const sp = await searchParams;
   const span: Span = sp.span === "month" ? "month" : "week";
   const back = Math.max(0, Math.min(52, Number(sp.back) || 0));
   const scope = ((await scopeWhere(user, "reports.crm")) ?? { id: "none" }) as Prisma.LeadWhereInput;
   const r = await periodReport(scope, span, back);
-  const href = (o: { span?: Span; back?: number }) => `/reports/weekly?span=${o.span ?? span}${(o.back ?? back) ? `&back=${o.back ?? back}` : ""}`;
+  // Agents compared: the sales team by default (no Super Admins, other staff or people who left).
+  const everyone = sp.who === "all";
+  if (!everyone) { const sales = await salesPeopleIds(); r.agents = r.agents.filter((a) => sales.has(a.id)); }
+  const href = (o: { span?: Span; back?: number; who?: string | null }) => `/reports/weekly?span=${o.span ?? span}${(o.back ?? back) ? `&back=${o.back ?? back}` : ""}${(o.who === undefined ? (everyone ? "all" : null) : o.who) ? "&who=all" : ""}`;
   const word = span === "week" ? "week" : "month";
   const Delta = ({ now, before, pct, good = "up" }: { now: number; before: number; pct?: boolean; good?: "up" | "down" }) => {
     const d = now - before;
@@ -82,7 +86,13 @@ export default async function PeriodReportPage({ searchParams }: { searchParams:
       </div>
 
       <Card className="mb-6 overflow-x-auto">
-        <h2 className="border-b border-line px-4 py-3 font-semibold">Agents compared</h2>
+        <div className="flex items-center justify-between border-b border-line px-4 py-3">
+          <h2 className="font-semibold">Agents compared</h2>
+          <div className="flex rounded-lg bg-black/5 p-0.5 text-xs" data-snap-hide>
+            <Link href={href({ who: null })} className={cn("rounded-md px-2.5 py-1", !everyone ? "bg-surface font-medium shadow-xs" : "text-muted")}>Sales team</Link>
+            <Link href={href({ who: "all" })} className={cn("rounded-md px-2.5 py-1", everyone ? "bg-surface font-medium shadow-xs" : "text-muted")}>Everyone</Link>
+          </div>
+        </div>
         <table className="w-full min-w-[720px] text-sm">
           <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr><th className="px-4 py-2">Agent</th><th className="px-3 py-2">New leads</th><th className="px-3 py-2 text-right">Contacted</th><th className="px-3 py-2 text-right">Still new</th><th className="px-3 py-2 text-right">Site visits</th><th className="px-3 py-2 text-right">Converted</th><th className="px-3 py-2 text-right">Conversion</th></tr></thead>
           <tbody className="divide-y divide-line">
