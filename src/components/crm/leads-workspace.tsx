@@ -8,7 +8,7 @@ import { EdgeScroll } from "@/components/edge-scroll";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { format } from "date-fns";
 import {
-  AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, Download, KanbanSquare,
+  AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, KanbanSquare,
   List, Loader2, MessageCircle, Pencil, Phone, Play, Plus, Settings, Trash2, Upload, X,
   ArrowDown, ArrowUp, ArrowUpDown,
   Mail, ArrowUpRight,
@@ -401,9 +401,9 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
               ...stages.filter((st) => (data.stageCounts?.[st.id] ?? 0) > 0 || st.kind === "open").map((st) => {
                 const on = picked.includes(st.id), n = data.stageCounts?.[st.id] ?? 0;
                 return (
-                  <button key={st.id} type="button" onClick={() => applyFilters({ ...filters, stage: on ? undefined : st.id })} className={cn("flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm shadow-xs transition", on ? "border-navy-900/40 bg-navy-900/[0.06] font-medium" : "border-line bg-surface hover:border-navy-900/30", !n && "opacity-60")}>
+                  <button key={st.id} type="button" onClick={() => applyFilters({ ...filters, stage: on ? undefined : st.id })} className={cn("flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm shadow-xs transition", on ? "border-navy-900 bg-navy-900/[0.08] font-semibold ring-1 ring-navy-900/20" : "border-line bg-surface font-medium text-ink hover:border-navy-900/40", !n && "opacity-50")}>
                     <span className={cn("size-2 rounded-full", color(st.color).dot)} />{st.name}
-                    <span className="rounded-md bg-canvas px-1.5 text-xs font-semibold tabular-nums text-muted">{n.toLocaleString()}</span>
+                    <span className="rounded-md bg-navy-900/[0.07] px-1.5 text-xs font-bold tabular-nums text-ink">{n.toLocaleString()}</span>
                   </button>
                 );
               })]; })()}
@@ -463,7 +463,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
               <EdgeScroll target={tableBox} />
               <div ref={tableBox} className="thin-scroll no-x-bar overflow-auto">
                 <table className="w-full [&_td]:px-2.5 [&_th]:px-2.5 2xl:[&_td]:px-4 2xl:[&_th]:px-4">
-                  <thead className="sticky top-0 z-10 border-b border-line bg-[color-mix(in_srgb,var(--color-canvas)_60%,var(--color-surface))] shadow-[0_1px_0_var(--color-line)]">
+                  <thead className="sticky top-0 z-10 border-b border-line bg-[color-mix(in_srgb,var(--color-canvas)_100%,var(--color-line)_35%)] shadow-[0_1px_0_var(--color-line)] [&_.th]:bg-transparent [&_.th]:text-ink/70">
                     <tr>
                       <th className="th w-14">
                         <span className="flex items-center gap-2">
@@ -499,17 +499,17 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                           case "lead": return (
                             <td key={k} className="td min-w-[13rem] max-w-72">
                               <div className="flex items-start gap-2.5">
-                                <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold", l.score >= 60 ? "bg-red-50 text-red-700" : l.score >= 35 ? "bg-amber-50 text-amber-700" : "bg-navy-900/[0.06] text-navy-900")} title={`Lead score ${l.score}/100`}>{l.name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase()}</span>
+                                <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white shadow-sm", l.score >= 60 ? "bg-red-500" : l.score >= 35 ? "bg-amber-500" : "bg-navy-800")} title={`Lead score ${l.score}/100`}>{l.name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase()}</span>
                                 <div className="min-w-0">
-                                  <Link href={`/crm/leads/${l.id}`} className="font-medium text-ink [overflow-wrap:anywhere] hover:text-navy-900 hover:underline">{l.name}</Link>
-                                  {l.score >= 35 && <span title={`Lead score ${l.score}/100\n${l.scoreWhy.join("\n")}`} className={cn("ml-1.5 rounded-full px-1.5 py-px align-middle text-[10px] font-semibold", l.score >= 60 ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700")}>{scoreLabel(l.score)}</span>}
-                                  <p className="truncate text-xs text-muted">{[l.source, l.project].filter(Boolean).join(" · ") || "—"}</p>
+                                  <Link href={`/crm/leads/${l.id}`} className="font-semibold text-ink [overflow-wrap:anywhere] hover:text-navy-900 hover:underline">{l.name}</Link>
+                                  {l.score >= 35 && <span title={`Lead score ${l.score}/100\n${l.scoreWhy.join("\n")}`} className={cn("ml-1.5 rounded-full px-1.5 py-px align-middle text-[10px] font-bold ring-1 ring-inset", l.score >= 60 ? "bg-red-50 text-red-800 ring-red-200" : "bg-amber-50 text-amber-800 ring-amber-200")}>{scoreLabel(l.score)}</span>}
+                                  <p className="truncate text-xs font-medium text-ink/60">{[l.source, l.project].filter(Boolean).join(" · ") || "—"}</p>
                                 </div>
                               </div>
                             </td>
                           );
                           case "stage": {
-                            const pill = <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", color(st?.color ?? "slate").pill)}><span className={cn("size-1.5 rounded-full", color(st?.color ?? "slate").dot)} />{st?.name ?? "—"}{canChange && <ChevronDown className="size-3 opacity-60" />}</span>;
+                            const pill = <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ring-black/10 brightness-[0.97] saturate-150", color(st?.color ?? "slate").pill)}><span className={cn("size-1.5 rounded-full", color(st?.color ?? "slate").dot)} />{st?.name ?? "—"}{canChange && <ChevronDown className="size-3 opacity-60" />}</span>;
                             const idx = openStages.findIndex((x) => x.id === l.statusId);
                             return (
                               <td key={k} className="td">
@@ -529,12 +529,12 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                           case "activity": return (
                             <td key={k} className="td min-w-[11.5rem] max-w-60">
                               {l.next ? (
-                                <div className={cn("rounded-lg border px-2 py-1", l.next.late ? "border-red-200 bg-red-50/60" : "border-line bg-canvas/50")}>
-                                  <p className={cn("whitespace-nowrap text-[11px] font-semibold", l.next.late ? "text-red-600" : "text-ink/70")}>{l.next.late ? "Overdue · " : ""}{l.next.due.replace(new RegExp(` ${new Date().getFullYear()},`), ",")}</p>
+                                <div className={cn("rounded-lg border px-2 py-1", l.next.late ? "border-red-300 bg-red-50" : "border-line bg-canvas")}>
+                                  <p className={cn("whitespace-nowrap text-[11px] font-bold", l.next.late ? "text-red-700" : "text-ink/80")}>{l.next.late ? "Overdue · " : ""}{l.next.due.replace(new RegExp(` ${new Date().getFullYear()},`), ",")}</p>
                                   <p className="line-clamp-1 text-sm" title={l.next.subject}>{l.next.subject}</p>
                                   {l.next.owner && <p className="truncate text-[11px] text-muted">for {l.next.owner}</p>}
                                 </div>
-                              ) : <p className="text-xs text-amber-700">Nothing planned</p>}
+                              ) : <p className="text-xs font-semibold text-amber-800">Nothing planned</p>}
                               {perms.canAddActivity && <button type="button" onClick={(e) => openMenu("activity", l, e.currentTarget)} className="mt-0.5 whitespace-nowrap text-xs text-muted hover:text-navy-900 hover:underline">+ Add activity</button>}
                             </td>
                           );
@@ -570,30 +570,26 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
               </div>
             </>)}
             {/* Bottom bar: where you are in the list, the pages, and how many rows a page shows. */}
-            <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 border-t border-line px-4 py-2 text-sm sm:grid-cols-[1fr_auto_1fr]">
+            <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 border-t border-line bg-canvas/50 px-4 py-2 text-[13px] sm:grid-cols-[1fr_auto_1fr]">
               <p className="min-w-0 truncate text-muted" title="Leads matching the current filters">
-                {data.total ? <><b className="tabular-nums text-ink">{((data.page - 1) * pageSize + 1).toLocaleString()}–{Math.min(data.page * pageSize, data.total).toLocaleString()}</b> of <b className="tabular-nums text-ink">{data.total.toLocaleString()}</b> leads</> : "No leads"}
-                {count > 0 && <span className="ml-2 rounded-full bg-navy-900/[0.07] px-2 py-0.5 text-xs font-medium text-ink">{count.toLocaleString()} selected</span>}
+                {data.total ? <>Showing <b className="font-semibold tabular-nums text-ink">{((data.page - 1) * pageSize + 1).toLocaleString()}–{Math.min(data.page * pageSize, data.total).toLocaleString()}</b> of <b className="font-semibold tabular-nums text-ink">{data.total.toLocaleString()}</b></> : "No leads"}
               </p>
               {pages > 1 && (
-                <nav aria-label="Pages" className="order-last col-span-2 flex items-center justify-center gap-0.5 sm:order-none sm:col-span-1">
-                  {([["First page", 1, ChevronsLeft], ["Previous page", data.page - 1, ChevronLeft]] as const).map(([label, to, Icon]) => (
-                    <button key={label} type="button" disabled={data.page <= 1} onClick={() => load(filters, view, to)} aria-label={label} title={label} className="flex size-8 items-center justify-center rounded-md text-muted hover:bg-canvas hover:text-ink disabled:opacity-30"><Icon className="size-4" /></button>
-                  ))}
-                  {pageList.map((n, i) => n === "…" ? <span key={`g${i}`} className="px-1 text-muted">…</span> : (
-                    <button key={n} type="button" onClick={() => n !== data.page && load(filters, view, n)} aria-current={n === data.page ? "page" : undefined}
-                      className={cn("h-8 min-w-8 rounded-md px-2 text-sm tabular-nums", n === data.page ? "bg-navy-900 font-semibold text-white" : "text-ink/80 hover:bg-canvas")}>{n}</button>
-                  ))}
-                  {([["Next page", data.page + 1, ChevronRight], ["Last page", pages, ChevronsRight]] as const).map(([label, to, Icon]) => (
-                    <button key={label} type="button" disabled={data.page >= pages} onClick={() => load(filters, view, to)} aria-label={label} title={label} className="flex size-8 items-center justify-center rounded-md text-muted hover:bg-canvas hover:text-ink disabled:opacity-30"><Icon className="size-4" /></button>
-                  ))}
+                <nav aria-label="Pages" className="order-last col-span-2 flex items-center justify-center gap-1 sm:order-none sm:col-span-1">
+                  <button type="button" disabled={data.page <= 1} onClick={() => load(filters, view, data.page - 1)} aria-label="Previous page" title="Previous page" className="flex h-7 items-center gap-1 rounded-lg border border-line bg-surface px-2 text-xs font-medium text-ink/80 shadow-xs hover:bg-canvas disabled:opacity-40"><ChevronLeft className="size-3.5" /> Prev</button>
+                  <div className="flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5 shadow-xs">
+                    {pageList.map((n, i) => n === "…" ? <span key={`g${i}`} className="px-1 text-xs text-muted">…</span> : (
+                      <button key={n} type="button" onClick={() => n !== data.page && load(filters, view, n)} aria-current={n === data.page ? "page" : undefined}
+                        className={cn("h-6 min-w-6 rounded-md px-1.5 text-xs tabular-nums", n === data.page ? "bg-navy-900 font-semibold text-white" : "font-medium text-ink/75 hover:bg-canvas")}>{n}</button>
+                    ))}
+                  </div>
+                  <button type="button" disabled={data.page >= pages} onClick={() => load(filters, view, data.page + 1)} aria-label="Next page" title="Next page" className="flex h-7 items-center gap-1 rounded-lg border border-line bg-surface px-2 text-xs font-medium text-ink/80 shadow-xs hover:bg-canvas disabled:opacity-40">Next <ChevronRight className="size-3.5" /></button>
                 </nav>
               )}
-              <label className="flex items-center justify-self-end gap-2 whitespace-nowrap text-muted sm:col-start-3">Show
-                <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} aria-label="Leads per page" className="input h-8 w-auto min-w-[5.5rem] py-0 pl-3 pr-8 text-sm font-medium text-ink">
+              <label className="flex items-center justify-self-end gap-2 whitespace-nowrap text-muted sm:col-start-3">Rows per page
+                <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} aria-label="Leads per page" className="input h-7 w-auto min-w-[4.5rem] py-0 pl-2.5 pr-7 text-xs font-semibold text-ink">
                   {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
                 </select>
-                per page
               </label>
             </div>
           </div>

@@ -21,7 +21,13 @@ export function EdgeScroll({ target }: { target: RefObject<HTMLElement | null> }
 
   const measure = useCallback(() => {
     const el = target.current;
-    if (el) setCan({ left: el.scrollLeft > 2, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 });
+    if (!el) return;
+    setCan({ left: el.scrollLeft > 2, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 });
+    // No sideways bar along the bottom (the edge arrows do that job): its exact height is pulled under the clipped
+    // wrapper. Works whatever the browser draws (thin, classic with arrows, overlay).
+    const bar = el.offsetHeight - el.clientHeight - (parseFloat(getComputedStyle(el).borderBottomWidth) || 0) - (parseFloat(getComputedStyle(el).borderTopWidth) || 0);
+    el.style.marginBottom = el.scrollWidth > el.clientWidth + 1 && bar > 0 ? `-${bar}px` : "";
+    if (el.parentElement) el.parentElement.style.overflow = "hidden";
   }, [target]);
 
   useEffect(() => {
@@ -71,10 +77,10 @@ export function EdgeScroll({ target }: { target: RefObject<HTMLElement | null> }
     return (
       <button type="button" tabIndex={-1} aria-hidden style={y != null ? { top: y } : undefined}
         onMouseMove={hover(dir === "right" ? 1 : -1)} onMouseLeave={stop} onClick={() => target.current?.scrollBy({ left: (dir === "right" ? 1 : -1) * 320, behavior: "smooth" })}
-        className={cn("pointer-events-auto absolute top-1/2 z-20 hidden h-28 w-14 -translate-y-1/2 items-center bg-black/25 text-white backdrop-blur-[2px] transition-opacity duration-150 sm:flex",
-          dir === "left" ? "left-0 justify-start rounded-r-full pl-2" : "right-0 justify-end rounded-l-full pr-2",
+        className={cn("pointer-events-auto absolute top-1/2 z-20 hidden h-14 w-7 -translate-y-1/2 items-center bg-navy-950/55 text-white shadow-lg backdrop-blur-sm transition-opacity duration-150 hover:bg-navy-950/75 sm:flex",
+          dir === "left" ? "left-0 justify-start rounded-r-full pl-0.5" : "right-0 justify-end rounded-l-full pr-0.5",
           show ? "opacity-100" : "pointer-events-none opacity-0")}>
-        {dir === "left" ? <ChevronLeft className="size-7" /> : <ChevronRight className="size-7" />}
+        {dir === "left" ? <ChevronLeft className="size-5" /> : <ChevronRight className="size-5" />}
       </button>
     );
   };
