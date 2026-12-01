@@ -405,3 +405,19 @@ export async function importLeadsFull(_: FormState, fd: FormData): Promise<FormS
   revalidatePath("/crm/leads");
   return { ok: true, message: `Done: ${res.created} new lead(s), ${res.updated} updated, ${res.activities} activit${res.activities === 1 ? "y" : "ies"} added.` };
 }
+
+/** Change the responsible person straight from the lead page (no Edit needed). */
+export async function assignLeadOwner(fd: FormData) {
+  const user = await requirePermission("crm.leads", "edit");
+  const lead = await editableLead(user, str(fd, "leadId"));
+  if (!lead) return;
+  const { assignableUsers } = await import("@/lib/crm");
+  const target = (await assignableUsers(user, "crm.leads")).find((u) => u.id === str(fd, "ownerId"));
+  if (!target || target.id === lead.ownerId) return;
+  await db.lead.update({ where: { id: lead.id }, data: { ownerId: target.id, branchId: target.branchId } });
+  await logSystem({ leadId: lead.id }, `Assigned to ${target.name}`, user.id);
+  if (target.id !== user.id) await notify(target.id, `Lead assigned to you: ${lead.name}`, { body: `By ${user.name}`, link: `/crm/leads/${lead.id}`, email: true });
+  await audit(user.id, "update", "lead", lead.id, `Assigned ${lead.name} to ${target.name}`);
+  revalidatePath(`/crm/leads/${lead.id}`);
+  revalidatePath("/crm/leads");
+}

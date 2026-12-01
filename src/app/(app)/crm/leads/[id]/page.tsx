@@ -22,7 +22,8 @@ import { Timeline } from "@/components/crm/timeline";
 import { fieldAccess } from "@/lib/field-rules";
 import { maskEmail, maskPhone, shown } from "@/lib/field-defs";
 import { LeadForm } from "../lead-form";
-import { convertLead, deleteLead, setLeadStatus } from "../actions";
+import { assignLeadOwner, convertLead, deleteLead, setLeadStatus } from "../actions";
+import { OwnerPicker } from "@/components/crm/owner-picker";
 import { CommissionFields } from "@/components/crm/commission-fields";
 import { SafeImg } from "@/components/safe-img";
 import { CopyIcon } from "@/components/copy-button";
@@ -150,13 +151,14 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               {canEdit && !editing && <Link href={`${path}?edit=1`} scroll={false} className="rounded-md p-1.5 text-muted hover:bg-canvas hover:text-ink" title="Edit lead" aria-label="Edit lead"><Pencil className="size-4" /></Link>}
               <LeadNav id={lead.id} />
             </div>
-            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
               <span className={cn("inline-flex items-center gap-1.5 font-medium", isJunk ? "text-red-600" : closed ? "text-emerald-700" : "text-ink")}><span className={cn("size-2 rounded-full", isJunk ? "bg-red-500" : closed ? "bg-emerald-500" : "bg-sky-500")} />{lead.status.name}</span>
-              {lead.owner && <span className="inline-flex items-center gap-1.5"><span className="flex size-5 items-center justify-center rounded-full bg-navy-900 text-[9px] font-semibold text-white">{lead.owner.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>{lead.owner.name}</span>}
+              {canEdit && owners.length > 1 ? <OwnerPicker leadId={lead.id} current={lead.owner ? { id: lead.owner.id, name: lead.owner.name } : null} people={owners.map((o) => ({ id: o.id, name: o.name }))} action={assignLeadOwner} />
+                : lead.owner && <span className="inline-flex items-center gap-1.5"><span className="flex size-5 items-center justify-center rounded-full bg-navy-900 text-[9px] font-semibold text-white">{lead.owner.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>{lead.owner.name}</span>}
               {lead.source && <span>via <b className="font-medium text-ink/80">{lead.source.name}</b></span>}
               <span>Created {fmtAgo(lead.createdAt)}</span>
               {lead.lastActivityAt && <span>Last touched {fmtAgo(lead.lastActivityAt)}</span>}
-            </p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             {callHref && <a href={callHref} className={cn(iconBtn, "w-auto gap-1.5 px-3 text-sm font-medium text-ink")} title={pm === "mask" ? "Call" : `Call ${fmtPhone(lead.phone)}`}><Phone className="size-4 text-sky-600" /> Call</a>}
@@ -264,16 +266,16 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
       </nav>
 
       {tab === "general" && (
-        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,380px)_1fr]">
+        <div className={cn("grid grid-cols-1 items-start gap-6", editing ? "xl:grid-cols-[minmax(0,500px)_1fr]" : "xl:grid-cols-[minmax(0,380px)_1fr]")}>
           <Card className="p-5 xl:sticky xl:top-6">
             <div className="mb-4 flex items-center justify-between border-b border-line pb-3">
               <h2 className="text-xs font-semibold uppercase tracking-wider">Lead information</h2>
               {canEdit && (editing
-                ? <Link href={path} scroll={false} className="text-sm text-muted hover:text-ink">cancel</Link>
-                : <Link href={`${path}?edit=1`} scroll={false} className="text-sm text-muted hover:text-ink">edit</Link>)}
+                ? <Link href={path} scroll={false} className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-muted hover:bg-canvas hover:text-ink">Cancel</Link>
+                : <Link href={`${path}?edit=1`} scroll={false} className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink/80 hover:bg-canvas hover:text-ink"><Pencil className="size-3" /> Edit</Link>)}
             </div>
             {editing ? (
-              <LeadForm custom={await customInputs(user, lead.customData)} lead={formLead} locked={{ phone: pm !== "full", email: em !== "full", budget: bm !== "full" }} sources={sources} projects={projects} units={editing ? await unitOptions(user) : []} owners={owners} currentUserId={user.id} cancelHref={path} />
+              <LeadForm canConfigure={can(user, "settings.company", "edit")} custom={await customInputs(user, lead.customData)} lead={formLead} locked={{ phone: pm !== "full", email: em !== "full", budget: bm !== "full" }} sources={sources} projects={projects} units={editing ? await unitOptions(user) : []} owners={owners} currentUserId={user.id} cancelHref={path} />
             ) : (
               <div className="space-y-5">
                 {/* Lead score: why, and what would make it hotter */}
@@ -305,7 +307,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                 </Section>
                 <Section title="More">
                   {customRows("more")}
-                  <Row label="Responsible">{lead.owner?.name}</Row>
+                  <Row label="Responsible">{canEdit && owners.length > 1 ? <OwnerPicker leadId={lead.id} current={lead.owner ? { id: lead.owner.id, name: lead.owner.name } : null} people={owners.map((o) => ({ id: o.id, name: o.name }))} action={assignLeadOwner} /> : lead.owner?.name}</Row>
                   <Row label="Branch">{lead.branch?.name}</Row>
                   <Row label="Created">{`${fmtDateTime(lead.createdAt)}${lead.createdBy ? ` · ${lead.createdBy.name}` : ""}`}</Row>
                   <Row label="Modified">{fmtDateTime(lead.updatedAt)}</Row>

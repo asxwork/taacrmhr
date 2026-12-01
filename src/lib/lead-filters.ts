@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { addDays, startOfDay, startOfMonth, startOfWeek, subDays } from "date-fns";
 import { scopeWhere } from "./permissions";
 import type { SessionUser } from "./auth";
-import { phoneKey } from "./crm-shared";
+import { parseAmount, phoneKey } from "./crm-shared";
 
 import type { LeadFilters } from "./lead-filters-shared";
 
@@ -75,6 +75,32 @@ export async function leadWhere(user: SessionUser, f: LeadFilters, statuses: { i
   if (created) and.push({ createdAt: created });
   const modified = dateRange(f.modified, f.mfrom, f.mto);
   if (modified) and.push({ updatedAt: modified });
+
+  // Fields added with "+ Add field".
+  const like = (v?: string) => v?.trim() || "";
+  if (like(f.sinfo)) and.push({ sourceInfo: { contains: like(f.sinfo) } });
+  if (like(f.campaign)) and.push({ campaign: { contains: like(f.campaign) } });
+  if (like(f.email)) and.push({ OR: [{ email: { contains: like(f.email) } }, { emails: { contains: like(f.email) } }] });
+  if (like(f.location)) and.push({ location: { contains: like(f.location) } });
+  if (list(f.interest).length) and.push({ interest: { in: list(f.interest) } });
+  if (list(f.ptype).length) and.push({ propertyType: { in: list(f.ptype) } });
+  const bmin = parseAmount(f.bmin ?? ""), bmax = parseAmount(f.bmax ?? "");
+  if (bmin) and.push({ OR: [{ budgetMax: { gte: bmin } }, { budgetMax: null, budgetMin: { gte: bmin } }] });
+  if (bmax) and.push({ OR: [{ budgetMin: { lte: bmax } }, { budgetMin: null, budgetMax: { lte: bmax } }] });
+  if (list(f.cby).length) and.push({ createdById: { in: list(f.cby).map((o) => (o === "me" ? user.id : o)) } });
+  // The company's own fields: only those this person may see can filter.
+  if (f.cf) {
+    const { leadFields, canSeeField } = await import("./lead-fields");
+    const visible = new Map((await leadFields()).filter((x) => canSeeField(user, x)).map((x) => [x.id, x]));
+    for (const part of f.cf.split(";")) {
+      const [id, ...rest] = part.split("~");
+      const v = rest.join("~").trim();
+      const fd = id ? visible.get(id) : undefined;
+      if (!fd || !v) continue;
+      and.push({ customData: { contains: `"${id}":` } });
+      and.push({ customData: { contains: fd.kind === "checkbox" ? `"${id}":true` : v } });
+    }
+  }
 
   return { AND: and };
 }

@@ -58,7 +58,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
   extraColumns?: { key: string; label: string }[];
   initialColumns: string[];
   presets: FilterPreset[];
-  filterOptions: { stages: Opt[]; sources: Opt[]; projects: Opt[]; owners: Opt[]; branches: Opt[]; canShare: boolean };
+  filterOptions: { stages: Opt[]; sources: Opt[]; projects: Opt[]; owners: Opt[]; branches: Opt[]; canShare: boolean; customFields?: { id: string; label: string; kind: string; opts: string[] }[] };
   stages: LeadStage[];
   assignees: Opt[];
   automations: AutomationOption[];

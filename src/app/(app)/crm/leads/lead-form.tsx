@@ -27,7 +27,10 @@ export function LeadForm({
   cancelHref,
   locked = {},
   custom = [],
+  canConfigure = false,
 }: {
+  /** Settings access: show "+ Add field" / "Configure fields" (Settings → CRM → Lead fields). */
+  canConfigure?: boolean;
   /** The company's own lead fields this person may see, with their values. */
   custom?: CustomInput[];
   lead?: LeadValues | null;
@@ -43,8 +46,17 @@ export function LeadForm({
   cancelHref: string;
 }) {
   return (
-    <ActionForm action={saveLead} className="space-y-6">
+    <ActionForm action={saveLead} className="space-y-4">
       {lead && <input type="hidden" name="id" value={lead.id} />}
+      {canConfigure && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-navy-900/25 bg-navy-900/[0.03] px-3 py-2 text-xs">
+          <span className="text-muted">Need another field on leads?</span>
+          <span className="flex items-center gap-3 font-medium">
+            <a href="/settings/crm/lead-fields?edit=new" target="_blank" rel="noreferrer" className="text-navy-900 hover:underline">+ Add field</a>
+            <a href="/settings/crm/lead-fields" target="_blank" rel="noreferrer" className="text-muted hover:text-ink hover:underline">Configure fields</a>
+          </span>
+        </div>
+      )}
 
       <Group title="Lead">
         {stages && stages.length > 0 && (
@@ -142,8 +154,8 @@ export function LeadForm({
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <fieldset className="min-w-0 space-y-3">
-      <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">{title}</legend>
+    <fieldset className="min-w-0 space-y-3 rounded-xl border border-line bg-[color-mix(in_srgb,var(--color-canvas)_45%,var(--color-surface))] p-4">
+      <legend className="-ml-1 rounded-md bg-surface px-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink/70">{title}</legend>
       {children}
     </fieldset>
   );

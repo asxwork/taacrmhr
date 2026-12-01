@@ -34,7 +34,7 @@ export function PhoneList({ name, initial }: { name: string; initial: Entry[] })
         <div key={i} className="flex gap-2">
           <div className="flex min-w-0 flex-1 rounded-lg border border-line bg-surface shadow-xs focus-within:border-navy-700 focus-within:ring-2 focus-within:ring-navy-700/10">
             <select value={r.code} onChange={(e) => update(i, { code: e.target.value })} aria-label="Country code"
-              className="w-[4.75rem] shrink-0 rounded-l-lg border-r border-line bg-canvas/60 px-1.5 text-sm outline-none sm:w-[5.5rem] sm:px-2">
+              className="w-[5.5rem] shrink-0 whitespace-nowrap rounded-l-lg border-r border-line bg-canvas/60 px-1.5 text-sm outline-none sm:w-[6.5rem] sm:px-2">
               {COUNTRIES.map(([iso, code]) => <option key={iso} value={code}>{iso} {code}</option>)}
             </select>
             <input value={r.number} onChange={(e) => update(i, { number: e.target.value })} inputMode="tel" placeholder="300 1234567" aria-label="Phone number"
