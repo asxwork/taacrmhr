@@ -77,16 +77,16 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: st
 
 type Tone = "neutral" | "green" | "amber" | "red" | "navy" | "gold";
 const tones: Record<Tone, string> = {
-  neutral: "bg-canvas text-muted border-line",
-  green: "bg-emerald-50 text-emerald-700 border-emerald-100",
-  amber: "bg-amber-50 text-amber-700 border-amber-100",
-  red: "bg-red-50 text-red-700 border-red-100",
-  navy: "bg-navy-900/5 text-navy-900 border-navy-900/10",
-  gold: "bg-gold-100 text-gold-700 border-gold-300/50",
+  neutral: "bg-slate-100 text-slate-700 border-slate-200",
+  green: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  amber: "bg-amber-50 text-amber-800 border-amber-200",
+  red: "bg-red-50 text-red-800 border-red-200",
+  navy: "bg-navy-900/[0.06] text-navy-900 border-navy-900/15",
+  gold: "bg-gold-100 text-gold-700 border-gold-300/70",
 };
 
 export function Badge({ tone = "neutral", children }: { tone?: Tone; children: React.ReactNode }) {
-  return <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium", tones[tone])}>{children}</span>;
+  return <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold", tones[tone])}>{children}</span>;
 }
 
 export function EmptyState({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {

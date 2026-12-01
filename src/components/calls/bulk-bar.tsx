@@ -36,8 +36,8 @@ export function BulkBar({ form, action, ops, people = [], noun }: {
     <>
       {state?.message && !count && <p role="status" className="fixed bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white shadow-lg">{state.message}</p>}
       <form id={form} action={act} onSubmit={(e) => { if (chosen?.danger && !confirm(`${chosen.label}: ${count} ${noun}? This can't be undone.`)) e.preventDefault(); }}
-        className={count ? "sticky bottom-4 z-30 mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-3 shadow-xl" : "hidden"}>
-        <span className="mr-1 text-sm font-medium tabular-nums">{count} selected</span>
+        className={count ? "anim-fade fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl bg-navy-950 px-3 py-2 text-white shadow-[0_18px_40px_-12px_rgba(10,20,40,0.55)] ring-1 ring-white/10 lg:bottom-5 lg:left-[calc(50%+var(--sb-w,0px)/2)] [&_select]:text-ink" : "hidden"}>
+        <span className="mr-1 flex items-center gap-2 border-r border-white/15 pr-3 text-sm font-medium"><span className="flex size-6 items-center justify-center rounded-md bg-white text-xs font-bold tabular-nums text-navy-950">{count > 99 ? "99+" : count}</span> selected</span>
         <select name="op" value={op} onChange={(e) => setOp(e.target.value)} required className="input h-9 w-auto min-w-52 pr-8" aria-label="Bulk action">
           <option value="">Choose action…</option>
           {ops.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -48,9 +48,9 @@ export function BulkBar({ form, action, ops, people = [], noun }: {
             {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         )}
-        <button type="submit" disabled={!op || pending} className={`h-9 rounded-lg px-4 text-sm font-medium text-white disabled:opacity-50 ${chosen?.danger ? "bg-red-600 hover:bg-red-700" : "bg-navy-900 hover:bg-navy-800"}`}>{pending ? "Applying…" : "Apply"}</button>
-        {state?.error && <span role="alert" className="text-sm text-red-600">{state.error}</span>}
-        <button type="button" onClick={clear} className="ml-auto rounded-md p-1.5 text-muted hover:bg-canvas" aria-label="Clear selection"><X className="size-4" /></button>
+        <button type="submit" disabled={!op || pending} className={`h-9 rounded-lg px-4 text-sm font-medium text-white disabled:opacity-50 ${chosen?.danger ? "bg-red-600 hover:bg-red-700" : "bg-white !text-navy-950 hover:bg-white/90"}`}>{pending ? "Applying…" : "Apply"}</button>
+        {state?.error && <span role="alert" className="text-sm text-red-300">{state.error}</span>}
+        <button type="button" onClick={clear} className="ml-auto rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Clear selection"><X className="size-4" /></button>
       </form>
     </>
   );
