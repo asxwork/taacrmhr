@@ -115,20 +115,20 @@ body {
    .app-wallpaper to use it everywhere. Dark mode is untouched. ─── */
 html[data-theme="light"] .app-wallpaper[data-app="crm"],
 html:not([data-theme]) .app-wallpaper[data-app="crm"] {
-  --color-canvas: #e7edf8;
-  --color-line: #d3dbea;
+  --color-canvas: #ebf0f9;
+  --color-line: #d6dde9;
   --color-surface: #fdfdff;
-  --tint: #e8ecfb;
+  --tint: #ebeffb;
 }
 @media (prefers-color-scheme: light) {
-  html[data-theme="system"] .app-wallpaper[data-app="crm"] { --color-canvas: #e7edf8; --color-line: #d3dbea; --color-surface: #fdfdff; --tint: #e8ecfb; }
+  html[data-theme="system"] .app-wallpaper[data-app="crm"] { --color-canvas: #ebf0f9; --color-line: #d6dde9; --color-surface: #fdfdff; --tint: #ebeffb; }
 }
 .app-wallpaper[data-app="crm"]::before {
   background:
-    radial-gradient(60rem 38rem at 95% -10%, rgb(178 190 255 / 0.85), transparent 62%),
-    radial-gradient(50rem 32rem at 20% 0%, rgb(170 214 255 / 0.70), transparent 62%),
-    radial-gradient(56rem 36rem at 75% 110%, rgb(255 206 186 / 0.65), transparent 60%),
-    radial-gradient(44rem 32rem at 0% 95%, rgb(190 236 214 / 0.70), transparent 60%),
+    radial-gradient(60rem 38rem at 95% -10%, rgb(186 197 255 / 0.62), transparent 62%),
+    radial-gradient(50rem 32rem at 20% 0%, rgb(180 220 255 / 0.52), transparent 62%),
+    radial-gradient(56rem 36rem at 75% 110%, rgb(255 214 196 / 0.48), transparent 60%),
+    radial-gradient(44rem 32rem at 0% 95%, rgb(198 238 220 / 0.52), transparent 60%),
     var(--color-canvas);
 }
 html[data-theme="dark"] .app-wallpaper[data-app="crm"]::before { background: var(--color-canvas); }
@@ -142,10 +142,10 @@ html[data-theme="dark"] .app-wallpaper[data-app="crm"] .card { background-image:
 @media (prefers-color-scheme: dark) { html[data-theme="system"] .app-wallpaper[data-app="crm"] .card { background-image: none; border-color: var(--color-line); box-shadow: none; } }
 .app-wallpaper[data-app="crm"] .th { background-color: var(--tint, var(--color-canvas)); }
 /* Cards side by side (KPI tiles, workspace tiles) each pick up a soft tint: sky, violet, peach, mint. */
-.app-wallpaper[data-app="crm"] .grid > .card:nth-child(4n+1) { background-image: linear-gradient(160deg, rgb(219 234 254 / 0.95), rgb(255 255 255 / 0.92) 70%); }
-.app-wallpaper[data-app="crm"] .grid > .card:nth-child(4n+2) { background-image: linear-gradient(160deg, rgb(233 225 255 / 0.95), rgb(255 255 255 / 0.92) 70%); }
-.app-wallpaper[data-app="crm"] .grid > .card:nth-child(4n+3) { background-image: linear-gradient(160deg, rgb(255 233 220 / 0.95), rgb(255 255 255 / 0.92) 70%); }
-.app-wallpaper[data-app="crm"] .grid > .card:nth-child(4n+4) { background-image: linear-gradient(160deg, rgb(214 245 230 / 0.95), rgb(255 255 255 / 0.92) 70%); }
+.app-wallpaper[data-app="crm"] .grid > .card:nth-child(4n+1) { background-image: linear-gradient(160deg, rgb(225 238 254 / 0.75), rgb(255 255 255 / 0.92) 70%); }
+.app-wallpaper[data-app="crm"] .grid > .card:nth-child(4n+2) { background-image: linear-gradient(160deg, rgb(238 232 255 / 0.75), rgb(255 255 255 / 0.92) 70%); }
+.app-wallpaper[data-app="crm"] .grid > .card:nth-child(4n+3) { background-image: linear-gradient(160deg, rgb(255 238 228 / 0.75), rgb(255 255 255 / 0.92) 70%); }
+.app-wallpaper[data-app="crm"] .grid > .card:nth-child(4n+4) { background-image: linear-gradient(160deg, rgb(222 247 235 / 0.75), rgb(255 255 255 / 0.92) 70%); }
 html[data-theme="dark"] .app-wallpaper[data-app="crm"] .grid > .card { background-image: none; }
 
 
