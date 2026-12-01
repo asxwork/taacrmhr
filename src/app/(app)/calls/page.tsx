@@ -111,14 +111,14 @@ export default async function DialerPage({ searchParams }: { searchParams: Promi
           return (
             <li key={c.id}>
               {(i === 0 || mine[i - 1]!.campaignId !== c.campaignId) && <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{c.campaign}</p>}
-              <div className="flex items-baseline justify-between gap-2 text-sm"><span className="min-w-0 truncate font-medium">{c.name}</span><span className="shrink-0 tabular-nums text-xs text-muted">{called} / {c.total} called</span></div>
+              <div className="flex items-baseline justify-between gap-2 text-sm">{c.batchId ? <Link href={`/calls/batches/${c.batchId}`} className="min-w-0 truncate font-medium hover:underline">{c.name}</Link> : <span className="min-w-0 truncate font-medium">{c.name}</span>}<span className="shrink-0 tabular-nums text-xs text-muted">{called} / {c.total} called</span></div>
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-canvas"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.round((called / Math.max(1, c.total)) * 100)}%` }} /></div>
               {c.completed ? <p className="mt-1.5 text-xs font-medium text-emerald-700">Completed ✓{c.callback ? ` · ${c.callback} callback(s) still planned` : ""}</p>
                 : c.fresh === 0 ? (
                   <form action={completeMyNumbers} className="mt-2">
                     <input type="hidden" name="campaignId" value={c.campaignId} />
                     {c.batchId && <input type="hidden" name="batchId" value={c.batchId} />}
-                    <button className="h-8 w-full rounded-lg bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700">Mark as completed{c.retry ? (c.second ? ` (${c.retry} not reached will close)` : ` (${c.retry} not reached → 2nd round batch)`) : ""}</button>
+                    <button className="h-8 w-full rounded-lg bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700">Mark as completed{c.second ? (c.retry ? ` (${c.retry} not reached will close)` : "") : c.retry + c.callback ? ` (${c.retry + c.callback} not reached / call backs → 2nd round batch)` : ""}</button>
                   </form>
                 ) : <p className="mt-1.5 text-xs text-muted">{c.fresh} not called yet</p>}
             </li>

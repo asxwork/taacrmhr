@@ -78,6 +78,50 @@ export async function createBatches(_: FormState, fd: FormData): Promise<FormSta
   return { ok: true, message: `Made ${res.batches} batch${res.batches === 1 ? "" : "es"} (${res.numbers} numbers).${res.left ? ` ${res.left} number(s) still unassigned.` : ""}` };
 }
 
+/**
+ * More numbers into an existing batch: N from the campaign's unassigned numbers, and/or new numbers pasted or uploaded
+ * (added to the campaign first, duplicates and do-not-call skipped). A completed batch opens again for the agent.
+ */
+export async function addNumbersToBatch(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!manager(user)) return { error: "Only calling supervisors can add numbers to a batch." };
+  const batch = await db.callBatch.findUnique({ where: { id: str(fd, "batchId") } });
+  if (!batch) return { error: "Batch not found." };
+  const want = Math.max(0, Math.min(5000, Math.floor(Number(str(fd, "count")) || 0)));
+  const file = fd.get("file");
+  if (file instanceof File && file.size > 5_000_000) return { error: "The file is larger than 5 MB." };
+  const text = [str(fd, "numbers"), file instanceof File && file.size ? await file.text() : ""].filter(Boolean).join("\n");
+  if (!want && !text.trim()) return { error: "Enter how many unassigned numbers to add, or paste / upload new numbers." };
+  const give = { batchId: batch.id, assigneeId: batch.assigneeId, givenById: user.id, givenAt: new Date() };
+  let fromPool = 0, fresh = 0, skipped = 0;
+  if (text.trim()) {
+    const rows = parseNumbers(text);
+    if (!rows.length) return { error: "No phone numbers found in what you pasted or uploaded." };
+    await (await import("@/lib/call-files")).keepImportFile(batch.campaignId, file instanceof File && file.size ? file.name : `numbers for ${batch.name}.txt`, text, user.id).catch(() => {});
+    const res = await importNumbers(batch.campaignId, rows.slice(0, 20_000));
+    const keys = [...new Set(rows.map((r) => phoneKey(r.phone)!).filter(Boolean))];
+    fresh = (await db.callTarget.updateMany({ where: { campaignId: batch.campaignId, phoneKey: { in: keys }, assigneeId: null, batchId: null, status: "new" }, data: give })).count;
+    skipped = rows.length - res.added;
+  }
+  if (want) {
+    const pool = await db.callTarget.findMany({ where: { campaignId: batch.campaignId, assigneeId: null, status: { in: ["new", "retry"] } }, select: { id: true }, orderBy: [{ position: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }], take: want });
+    fromPool = (await db.callTarget.updateMany({ where: { id: { in: pool.map((p) => p.id) } }, data: give })).count;
+  }
+  const added = fresh + fromPool;
+  if (!added) return { error: want ? "No unassigned numbers left in this campaign (and nothing new to add)." : `Nothing added: all ${skipped} number(s) were already in the campaign or on the do-not-call list.` };
+  if (batch.completedAt) await db.callBatch.update({ where: { id: batch.id }, data: { completedAt: null } });
+  const c = await db.callCampaign.findUnique({ where: { id: batch.campaignId }, select: { status: true } });
+  if (c?.status === "done") await db.callCampaign.update({ where: { id: batch.campaignId }, data: { status: "active" } });
+  await audit(user.id, "assign", "callBatch", batch.id, `Added ${added} number(s) to ${batch.name}`);
+  if (batch.assigneeId && batch.assigneeId !== user.id) {
+    const { notify } = await import("@/lib/notify");
+    await notify(batch.assigneeId, `${added} more number(s) added to ${batch.name}`, { body: `${user.name} added them. They're in your dialer now.`, link: "/calls" }).catch(() => {});
+  }
+  revalidatePath(`/calls/campaigns/${batch.campaignId}`); revalidatePath(`/calls/batches/${batch.id}`);
+  refresh();
+  return { ok: true, message: `Added ${added} number(s) to ${batch.name}${fromPool ? ` (${fromPool} from unassigned` : ""}${fresh ? `${fromPool ? ", " : " ("}${fresh} new` : ""})${skipped ? ` · ${skipped} skipped (duplicates / do-not-call)` : ""}${batch.completedAt ? " · the batch is open again" : ""}.` };
+}
+
 /** Moves a batch's unfinished numbers to another agent, or back to unassigned. */
 export async function reassignBatch(fd: FormData) {
   const user = await requireUser();
@@ -358,7 +402,18 @@ export async function completeMyNumbers(fd: FormData) {
   if (!left) await db.callCampaign.update({ where: { id: campaignId }, data: { status: "done" } });
   const { notify } = await import("@/lib/notify");
   const supervisors = await db.user.findMany({ where: { active: true, OR: [{ isSuperAdmin: true }, { roles: { some: { role: { permissions: { some: { module: "calls", action: "assign", scope: "all" } } } } } }] }, select: { id: true } });
-  for (const s of supervisors) if (s.id !== user.id) await notify(s.id, `${user.name} completed ${what}`, { body: `${total} number(s) in ${c?.name ?? "the campaign"}${left ? `, ${left} still open in the campaign` : ", campaign finished"}.${round?.added ? ` ${round.added} not answered / switched off / wrong number(s) given back to them as a new 2nd-round batch.` : ""}`, link: `/calls/campaigns/${campaignId}` }).catch(() => {});
+  // The batch report (both rounds) in WhatsApp format: sent when a round is completed, final when both are done.
+  let report: { text: string; link: string; final: boolean } | null = null;
+  if (batchId) {
+    const { batchReport, batchReportText, rootBatch } = await import("@/lib/call-batch-report");
+    const root = await rootBatch(batchId);
+    const r = root ? await batchReport(root.id) : null;
+    if (r) report = { text: batchReportText(r), link: `/calls/batches/${r.batch.id}`, final: r.done || (!r.second && !round?.added) };
+  }
+  const head = report ? (report.final ? `${user.name} finished ${what} (all rounds) — batch report ready` : `${user.name} completed round 1 of ${what}`) : `${user.name} completed ${what}`;
+  const body = report ? report.text : `${total} number(s) in ${c?.name ?? "the campaign"}${left ? `, ${left} still open in the campaign` : ", campaign finished"}.${round?.added ? ` ${round.added} not answered / call back / switched off / wrong number(s) given back to them as a new 2nd-round batch.` : ""}`;
+  for (const s of supervisors) if (s.id !== user.id) await notify(s.id, head, { body, link: report?.link ?? `/calls/campaigns/${campaignId}` }).catch(() => {});
+  if (report?.final) await notify(user.id, `Well done! ${what} is finished`, { body: report.text, link: report.link }).catch(() => {});
   refresh();
 }
 

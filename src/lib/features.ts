@@ -58,6 +58,7 @@ export const FEATURES = [
   { key: "calls-history", label: "Calls: history", group: "CRM", app: "crm", paths: ["/calls/history"], about: "Every call made" },
   { key: "calls-recordings", label: "Calls: recordings", group: "CRM", app: "crm", paths: ["/calls/recordings"], about: "Call recordings" },
   { key: "calls-campaigns", label: "Calls: campaigns & batches", group: "CRM", app: "crm", paths: ["/calls/campaigns"], about: "Number lists split into batches per agent" },
+  { key: "calls-batchreport", label: "Calls: batch reports", group: "CRM", app: "crm", paths: ["/calls/batches"], about: "Each batch start to finish (1st and 2nd round) with a WhatsApp report sent when the agent completes it; add more numbers to a batch" },
   { key: "calls-wallboard", label: "Calls: wallboard", group: "CRM", app: "crm", paths: ["/calls/wallboard"], about: "Live board of agents and batches" },
   { key: "calls-targets", label: "Calls: daily targets", group: "CRM", app: "crm", paths: ["/calls/targets"], about: "Daily calls / connected / interested targets per agent, shown on their dialer" },
   { key: "calls-reports", label: "Calls: reports & daily report", group: "CRM", app: "crm", paths: ["/calls/reports"], about: "Call reports and the end-of-shift report" },

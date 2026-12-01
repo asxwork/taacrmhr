@@ -291,8 +291,9 @@ export async function dialerPeople() {
   });
 }
 
-/** Outcomes that go into the 2nd round when a CSR agent completes their batch. */
-export const SECOND_ROUND_OUTCOMES = ["not_answered", "busy", "voicemail", "switched_off", "wrong_number"];
+/** Outcomes that go into the 2nd round when a CSR agent completes their batch (call backs too). */
+export const SECOND_ROUND_OUTCOMES = ["not_answered", "busy", "voicemail", "switched_off", "wrong_number", "callback"];
+const ROUND_LABELS: Record<string, string> = { not_answered: "Not answered", busy: "Busy", voicemail: "Voicemail", switched_off: "Switched off", wrong_number: "Wrong number", callback: "Call back" };
 
 /**
  * A CSR agent completed their numbers in a campaign: their unanswered, switched-off and wrong numbers start a 2nd round
@@ -306,14 +307,14 @@ export async function makeSecondRoundForBatch(batchId: string, agentId: string) 
   const b = await db.callBatch.findUnique({ where: { id: batchId }, select: { id: true, name: true, campaignId: true, campaign: { select: { name: true, status: true } } } });
   if (!b) return null;
   const rows = await db.callTarget.findMany({
-    where: { batchId, assigneeId: agentId, round: 1, outcome: { in: SECOND_ROUND_OUTCOMES }, status: { in: ["done", "retry"] } },
+    where: { batchId, assigneeId: agentId, round: 1, outcome: { in: SECOND_ROUND_OUTCOMES }, status: { in: ["done", "retry", "callback"] } },
     select: { id: true, outcome: true, notes: true, phoneKey: true },
   });
   const dnc = new Set((await db.dncNumber.findMany({ where: { phoneKey: { in: rows.map((r) => r.phoneKey) } }, select: { phoneKey: true } })).map((d) => d.phoneKey));
   const keep = rows.filter((r) => !dnc.has(r.phoneKey));
   if (!keep.length) return { campaignId: b.campaignId, name: b.campaign.name, added: 0 };
-  const batch = await db.callBatch.create({ data: { campaignId: b.campaignId, name: `2nd round · ${b.name}`.slice(0, 190), assigneeId: agentId } });
-  const labels: Record<string, string> = { not_answered: "Not answered", busy: "Busy", voicemail: "Voicemail", switched_off: "Switched off", wrong_number: "Wrong number" };
+  const batch = await db.callBatch.create({ data: { campaignId: b.campaignId, name: `2nd round · ${b.name}`.slice(0, 190), assigneeId: agentId, parentId: b.id } });
+  const labels = ROUND_LABELS;
   for (const r of keep) {
     await db.callTarget.update({ where: { id: r.id }, data: {
       round: 2, status: "new", attempts: 0, outcome: null, callbackAt: null, batchId: batch.id, givenAt: new Date(),
@@ -328,7 +329,7 @@ export async function makeSecondRound(campaignId: string, agentId: string) {
   const c = await db.callCampaign.findUnique({ where: { id: campaignId }, select: { id: true, name: true, status: true } });
   if (!c) return null;
   const rows = await db.callTarget.findMany({
-    where: { campaignId, assigneeId: agentId, round: 1, outcome: { in: SECOND_ROUND_OUTCOMES }, status: { in: ["done", "retry"] } },
+    where: { campaignId, assigneeId: agentId, round: 1, outcome: { in: SECOND_ROUND_OUTCOMES }, status: { in: ["done", "retry", "callback"] } },
     select: { id: true, outcome: true, notes: true },
   });
   // Numbers on the do-not-call list since don't come back.

@@ -15,7 +15,7 @@ import { Badge, Button, Card, Drawer, LinkButton, PageHeader } from "@/component
 import { DrillTiles } from "@/components/drill-tiles";
 import { BarList } from "@/components/charts";
 import { AutoFilterForm } from "@/components/auto-filter-form";
-import { bulkTargets, createBatches, deleteCampaign, reassignBatch, saveVisibleFields, sendTargetToCrm, setCampaignStatus, uploadNumbers } from "../../actions";
+import { addNumbersToBatch, bulkTargets, createBatches, deleteCampaign, reassignBatch, saveVisibleFields, sendTargetToCrm, setCampaignStatus, uploadNumbers } from "../../actions";
 import { BulkAll, BulkBar, BulkTick, DeleteCampaign } from "@/components/calls/bulk-bar";
 import { CampaignForm } from "@/components/calls/campaign-form";
 import { ImportNumbers } from "@/components/calls/import-numbers";
@@ -59,6 +59,11 @@ export default async function CampaignPage({ params, searchParams }: { params: P
   const count = (...st: string[]) => byStatus.filter((b) => st.includes(b.status)).reduce((s, b) => s + b._count, 0);
   const total = count("new", "retry", "callback", "done", "dnc");
   const names = new Map(agents.map((a) => [a.id, a.name]));
+  // Each batch with its 2nd round right under it (linked by parentId, or by the "2nd round · <name>" name).
+  const parentOf = (x: (typeof batches)[number]) => x.parentId ? batches.find((p) => p.id === x.parentId) : batches.find((p) => p.id !== x.id && `2nd round · ${p.name}`.slice(0, 190) === x.name);
+  const childOf = new Map<string, (typeof batches)[number]>();
+  for (const x of batches) { const p = parentOf(x); if (p) childOf.set(p.id, x); }
+  const ordered = batches.filter((x) => !parentOf(x)).flatMap((b) => { const c = childOf.get(b.id); return [{ b, child: c, parent: null as (typeof batches)[number] | null }, ...(c ? [{ b: c, child: undefined, parent: b }] : [])]; });
 
   return (
     <>
@@ -81,7 +86,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
       {files.length > 0 && (
         <Card className="mb-6 p-5">
           <h2 className="mb-1 text-sm font-semibold">Imported files <span className="font-normal text-muted">· Super Admin only</span></h2>
-          <p className="mb-2 text-xs text-muted">Exactly as they were uploaded or pasted. Kept in the database, so redeploys don't remove them.</p>
+          <p className="mb-2 text-xs text-muted">Exactly as they were uploaded or pasted. Kept in the database, so redeploys don&apos;t remove them.</p>
           <ul className="space-y-1 text-sm">{files.map((f) => <li key={f.id}><a href={`/api/calls/files/${id}/${f.id}`} download className="font-medium text-navy-900 hover:underline">{f.name}</a> <span className="text-xs text-muted">{Math.max(1, Math.round(f.size / 1024))} KB</span></li>)}</ul>
         </Card>
       )}
@@ -135,20 +140,37 @@ export default async function CampaignPage({ params, searchParams }: { params: P
       <Card className="mb-6 overflow-x-auto">
         {batches.length === 0 ? <p className="px-4 py-6 text-center text-sm text-muted">No batches yet.</p> : (
           <table className="w-full min-w-[640px] text-sm">
-            <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr><th className="px-4 py-2.5">Batch</th><th className="px-4 py-2.5">Progress</th><th className="px-4 py-2.5">Agent</th></tr></thead>
+            <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr><th className="px-4 py-2.5">Batch</th><th className="px-4 py-2.5">Progress</th><th className="px-4 py-2.5">Agent</th><th className="px-4 py-2.5" /></tr></thead>
             <tbody className="divide-y divide-line">
-              {batches.map((b) => {
-                const done = b.targets.filter((t) => ["done", "dnc"].includes(t.status)).length;
+              {ordered.map(({ b, child, parent }) => {
+                // A batch keeps counting the numbers that moved on to its 2nd round (they were called in round 1).
+                const own = b.targets.filter((t) => ["done", "dnc"].includes(t.status)).length;
+                const size = b.targets.length + (child?.targets.length ?? 0);
+                const done = own + (child?.targets.length ?? 0);
                 return (
-                  <tr key={b.id}>
-                    <td className="px-4 py-2.5 font-medium">{b.name}<span className="block text-xs font-normal text-muted">{format(b.createdAt, "d MMM")}{b.completedAt && <span className="ml-1.5 font-medium text-emerald-700">· Completed by agent {format(b.completedAt, "d MMM, h:mm a")}</span>}</span></td>
-                    <td className="px-4 py-2.5"><div className="flex items-center gap-2"><div className="h-2 w-40 rounded-full bg-canvas"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${b.targets.length ? (done / b.targets.length) * 100 : 0}%` }} /></div><span className="text-xs tabular-nums text-muted">{done}/{b.targets.length}</span></div></td>
+                  <tr key={b.id} className={cn(parent && "bg-amber-50/30")}>
+                    <td className={cn("px-4 py-2.5 font-medium", parent && "pl-10")}>{parent && <span className="mr-1 text-muted">↳</span>}<Link href={`/calls/batches/${b.id}`} className="hover:underline">{parent ? "2nd round" : b.name}</Link>{parent && <span className="ml-1.5 text-xs font-normal text-muted">not answered · call back · voicemail · switched off · wrong</span>}<span className="block text-xs font-normal text-muted">{format(b.createdAt, "d MMM")}{b.completedAt && <span className="ml-1.5 font-medium text-emerald-700">· Completed by agent {format(b.completedAt, "d MMM, h:mm a")}</span>}{child && <span className="ml-1.5">· {child.targets.length} went to 2nd round</span>}</span></td>
+                    <td className="px-4 py-2.5"><div className="flex items-center gap-2"><div className="h-2 w-40 rounded-full bg-canvas"><div className={cn("h-full rounded-full", parent ? "bg-amber-400" : "bg-emerald-500")} style={{ width: `${size ? (done / size) * 100 : 0}%` }} /></div><span className="text-xs tabular-nums text-muted">{done}/{size}</span></div></td>
                     <td className="px-4 py-2.5">
                       <form action={reassignBatch} className="flex gap-2">
                         <input type="hidden" name="batchId" value={b.id} />
                         <select name="agentId" defaultValue={b.assigneeId ?? ""} className="input h-8 w-44 text-xs" aria-label="Agent"><option value="">Unassigned</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
                         <button className="rounded px-2 text-xs text-navy-700 hover:bg-canvas">Move</button>
                       </form>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-right text-xs">
+                      <Link href={`/calls/batches/${b.id}`} className="mr-3 font-medium text-navy-700 hover:underline">Report</Link>
+                      <details className="relative inline-block text-left">
+                        <summary className="cursor-pointer list-none font-medium text-navy-700 hover:underline">+ Add numbers</summary>
+                        <div className="absolute right-0 z-20 mt-2 w-80 rounded-xl border border-line bg-surface p-4 shadow-xl">
+                          <ActionForm action={addNumbersToBatch} className="space-y-2"><input type="hidden" name="batchId" value={b.id} />
+                            <label className="block text-xs font-medium">From unassigned ({unassigned} left)<input type="number" name="count" min={0} max={Math.min(5000, unassigned)} placeholder="How many" className="input mt-1 h-9" /></label>
+                            <label className="block text-xs font-medium">Or paste new numbers<textarea name="numbers" rows={3} className="input mt-1 font-mono text-xs" placeholder={"03001234567\nAli, 0321-7654321"} /></label>
+                            <input type="file" name="file" accept=".csv,.txt,text/csv" className="block w-full text-xs" aria-label="CSV file" />
+                            <SubmitButton className="h-9 w-full" pendingText="Adding…">Add to {b.name.length > 18 ? "batch" : b.name}</SubmitButton>
+                          </ActionForm>
+                        </div>
+                      </details>
                     </td>
                   </tr>
                 );
