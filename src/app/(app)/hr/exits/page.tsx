@@ -1,17 +1,17 @@
 import Link from "@/components/link";
 import type { Prisma } from "@prisma/client";
 import { differenceInCalendarDays, format } from "date-fns";
-import { ListChecks, MessageSquareQuote, Search, Trash2, UserMinus } from "lucide-react";
+import { ListChecks, MessageSquareQuote, Search, Trash2, Upload, UserMinus } from "lucide-react";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
 import { employeeWhere } from "@/lib/hr";
 import { exitReasons, reasonOf } from "@/lib/exit-reasons";
 import { cn } from "@/lib/utils";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
+import { Badge, Card, Drawer, EmptyState, Field, PageHeader } from "@/components/ui";
 import { PersonAvatar } from "@/components/person-avatar";
 import { AutoFilterForm } from "@/components/auto-filter-form";
-import { saveExitReason } from "./actions";
+import { importExits, saveExitReason } from "./actions";
 
 export const metadata = { title: "End of employment" };
 
@@ -19,7 +19,7 @@ const EXIT_LABEL: Record<string, string> = { resigned: "Resigned", terminated: "
 type Tab = "all" | "pending" | "completed" | "reasons";
 
 /** End of employment: everyone leaving (Pending = serving notice) or gone (Completed), and the reasons list. */
-export default async function ExitsPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
+export default async function ExitsPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; import?: string }> }) {
   const user = await requirePermission("hr.employees");
   const sp = await searchParams;
   const tab: Tab = (["pending", "completed", "reasons"] as const).find((t) => t === sp.tab) ?? (sp.tab === "left" ? "completed" : "all");
@@ -50,7 +50,18 @@ export default async function ExitsPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="End of employment" description="Everyone resigning, terminated or gone: notice, last day, exit checklist and reason. Record an exit from the employee's page (Actions → Resign / exit)." />
+      <PageHeader title="End of employment" description="Everyone resigning, terminated or gone: notice, last day, exit checklist and reason. Record an exit from the employee's page (Actions → Resign / exit)."
+        actions={canEdit ? <Link href="/hr/exits?import=1" scroll={false} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas"><Upload className="size-4" /> Import</Link> : undefined} />
+      {canEdit && sp.import && (
+        <Drawer title="Import end of employment" closeHref="/hr/exits">
+          <ActionForm action={importExits} successHref="/hr/exits?tab=completed" className="space-y-4">
+            <p className="text-sm text-muted">The End Of Employment export from ResourceInn (Excel or CSV), or the table copied from it with its header row. Each row needs the employee (name or code, e.g. TA131) and a date. <b>Closed / Completed</b> = left on the completion date (their login is switched off); <b>Pending / Settlement pending</b> = serving notice. Saved as history: no checklist, exit interview or notifications. Importing the same file again just updates them.</p>
+            <Field label="File (.xlsx or .csv)"><input type="file" name="file" accept=".xlsx,.csv,text/csv" className="block w-full text-sm" /></Field>
+            <Field label="Or paste the table"><textarea name="text" rows={7} className="input font-mono text-xs" placeholder={"Employee\tCode\tDate\tCompletion Date\tStatus\tReason\nowais butt\tTA131\t26 Nov 2026\t\tSettlement Pending\t\nSalman\tTA128\t4 Aug 2026\t3 Oct 2026\tClosed\tBetter offer"} /></Field>
+            <SubmitButton pendingText="Importing…">Import</SubmitButton>
+          </ActionForm>
+        </Drawer>
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="flex max-w-full overflow-x-auto rounded-xl bg-black/5 p-1">
           {tabs.map(([t, label, n]) => (

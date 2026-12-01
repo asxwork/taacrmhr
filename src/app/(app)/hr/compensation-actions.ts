@@ -75,12 +75,42 @@ export async function importPastRevisions(_: FormState, fd: FormData): Promise<F
   const user = await requireUser();
   if (!payrollAdmin(user)) return { error: "Only payroll admins can add salary history." };
   const text = str(fd, "text");
-  if (!text.trim()) return { error: "Paste the revisions list first." };
+  const file = fd.get("file");
+  // An Excel / CSV export (or a pasted table with a header row): one revision per row.
+  if ((file instanceof File && file.size) || /\t/.test(text.split("\n")[0] ?? "")) {
+    const { rowsFrom, col, parseDay, amount, employeeFinder } = await import("@/lib/hr-history-import");
+    let rows;
+    try { rows = await rowsFrom(fd); } catch (e) { return { error: e instanceof Error ? e.message : "Couldn't read the file." }; }
+    const find = await employeeFinder();
+    let added = 0, skipped = 0;
+    const problems: string[] = [];
+    for (const r of rows) {
+      const nameCell = col(r, "employee name", "employee", "name"), codeCell = col(r, "employee code", "emp code", "employee id");
+      const emp = find(codeCell, nameCell, r);
+      const label = (nameCell || codeCell || col(r, "code")).trim();
+      if (!emp) { if (label) problems.push(`${label}: employee not found`); continue; }
+      const date = parseDay(col(r, "effective", "date"));
+      const oldGross = amount(col(r, "previous", "old", "current", "from"));
+      const newGross = amount(col(r, "revised", "new", "to", "gross"));
+      if (!date) { problems.push(`${emp.fullName}: no effective date`); continue; }
+      if (!(oldGross >= 0) || !(newGross > 0)) { problems.push(`${emp.fullName}: needs previous and revised salary`); continue; }
+      if (await db.salaryRevision.findFirst({ where: { employeeId: emp.id, effectiveFrom: date, newGross } })) { skipped++; continue; }
+      await db.salaryRevision.create({ data: { employeeId: emp.id, oldGross, newGross, effectiveFrom: date, kind: newGross >= oldGross ? "increment" : "decrement", reason: col(r, "reason", "remarks") || "Imported from the old HR system", status: "approved", appliedAt: date, createdAt: date, createdById: user.id } });
+      added++;
+    }
+    revalidatePath("/hr/salary-revisions");
+    if (!added && !skipped) return { error: problems.length ? problems.slice(0, 12).join(" · ") : "No revisions could be read. The file needs the employee, effective date, previous and revised salary." };
+    return { ok: true, message: `${added} past revision${added === 1 ? "" : "s"} added${skipped ? `, ${skipped} already there` : ""}.${problems.length ? ` Not added: ${problems.slice(0, 10).join(" · ")}` : ""}` };
+  }
+  if (!text.trim()) return { error: "Choose the file or paste the revisions list first." };
   // One block per revision: split on the SR- codes when present, otherwise one per line.
   const blocks = /SR-\d+/.test(text) ? text.split(/SR-\d+/).slice(1) : text.split(/\n+/);
   const MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec";
   const emps = await db.employee.findMany({ select: { id: true, code: true } });
   const byCode = new Map(emps.map((e) => [e.code.toUpperCase(), e.id]));
+  // Codes written without the dash or with another prefix (TA109 ↔ TA-109, TAA125 ↔ TA125) still match.
+  const finder = await (await import("@/lib/hr-history-import")).employeeFinder();
+  for (const m of text.matchAll(/\b([A-Z]{1,5}-?\d{2,6})\b/g)) { const c = m[1]!.toUpperCase(); if (!byCode.has(c) && !/^SR-?\d+$/.test(c)) { const e = finder(c, ""); if (e) byCode.set(c, e.id); } }
   let added = 0, skipped = 0;
   const problems: string[] = [];
   for (const b of blocks) {

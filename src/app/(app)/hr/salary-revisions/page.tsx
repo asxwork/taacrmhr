@@ -56,7 +56,7 @@ export default async function SalaryRevisionsPage({ searchParams }: { searchPara
       <PageHeader title="Salary Revisions" description="Increments, promotions and adjustments. Approved revisions update the salary from the effective date and set the next increment date."
         actions={admin && (
           <div className="flex gap-2">
-            <LinkButton href="/hr/salary-revisions?past=1" variant="secondary" scroll={false}><History className="size-4" /> Add past revisions</LinkButton>
+            <LinkButton href="/hr/salary-revisions?past=1" variant="secondary" scroll={false}><History className="size-4" /> Import revisions</LinkButton>
             <LinkButton href="/hr/salary-revisions?bulk=1" variant="secondary" scroll={false}><TrendingUp className="size-4" /> Bulk increment</LinkButton>
             <LinkButton href="/hr/salary-revisions?new=1" scroll={false}><Plus className="size-4" /> New revision</LinkButton>
           </div>
@@ -180,11 +180,12 @@ export default async function SalaryRevisionsPage({ searchParams }: { searchPara
         </Drawer>
       )}
       {admin && sp.past && (
-        <Drawer title="Add past revisions" closeHref="/hr/salary-revisions">
+        <Drawer title="Import salary revisions" closeHref="/hr/salary-revisions">
           <ActionForm action={importPastRevisions} className="space-y-4">
-            <p className="text-sm text-muted">Paste the Salary Revisions list from ResourceInn (or one per line: employee code, date, previous salary, revised salary). They are saved as history, already approved; today&apos;s salary is not changed. Pasting the same list twice doesn&apos;t double it.</p>
-            <Field label="Revisions"><textarea name="text" rows={12} required className="input font-mono text-xs" placeholder={"SR-00001\nHaya Asghar\nTA111\nJune 1, 2026  ₨ 30,000  ₨ 40,000"} /></Field>
-            <SubmitButton>Add to history</SubmitButton>
+            <p className="text-sm text-muted">Upload the Salary Revisions export from ResourceInn (Excel or CSV: employee or code, effective date, previous salary, revised gross salary), or paste the list copied from the page. They are saved as history, already approved; today&apos;s salary is not changed. Importing the same list twice doesn&apos;t double it. Codes match with or without the dash (TA109 = TA-109).</p>
+            <Field label="File (.xlsx or .csv)"><input type="file" name="file" accept=".xlsx,.csv,text/csv" className="block w-full text-sm" /></Field>
+            <Field label="Or paste the list"><textarea name="text" rows={10} className="input font-mono text-xs" placeholder={"SR-00001\nHaya Asghar\nTA111\nJune 1, 2026  ₨ 30,000  ₨ 40,000"} /></Field>
+            <SubmitButton pendingText="Importing…">Import</SubmitButton>
           </ActionForm>
         </Drawer>
       )}
