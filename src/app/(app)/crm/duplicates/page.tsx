@@ -19,6 +19,8 @@ const PAGE = 40;
 /** Leads → Duplicates: leads sharing a phone number (or email), merged one group at a time or all at once. */
 export default async function DuplicatesPage({ searchParams }: { searchParams: Promise<{ by?: string; more?: string; merged?: string; groups?: string; skipped?: string; left?: string }> }) {
   const user = await requirePermission("crm.merge");
+  // Super Admins only (finding and merging duplicates across everyone's leads).
+  if (!user.isSuperAdmin) (await import("next/navigation")).redirect("/no-access");
   const sp = await searchParams;
   const by = duplicateMode(sp.by ?? "exact");
   const scope = (await scopeWhere(user, "crm.merge"))!;

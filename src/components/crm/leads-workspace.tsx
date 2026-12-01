@@ -309,7 +309,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
               )}
               {(perms.canMerge || perms.canTrash) && (
                 <div className="py-1">
-                  {perms.canMerge && <Link href="/crm/duplicates" className="block px-4 py-2 hover:bg-canvas">Find and merge duplicates</Link>}
+                  {perms.isSuperAdmin && <Link href="/crm/duplicates" className="block px-4 py-2 hover:bg-canvas">Find and merge duplicates</Link>}
                   {perms.canTrash && <Link href="/crm/leads/trash" className="block px-4 py-2 hover:bg-canvas">Trash (deleted leads)</Link>}
                 </div>
               )}

@@ -63,7 +63,7 @@ export const APPS: AppDef[] = [
           sub("More", [
             { href: "/crm/leads?group=converted", label: "Converted", icon: "check", module: "crm.leads" },
             { href: "/crm/leads?group=junk", label: "Closed", icon: "archive", module: "crm.leads" },
-            { href: "/crm/duplicates", label: "Duplicates", icon: "refresh", module: "crm.merge" },
+            { href: "/crm/duplicates", label: "Duplicates", icon: "refresh", superAdmin: true },
             { href: "/crm/templates", label: "Templates", icon: "file", module: "crm.templates", action: "create" },
           ], "list"),
         ],
