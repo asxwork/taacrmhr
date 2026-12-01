@@ -43,7 +43,7 @@ export type AppDef = {
 
 export const APPS: AppDef[] = [
   {
-    key: "crm", name: "CRM", description: "Leads, deals, contacts, calls, inventory", icon: "target", tile: "from-sky-500 to-blue-700",
+    key: "crm", name: "CRM", description: "Leads, deals, contacts, calls, inventory", icon: "target", tile: "from-sky-400 to-blue-700",
     home: "/dashboard", prefixes: ["/dashboard", "/crm", "/calls", "/inventory", "/reports/crm", "/reports/daily", "/reports/weekly", "/reports/agent-report", "/reports/agents", "/reports/targets", "/reports/lost", "/reports/activity"], layout: "modules",
     keeps: ["/me/attendance"],
     // Like HR: each module is an icon on the rail, its screens (and sub-menus) in the panel.
@@ -147,7 +147,7 @@ export const APPS: AppDef[] = [
     ],
   },
   {
-    key: "hr", name: "HR", description: "People, attendance, payroll, requests", icon: "users", tile: "from-violet-500 to-fuchsia-700",
+    key: "hr", name: "HR", description: "People, attendance, payroll, requests", icon: "users", tile: "from-violet-500 to-purple-800",
     home: "/hr", prefixes: ["/hr", "/reports/hr", "/settings/hr", "/approvals", "/org-chart"], layout: "modules",
     keeps: ["/me/attendance", "/me/leave", "/me/expenses", "/me/swaps", "/me/policies", "/feed", "/settings/company"],
     groups: [
@@ -382,7 +382,7 @@ export const APPS: AppDef[] = [
     ],
   },
   {
-    key: "me", name: "My Space", description: "Your profile, attendance, leave and payslips", icon: "user", tile: "from-emerald-500 to-teal-700",
+    key: "me", name: "My Space", description: "Your profile, attendance, leave and payslips", icon: "user", tile: "from-teal-400 to-teal-700",
     home: "/me/home", prefixes: ["/me", "/feed", "/org-chart"], layout: "list",
     keeps: ["/hr/requests", "/approvals"],
     groups: [
@@ -415,7 +415,7 @@ export const APPS: AppDef[] = [
     ],
   },
   {
-    key: "finance", name: "Finance", description: "Expenses, petty cash and who paid what", icon: "wallet", tile: "from-emerald-600 to-lime-700",
+    key: "finance", name: "Finance", description: "Expenses, petty cash and who paid what", icon: "wallet", tile: "from-green-500 to-emerald-800",
     home: "/finance", prefixes: ["/finance"], layout: "modules",
     // Like CRM and HR: each area is an icon on the rail, its screens in the panel.
     groups: [
@@ -482,7 +482,7 @@ export const APPS: AppDef[] = [
     ],
   },
   {
-    key: "marketing", name: "Marketing", description: "Campaigns, ad spend, post reminders and the creative library", icon: "sparkles", tile: "from-pink-500 to-rose-700",
+    key: "marketing", name: "Marketing", description: "Campaigns, ad spend, post reminders and the creative library", icon: "megaphone", tile: "from-pink-500 to-rose-700",
     home: "/marketing", prefixes: ["/marketing"], layout: "list",
     groups: [{ items: [
       { href: "/marketing", label: "Dashboard", icon: "chart", module: "marketing" },
@@ -493,7 +493,7 @@ export const APPS: AppDef[] = [
     ] }],
   },
   {
-    key: "invoices", name: "Invoices", description: "Invoices with approval, e-signatures and payment reminders", icon: "receipt", tile: "from-indigo-500 to-blue-800",
+    key: "invoices", name: "Invoices", description: "Invoices with approval, e-signatures and payment reminders", icon: "receipt", tile: "from-indigo-500 to-indigo-800",
     home: "/invoices", prefixes: ["/invoices"], layout: "list",
     groups: [{ items: [
       { href: "/invoices", label: "All invoices", icon: "receipt", module: "invoices" },
@@ -505,18 +505,18 @@ export const APPS: AppDef[] = [
     ] }],
   },
   {
-    key: "chat", name: "Messenger", description: "Chat with colleagues, one-to-one or in groups", icon: "chat", tile: "from-cyan-500 to-sky-700",
+    key: "chat", name: "Messenger", description: "Chat with colleagues, one-to-one or in groups", icon: "chat", tile: "from-cyan-400 to-sky-600",
     home: "/chat", prefixes: ["/chat"], layout: "list",
     groups: [{ items: [{ href: "/chat", label: "Messages", icon: "chat", module: "chat" }] }],
   },
   {
-    key: "boss", name: "Boss dashboard", description: "The whole business at a glance", icon: "crown", tile: "from-amber-400 to-orange-600",
+    key: "boss", name: "Boss dashboard", description: "The whole business at a glance", icon: "crown", tile: "from-amber-400 to-yellow-600",
     home: "/boss", prefixes: ["/boss"], layout: "list",
     groups: [{ items: [{ href: "/boss", label: "Boss dashboard", icon: "crown", boss: true }, { href: "/finance/boss", label: "Finance", icon: "wallet", module: "finance.boss" }, { href: "/boss/layouts", label: "Layouts", icon: "layout", superAdmin: true }] }],
   },
   {
     // Tutorials app: everyone sees the tutorials for what their role can use; Super Admins see all of it.
-    key: "learn", name: "Tutorials", description: "Learn AMS: video tour and step-by-step guides", icon: "sparkles", tile: "from-amber-500 to-orange-700",
+    key: "learn", name: "Tutorials", description: "Learn AMS: video tour and step-by-step guides", icon: "graduation", tile: "from-orange-500 to-red-600",
     home: "/help", prefixes: ["/help"], layout: "list",
     groups: [
       {
@@ -535,7 +535,7 @@ export const APPS: AppDef[] = [
     ],
   },
   {
-    key: "settings", name: "Settings", description: "Users, roles, company, integrations", icon: "usercog", tile: "from-slate-500 to-slate-800",
+    key: "settings", name: "Settings", description: "Users, roles, company, integrations", icon: "cog", tile: "from-slate-500 to-slate-800",
     home: "/settings", prefixes: ["/settings"], layout: "modules",
     // Like CRM and HR: each area is an icon on the rail, its screens (and sub-menus) in the panel.
     groups: [

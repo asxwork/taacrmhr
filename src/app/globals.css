@@ -122,9 +122,20 @@ html:not([data-theme]) .app-wallpaper[data-app] {
 @media (prefers-color-scheme: light) {
   html[data-theme="system"] .app-wallpaper[data-app] { --color-canvas: #ebf0f9; --color-line: #d6dde9; --color-surface: #fdfdff; --tint: #ebeffb; }
 }
+/* Each app's own colour glows in from the top right (same colour as its icon). */
+.app-wallpaper[data-app="crm"] { --app-glow: 140 185 255; }
+.app-wallpaper[data-app="hr"] { --app-glow: 200 170 255; }
+.app-wallpaper[data-app="me"] { --app-glow: 130 222 210; }
+.app-wallpaper[data-app="finance"] { --app-glow: 150 225 170; }
+.app-wallpaper[data-app="marketing"] { --app-glow: 255 175 205; }
+.app-wallpaper[data-app="invoices"] { --app-glow: 170 172 255; }
+.app-wallpaper[data-app="chat"] { --app-glow: 140 220 245; }
+.app-wallpaper[data-app="boss"] { --app-glow: 255 212 125; }
+.app-wallpaper[data-app="learn"] { --app-glow: 255 190 150; }
+.app-wallpaper[data-app="settings"] { --app-glow: 190 198 215; }
 .app-wallpaper[data-app]::before {
   background:
-    radial-gradient(60rem 38rem at 95% -10%, rgb(186 197 255 / 0.62), transparent 62%),
+    radial-gradient(64rem 40rem at 95% -10%, rgb(var(--app-glow, 186 197 255) / 0.7), transparent 62%),
     radial-gradient(50rem 32rem at 20% 0%, rgb(180 220 255 / 0.52), transparent 62%),
     radial-gradient(56rem 36rem at 75% 110%, rgb(255 214 196 / 0.48), transparent 60%),
     radial-gradient(44rem 32rem at 0% 95%, rgb(198 238 220 / 0.52), transparent 60%),
