@@ -238,6 +238,8 @@ model Stage {
 
 model Lead {
   id              String      @id @default(cuid())
+  /// Values of the company's own lead fields (Settings → CRM → Lead fields), JSON { fieldId: value }.
+  customData      String? // @text
   /// Permanent, ever-increasing number shown as the lead ID. Never reused, even after deletes.
   number          Int?
   name            String
@@ -924,6 +926,27 @@ model EmployeeLetter {
 
 /// Extra employee fields HR defines (System Settings → Custom Fields); shown on the profile's Employee Info tab.
 /// kind: text | number | date | select (options = comma-separated).
+/**
+ * A lead field the company adds itself (Settings → CRM → Lead fields). kind: text | textarea | number | money | date |
+ * select | multiselect | checkbox | url | phone. viewRoles / editRoles: JSON role ids (empty = everyone who can see /
+ * edit the lead). section: lead | source | requirement | more.
+ */
+model LeadField {
+  id         String   @id @default(cuid())
+  label      String
+  kind       String   @default("text")
+  options    String? // @text
+  section    String   @default("more")
+  hint       String?
+  required   Boolean  @default(false)
+  showInList Boolean  @default(false)
+  viewRoles  String? // @text
+  editRoles  String? // @text
+  active     Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+}
+
 model CustomField {
   id        String   @id @default(cuid())
   label     String

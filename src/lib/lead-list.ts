@@ -44,6 +44,8 @@ export type LeadRow = {
   /** Lead score 0–100 (lib/lead-score.ts) and why. */
   score: number;
   scoreWhy: string[];
+  /** The company's own fields switched on for the list (that this person may see): fieldId → text. */
+  custom: Record<string, string>;
   /** Extra columns the user can switch on (column settings). */
   email: string | null;
   sourceInfo: string | null;
@@ -90,6 +92,8 @@ function leadOrderBy(sort?: string): Prisma.LeadOrderByWithRelationInput[] {
 }
 
 export async function loadLeadList(user: SessionUser, filters: LeadFilters, view: "list" | "board", page: number, pageSize: number = LEAD_PAGE_SIZE): Promise<LeadListData> {
+  const { leadFields, canSeeField, readCustom, showValue } = await import("./lead-fields");
+  const listFields = (await leadFields()).filter((f) => f.showInList && canSeeField(user, f));
   const size = leadPageSize(pageSize);
   // Stages are cached (cleared when a stage is edited); the user's scope and field rules load alongside.
   const [statuses, scope, canEditRow, fields] = await Promise.all([
@@ -139,6 +143,7 @@ export async function loadLeadList(user: SessionUser, filters: LeadFilters, view
     size,
     counters: { overdue, today: dueToday, none },
     rows: leads.map((l) => ({
+      custom: Object.fromEntries(listFields.map((f) => [f.id, showValue(f, readCustom(l.customData)[f.id]) ?? ""]).filter(([, v]) => v)),
       id: l.id,
       number: l.number,
       name: l.name,

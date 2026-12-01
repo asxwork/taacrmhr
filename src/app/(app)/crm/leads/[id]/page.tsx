@@ -5,6 +5,7 @@ import { leadChangeMatcher } from "@/lib/lead-lock";
 import Link from "@/components/link";
 import { fmtPhone, telHref } from "@/lib/crm-shared";
 import { notFound } from "next/navigation";
+import { formatDistanceToNowStrict } from "date-fns";
 import { ArrowLeft, ArrowRightLeft, ChevronDown, FileText, Mail, MessageCircle, Pencil, Phone, Trash2 } from "lucide-react";
 import { disabledFeatures } from "@/lib/features";
 import { db } from "@/lib/db";
@@ -24,8 +25,10 @@ import { LeadForm } from "../lead-form";
 import { convertLead, deleteLead, setLeadStatus } from "../actions";
 import { CommissionFields } from "@/components/crm/commission-fields";
 import { SafeImg } from "@/components/safe-img";
+import { CopyIcon } from "@/components/copy-button";
 
 export const metadata = { title: "Lead" };
+const fmtAgo = (d: Date | null | undefined) => (d ? formatDistanceToNowStrict(d, { addSuffix: true }) : "—");
 
 export default async function LeadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; convert?: string; tab?: string }> }) {
   const user = await requirePermission("crm.leads");
@@ -62,11 +65,17 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   const tab = sp.tab === "units" || sp.tab === "deals" ? sp.tab : "general";
   const editing = !!sp.edit && canEdit;
 
-  const [editableIds, matches, templates] = await Promise.all([
+  const { leadFields, canSeeField, readCustom, showValue, customInputs } = await import("@/lib/lead-fields");
+  const [editableIds, matches, templates, customDefs, dupes] = await Promise.all([
     editableActivityIds(user, activities.map((a) => a.id)),
     lead.convertedAt || lead.status.kind === "junk" ? [] : matchUnitsForLead(user, lead),
     can(user, "crm.templates") ? disabledFeatures().then((off) => (off.has("templates") ? [] : db.messageTemplate.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, channel: true } }))) : [],
+    leadFields().then((fs) => fs.filter((f) => canSeeField(user, f))),
+    // Other leads with the same phone (that this person can see): the same client asking again.
+    lead.phoneKey ? db.lead.findMany({ where: { ...scope, phoneKey: lead.phoneKey, id: { not: lead.id } }, select: { id: true, name: true, number: true, createdAt: true, status: { select: { name: true } }, owner: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 5 }) : [],
   ]);
+  const customVals = readCustom(lead.customData);
+  const customRows = (section: string) => customDefs.filter((f) => f.section === section).map((f) => <Row key={f.id} label={f.label}>{f.kind === "url" && customVals[f.id] ? <a href={String(customVals[f.id])} target="_blank" rel="noreferrer" className="text-navy-900 hover:underline">{String(customVals[f.id]).replace(/^https?:\/\//, "")}</a> : showValue(f, customVals[f.id])}</Row>);
   // Field rules: masked/hidden phone, email and budget never reach the page (calls go through the dial link).
   const pm = fields["lead.phone"], em = fields["lead.email"], bm = fields["lead.budget"];
   const phoneList = pm === "hidden" ? [] : list(lead.phones, [lead.phone, lead.phone2], "Mobile");
@@ -116,42 +125,74 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
       hasBudget: !!(lead.budgetMin || lead.budgetMax), hasProperty: !!(lead.projectId || lead.unitId), nextDue: nextAct?.dueAt ?? null, sourceRate: lead.sourceId ? rates.get(lead.sourceId) ?? null : null,
       doneActivities: done, visited: visit > 0, fullContact: !!(lead.phone && lead.email) });
   })();
+  const nextAct = activities.filter((a) => !a.doneAt && a.dueAt).sort((a, b) => +a.dueAt! - +b.dueAt!)[0];
+  const lastContact = activities.filter((a) => a.doneAt && ["call", "meeting", "visit", "email", "whatsapp"].includes(a.type)).sort((a, b) => +b.doneAt! - +a.doneAt!)[0];
+  const counts = { call: 0, meeting: 0, visit: 0, note: 0 } as Record<string, number>;
+  for (const a of activities) if (a.type in counts && (a.doneAt || a.type === "note")) counts[a.type]!++;
+  const ageDays = Math.max(0, Math.floor((Date.now() - +lead.createdAt) / 86_400_000));
   return (
     <>
       <ListLink href="/crm/leads" className="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
         <ArrowLeft className="size-4" /> Leads
       </ListLink>
 
-      {/* Title + quick actions */}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-[28px]">{lead.name}</h1>
-        <LeadNav id={lead.id} />
-        {lead.number && <span className="rounded-md bg-black/5 px-2 py-0.5 text-xs font-medium tabular-nums text-muted">#{lead.number}</span>}
-        {canEdit && !editing && (
-          <Link href={`${path}?edit=1`} scroll={false} className="rounded-md p-1.5 text-muted hover:bg-canvas hover:text-ink" title="Edit lead" aria-label="Edit lead"><Pencil className="size-4" /></Link>
-        )}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {callHref && <a href={callHref} className={iconBtn} title={pm === "mask" ? "Call" : `Call ${fmtPhone(lead.phone)}`} aria-label="Call"><Phone className="size-4" /></a>}
-          {waLink && <a href={waLink} target="_blank" rel="noreferrer" className={cn(iconBtn, "hover:text-emerald-600")} title="WhatsApp" aria-label="WhatsApp"><MessageCircle className="size-4" /></a>}
-          {templates.length > 0 && (
-            <details className="relative">
-              <summary className={cn(iconBtn, "list-none [&::-webkit-details-marker]:hidden")} title="Send a template" aria-label="Send a template"><FileText className="size-4" /></summary>
-              <div className="absolute right-0 z-20 mt-1 w-64 rounded-xl border border-line bg-surface p-1 shadow-lg">
-                <p className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Send a template</p>
-                {templates.filter((t) => (t.channel === "email" ? lead.email && em !== "hidden" : lead.phone && pm !== "hidden")).map((t) => (
-                  <a key={t.id} href={`/api/leads/${id}/template?t=${t.id}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-canvas">
-                    {t.channel === "email" ? <Mail className="size-4 text-sky-600" /> : <MessageCircle className="size-4 text-emerald-600" />} {t.name}
-                  </a>
-                ))}
-              </div>
-            </details>
-          )}
-          {lead.email && em === "full" && <a href={`mailto:${lead.email}`} className={iconBtn} title={lead.email} aria-label="Email"><Mail className="size-4" /></a>}
-          {canConvert && (
-            <LinkButton href={`${path}?convert=1`} scroll={false}><ArrowRightLeft className="size-4" /> Close deal</LinkButton>
-          )}
+      {/* Title, key facts and quick actions */}
+      <Card className="mb-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-start gap-4">
+          <span className={cn("flex size-14 shrink-0 items-center justify-center rounded-2xl text-lg font-semibold text-white shadow-sm", score.score >= 60 ? "bg-gradient-to-br from-red-500 to-orange-500" : score.score >= 35 ? "bg-gradient-to-br from-amber-400 to-orange-400" : "bg-gradient-to-br from-navy-700 to-navy-900")}>
+            {lead.name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase()}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-[28px]">{lead.name}</h1>
+              {lead.number && <span className="rounded-md bg-black/5 px-2 py-0.5 text-xs font-medium tabular-nums text-muted">#{lead.number}</span>}
+              <span title={score.why.join("\n")} className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", score.score >= 60 ? "bg-red-50 text-red-700" : score.score >= 35 ? "bg-amber-50 text-amber-700" : "bg-canvas text-muted")}>{scoreLabel(score.score)} · {score.score}</span>
+              {canEdit && !editing && <Link href={`${path}?edit=1`} scroll={false} className="rounded-md p-1.5 text-muted hover:bg-canvas hover:text-ink" title="Edit lead" aria-label="Edit lead"><Pencil className="size-4" /></Link>}
+              <LeadNav id={lead.id} />
+            </div>
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+              <span className={cn("inline-flex items-center gap-1.5 font-medium", isJunk ? "text-red-600" : closed ? "text-emerald-700" : "text-ink")}><span className={cn("size-2 rounded-full", isJunk ? "bg-red-500" : closed ? "bg-emerald-500" : "bg-sky-500")} />{lead.status.name}</span>
+              {lead.owner && <span className="inline-flex items-center gap-1.5"><span className="flex size-5 items-center justify-center rounded-full bg-navy-900 text-[9px] font-semibold text-white">{lead.owner.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>{lead.owner.name}</span>}
+              {lead.source && <span>via <b className="font-medium text-ink/80">{lead.source.name}</b></span>}
+              <span>Created {fmtAgo(lead.createdAt)}</span>
+              {lead.lastActivityAt && <span>Last touched {fmtAgo(lead.lastActivityAt)}</span>}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {callHref && <a href={callHref} className={cn(iconBtn, "w-auto gap-1.5 px-3 text-sm font-medium text-ink")} title={pm === "mask" ? "Call" : `Call ${fmtPhone(lead.phone)}`}><Phone className="size-4 text-sky-600" /> Call</a>}
+            {waLink && <a href={waLink} target="_blank" rel="noreferrer" className={cn(iconBtn, "w-auto gap-1.5 px-3 text-sm font-medium text-ink")} title="WhatsApp"><MessageCircle className="size-4 text-emerald-600" /> WhatsApp</a>}
+            {templates.length > 0 && (
+              <details className="relative">
+                <summary className={cn(iconBtn, "list-none [&::-webkit-details-marker]:hidden")} title="Send a template" aria-label="Send a template"><FileText className="size-4" /></summary>
+                <div className="absolute right-0 z-20 mt-1 w-64 rounded-xl border border-line bg-surface p-1 shadow-lg">
+                  <p className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Send a template</p>
+                  {templates.filter((t) => (t.channel === "email" ? lead.email && em !== "hidden" : lead.phone && pm !== "hidden")).map((t) => (
+                    <a key={t.id} href={`/api/leads/${id}/template?t=${t.id}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-canvas">
+                      {t.channel === "email" ? <Mail className="size-4 text-sky-600" /> : <MessageCircle className="size-4 text-emerald-600" />} {t.name}
+                    </a>
+                  ))}
+                </div>
+              </details>
+            )}
+            {lead.email && em === "full" && <a href={`mailto:${lead.email}`} className={iconBtn} title={lead.email} aria-label="Email"><Mail className="size-4" /></a>}
+            {canConvert && <LinkButton href={`${path}?convert=1`} scroll={false}><ArrowRightLeft className="size-4" /> Close deal</LinkButton>}
+          </div>
         </div>
-      </div>
+        {/* At a glance: what's next, when they were last contacted, how old the lead is, what's been done */}
+        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-4 lg:grid-cols-4">
+          <Glance label="Next step" tone={nextAct && +nextAct.dueAt! < Date.now() ? "red" : nextAct ? "ink" : "amber"}
+            value={nextAct ? nextAct.subject : "Nothing planned"} sub={nextAct ? `${+nextAct.dueAt! < Date.now() ? "Overdue · " : ""}${fmtDateTime(nextAct.dueAt)}` : canEdit ? "Plan a call or meeting on the right" : undefined} />
+          <Glance label="Last contact" value={lastContact ? fmtAgo(lastContact.doneAt ?? lastContact.createdAt) : "Never"} sub={lastContact ? lastContact.subject : "No call, message or meeting yet"} tone={lastContact ? "ink" : "red"} />
+          <Glance label="Lead age" value={`${ageDays} day${ageDays === 1 ? "" : "s"}`} sub={`Since ${fmtDate(lead.createdAt)}`} />
+          <Glance label="Activity" value={`${counts.call} call${counts.call === 1 ? "" : "s"}`} sub={`${counts.meeting} meeting${counts.meeting === 1 ? "" : "s"} · ${counts.visit} visit${counts.visit === 1 ? "" : "s"} · ${counts.note} note${counts.note === 1 ? "" : "s"}`} />
+        </div>
+        {dupes.length > 0 && (
+          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <b className="font-medium">Same phone in {dupes.length} other lead{dupes.length === 1 ? "" : "s"}:</b>{" "}
+            {dupes.map((d, i) => <span key={d.id}>{i > 0 && " · "}<Link href={`/crm/leads/${d.id}`} className="underline">{d.name}{d.number ? ` #${d.number}` : ""}</Link> <span className="text-amber-800/80">({d.status.name}{d.owner ? `, ${d.owner.name}` : ""})</span></span>)}
+          </div>
+        )}
+      </Card>
 
       {/* Stage bar: open stages, then Complete lead (convert) and the closed stages */}
       <div className="mb-5">
@@ -232,39 +273,46 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                 : <Link href={`${path}?edit=1`} scroll={false} className="text-sm text-muted hover:text-ink">edit</Link>)}
             </div>
             {editing ? (
-              <LeadForm lead={formLead} locked={{ phone: pm !== "full", email: em !== "full", budget: bm !== "full" }} sources={sources} projects={projects} units={editing ? await unitOptions(user) : []} owners={owners} currentUserId={user.id} cancelHref={path} />
+              <LeadForm custom={await customInputs(user, lead.customData)} lead={formLead} locked={{ phone: pm !== "full", email: em !== "full", budget: bm !== "full" }} sources={sources} projects={projects} units={editing ? await unitOptions(user) : []} owners={owners} currentUserId={user.id} cancelHref={path} />
             ) : (
-              <dl className="space-y-3.5">
-                <Row label="Stage">{lead.status.name}</Row>
-                <Row label="Lead score">
-                  <span title={score.why.join("\n")} className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold", score.score >= 60 ? "bg-red-50 text-red-700" : score.score >= 35 ? "bg-amber-50 text-amber-700" : "bg-canvas text-muted")}>{scoreLabel(score.score)} · {score.score}/100</span>
-                  {/* Why this score, and what would make the lead hotter. */}
-                  {score.why.length > 0 && (
-                    <span className="mt-1.5 flex flex-wrap gap-1">
-                      {score.why.map((w) => <span key={w} className={cn("rounded px-1.5 py-0.5 text-[11px]", w.startsWith("-") ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800")}>{w}</span>)}
-                    </span>
-                  )}
-                  {score.tips.length > 0 && (
-                    <span className="mt-1.5 block text-[11px] text-muted"><b className="font-medium text-ink">To make it hotter:</b> {score.tips.join(" · ")}</span>
-                  )}
-                </Row>
-                <Row label="Client name">{lead.name}</Row>
-                <Row label="Phone">{phoneItems.length > 0 && <ContactValues items={phoneItems} />}</Row>
-                <Row label="E-mail">{emailItems.length > 0 && <ContactValues items={emailItems} />}</Row>
-                <Row label="Source">{lead.source?.name}</Row>
-                <Row label="Source information">{lead.sourceInfo && <span className="whitespace-pre-line">{lead.sourceInfo}</span>}</Row>
-                {lead.campaign && <Row label="Campaign">{lead.campaign}</Row>}
-                <Row label="Property">{lead.unit && <Link href={`/inventory/units/${lead.unit.id}`} className="text-navy-900 hover:underline">{unitLabel(lead.unit)}</Link>}</Row>
-                <Row label="Project">{lead.project ? <Link href={`/inventory/projects/${lead.project.id}`} className="text-navy-900 hover:underline">{lead.project.name}</Link> : lead.projectName}</Row>
-                <Row label="Interest">{[INTERESTS.find((i) => i.value === lead.interest)?.label, lead.propertyType].filter(Boolean).join(" · ")}</Row>
-                <Row label="Preferred location">{lead.location}</Row>
-                <Row label="Budget">{budget}</Row>
-                <Row label="Responsible">{lead.owner?.name}</Row>
-                <Row label="Branch">{lead.branch?.name}</Row>
-                <Row label="Created">{`${fmtDateTime(lead.createdAt)}${lead.createdBy ? ` by ${lead.createdBy.name}` : ""}`}</Row>
-                <Row label="Modified">{fmtDateTime(lead.updatedAt)}</Row>
-                {lead.notes && <Row label="Notes"><span className="whitespace-pre-line">{lead.notes}</span></Row>}
-              </dl>
+              <div className="space-y-5">
+                {/* Lead score: why, and what would make it hotter */}
+                <div className="rounded-xl bg-canvas/70 p-3">
+                  <div className="mb-1.5 flex items-center justify-between text-xs"><span className="font-semibold uppercase tracking-wider text-muted">Lead score</span><span className="font-semibold tabular-nums">{scoreLabel(score.score)} · {score.score}/100</span></div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-black/5"><div className={cn("h-full rounded-full", score.score >= 60 ? "bg-red-500" : score.score >= 35 ? "bg-amber-400" : "bg-slate-400")} style={{ width: `${score.score}%` }} /></div>
+                  {score.why.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{score.why.map((w) => <span key={w} className={cn("rounded px-1.5 py-0.5 text-[11px]", w.startsWith("-") ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800")}>{w}</span>)}</div>}
+                  {score.tips.length > 0 && <p className="mt-1.5 text-[11px] text-muted"><b className="font-medium text-ink">To make it hotter:</b> {score.tips.join(" · ")}</p>}
+                </div>
+                <Section title="Contact">
+                  <Row label="Client name">{lead.name}</Row>
+                  <Row label="Phone">{phoneItems.length > 0 && <ContactValues items={phoneItems} copy={pm === "full"} />}</Row>
+                  <Row label="E-mail">{emailItems.length > 0 && <ContactValues items={emailItems} copy={em === "full"} />}</Row>
+                  {customRows("lead")}
+                </Section>
+                <Section title="Where it came from">
+                  <Row label="Source">{lead.source?.name}</Row>
+                  <Row label="Source info">{lead.sourceInfo && <span className="whitespace-pre-line">{lead.sourceInfo}</span>}</Row>
+                  {lead.campaign && <Row label="Campaign">{lead.campaign}</Row>}
+                  {customRows("source")}
+                </Section>
+                <Section title="Requirement">
+                  <Row label="Property">{lead.unit && <Link href={`/inventory/units/${lead.unit.id}`} className="text-navy-900 hover:underline">{unitLabel(lead.unit)}</Link>}</Row>
+                  <Row label="Project">{lead.project ? <Link href={`/inventory/projects/${lead.project.id}`} className="text-navy-900 hover:underline">{lead.project.name}</Link> : lead.projectName}</Row>
+                  <Row label="Interest">{[INTERESTS.find((i) => i.value === lead.interest)?.label, lead.propertyType].filter(Boolean).join(" · ")}</Row>
+                  <Row label="Location">{lead.location}</Row>
+                  {bm !== "hidden" && <Row label="Budget">{budget}</Row>}
+                  {customRows("requirement")}
+                </Section>
+                <Section title="More">
+                  {customRows("more")}
+                  <Row label="Responsible">{lead.owner?.name}</Row>
+                  <Row label="Branch">{lead.branch?.name}</Row>
+                  <Row label="Created">{`${fmtDateTime(lead.createdAt)}${lead.createdBy ? ` · ${lead.createdBy.name}` : ""}`}</Row>
+                  <Row label="Modified">{fmtDateTime(lead.updatedAt)}</Row>
+                  {lead.notes && <Row label="Notes"><span className="whitespace-pre-line">{lead.notes}</span></Row>}
+                </Section>
+                {user.isSuperAdmin && <Link href="/settings/crm/lead-fields" className="block text-xs text-muted hover:text-ink">+ Add your own fields (Settings → Lead fields)</Link>}
+              </div>
             )}
             {canDelete && !editing && (
               <form action={deleteLead} className="mt-5 border-t border-line pt-3">
@@ -374,9 +422,28 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   const empty = children === null || children === undefined || children === "" || children === false;
   return (
-    <div>
+    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-3 py-1.5">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className={cn("mt-0.5 break-words text-sm", empty && "text-muted/60")}>{empty ? "field is empty" : children}</dd>
+      <dd className={cn("min-w-0 break-words text-sm", empty && "text-muted/40")}>{empty ? "—" : children}</dd>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">{title}</h3>
+      <dl className="divide-y divide-line/60">{children}</dl>
+    </section>
+  );
+}
+
+function Glance({ label, value, sub, tone = "ink" }: { label: string; value: string; sub?: string; tone?: "ink" | "red" | "amber" }) {
+  return (
+    <div className="min-w-0 rounded-xl bg-canvas/70 px-3 py-2.5">
+      <p className="text-[11px] font-medium uppercase tracking-wide text-muted">{label}</p>
+      <p className={cn("truncate text-sm font-semibold", tone === "red" ? "text-red-600" : tone === "amber" ? "text-amber-700" : "text-ink")}>{value}</p>
+      {sub && <p className="truncate text-xs text-muted">{sub}</p>}
     </div>
   );
 }
@@ -392,13 +459,13 @@ function list(json: string | null, fallback: (string | null)[], type: string): {
   return fallback.filter((x): x is string => !!x).map((value) => ({ type, value }));
 }
 
-function ContactValues({ items }: { items: { type: string; href: string; text: string }[] }) {
+function ContactValues({ items, copy = false }: { items: { type: string; href: string; text: string }[]; copy?: boolean }) {
   return (
     <ul className="space-y-1">
       {items.map((i) => (
-        <li key={i.href} className="flex items-baseline justify-between gap-3">
-          <a href={i.href} className="text-navy-900 underline decoration-dotted underline-offset-4">{i.text}</a>
-          <span className="shrink-0 text-xs text-muted">{i.type}</span>
+        <li key={i.href} className="flex items-center justify-between gap-2">
+          <a href={i.href} className="min-w-0 truncate font-medium text-navy-900 hover:underline">{i.text}</a>
+          <span className="flex shrink-0 items-center gap-1 text-xs text-muted">{i.type}{copy && <CopyIcon text={i.text} label={`Copy ${i.text}`} />}</span>
         </li>
       ))}
     </ul>

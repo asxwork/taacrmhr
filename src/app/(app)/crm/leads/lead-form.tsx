@@ -4,6 +4,7 @@ import { ProjectPicker } from "@/components/crm/project-picker";
 import { INTERESTS, PROPERTY_TYPES } from "@/lib/crm-shared";
 import { EmailList, PhoneList, UnitPicker, type UnitOption } from "@/components/crm/contact-lists";
 import { saveLead } from "./actions";
+import { CustomFieldInputs, type CustomInput } from "@/components/crm/custom-field-inputs";
 
 type LeadValues = {
   id: string; name: string; phone: string | null; phone2: string | null; email: string | null; sourceId: string | null;
@@ -25,7 +26,10 @@ export function LeadForm({
   currentUserId,
   cancelHref,
   locked = {},
+  custom = [],
 }: {
+  /** The company's own lead fields this person may see, with their values. */
+  custom?: CustomInput[];
   lead?: LeadValues | null;
   /** Field rules: these fields are shown (masked or plain) but can't be changed here; the server keeps the stored values. */
   locked?: { phone?: boolean; email?: boolean; budget?: boolean };
@@ -61,6 +65,7 @@ export function LeadForm({
           <p className="mb-1.5 text-xs font-medium text-ink/80">E-mail</p>
           {locked.email ? <p className="input flex items-center bg-canvas/60 text-muted">{lead?.email ?? "Hidden"}</p> : <EmailList name="emails" initial={entries(lead?.emails, [lead?.email], "Work")} />}
         </div>
+        <CustomFieldInputs fields={custom.filter((f) => f.section === "lead")} />
       </Group>
 
       <Group title="Where it came from">
@@ -76,6 +81,7 @@ export function LeadForm({
         <Field label="Campaign">
           <input name="campaign" defaultValue={lead?.campaign ?? ""} className="input" />
         </Field>
+        <CustomFieldInputs fields={custom.filter((f) => f.section === "source")} />
       </Group>
 
       <Group title="Requirement">
@@ -109,6 +115,7 @@ export function LeadForm({
             <input name="budgetMax" defaultValue={lead?.budgetMax ?? ""} className="input" />
           </Field>
         </div>}
+        <CustomFieldInputs fields={custom.filter((f) => f.section === "requirement")} />
       </Group>
 
       <Group title="More">
@@ -119,6 +126,7 @@ export function LeadForm({
             </select>
           </Field>
         )}
+        <CustomFieldInputs fields={custom.filter((f) => f.section === "more")} />
         <Field label="Notes">
           <textarea name="notes" rows={3} defaultValue={lead?.notes ?? ""} className="input resize-y" />
         </Field>

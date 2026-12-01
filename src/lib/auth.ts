@@ -23,6 +23,8 @@ export type SessionUser = {
   /** Holds the one-person Boss role (role key "boss"): sees the Boss dashboard. */
   isBoss: boolean;
   roleNames: string[];
+  /** Role ids (empty for a Super Admin), e.g. for fields shown only to some roles. */
+  roleIds?: string[];
   perms: PermissionMap;
   /** Personal appearance overrides (null = company default). */
   prefs: { theme: string | null; accent: string | null; wallpaper: string | null; density: string | null };
@@ -122,6 +124,7 @@ async function buildSessionUser(user: UserWithRoles): Promise<SessionUser> {
     isSuperAdmin: user.isSuperAdmin,
     isBoss: user.roles.some((r) => r.role.key === "boss"),
     roleNames: user.isSuperAdmin ? ["Super Admin"] : user.roles.map((r) => r.role.name),
+    roleIds: user.roles.map((r) => r.role.id),
     perms,
     prefs: { theme: user.theme, accent: user.accent, wallpaper: user.wallpaper, density: user.density },
     loginWindow: user.isSuperAdmin ? null : windowFromRoles(user.roles.map((r) => r.role)),

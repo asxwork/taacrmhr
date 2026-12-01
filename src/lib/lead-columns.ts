@@ -12,7 +12,8 @@ export const LEAD_COLUMNS: { key: string; label: string }[] = [
 export const DEFAULT_LEAD_COLUMNS = ["id", "lead", "stage", "phone", "activity", "created", "owner"];
 export const cleanColumns = (cols: unknown) => {
   const valid = new Set(LEAD_COLUMNS.map((c) => c.key));
-  const list = Array.isArray(cols) ? [...new Set(cols.map(String).filter((k) => valid.has(k)))] : [];
+  // cf_<id>: one of the company's own lead fields (Settings → CRM → Lead fields) shown as a column.
+  const list = Array.isArray(cols) ? [...new Set(cols.map(String).filter((k) => valid.has(k) || /^cf_[a-z0-9]{8,40}$/i.test(k)))] : [];
   return list.includes("lead") ? list : ["lead", ...list];
 };
 

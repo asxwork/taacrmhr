@@ -72,6 +72,10 @@ export async function saveLead(_: FormState, fd: FormData): Promise<FormState> {
   if (name.length < 2) return { error: "Name is required." };
   if (!phone && !email) return { error: "Add a phone number or email." };
 
+  // Your own lead fields (Settings → CRM → Lead fields): only those this person may change are taken from the form.
+  const custom = await (await import("@/lib/lead-fields")).customFromForm(user, fd, existing?.customData);
+  if ("error" in custom) return { error: custom.error };
+
   const key = phoneKey(phone);
   if (fd.get("confirm") !== "on") {
     const dup = await findDuplicate(key, email, id || undefined);
@@ -98,7 +102,7 @@ export async function saveLead(_: FormState, fd: FormData): Promise<FormState> {
     ...(fd.has("unitId") && { unitId: unit?.id ?? null }),
     interest: str(fd, "interest") || null, propertyType: str(fd, "propertyType") || null,
     location: str(fd, "location") || null, budgetMin, budgetMax, notes: str(fd, "notes") || null,
-    ownerId, branchId: await ownerBranch(ownerId),
+    ownerId, branchId: await ownerBranch(ownerId), customData: custom.json,
   };
 
   let leadId = id;

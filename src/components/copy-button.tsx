@@ -13,3 +13,14 @@ export function CopyButton({ text, label = "Copy link" }: { text: string; label?
     </button>
   );
 }
+
+/** A small icon-only copy button (e.g. next to a phone number). */
+export function CopyIcon({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" title={label} aria-label={label} onClick={() => navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1200); }).catch(() => {})}
+      className="rounded p-1 text-muted opacity-60 transition hover:bg-canvas hover:text-ink hover:opacity-100">
+      {done ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
+    </button>
+  );
+}

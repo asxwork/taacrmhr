@@ -10,14 +10,15 @@ import { cn } from "@/lib/utils";
  * "List view settings" for the leads table: tick the columns to show (Lead is always shown), drag the chosen ones into
  * order, and apply for yourself or (Super Admin) for everyone. Default puts back the company / standard set.
  */
-export function ColumnSettings({ value, isSuperAdmin, onApply, onClose }: { value: string[]; isSuperAdmin: boolean; onApply: (cols: string[], scope: "me" | "everyone" | "reset") => Promise<void>; onClose: () => void }) {
+export function ColumnSettings({ value, extra = [], isSuperAdmin, onApply, onClose }: { value: string[]; extra?: { key: string; label: string }[]; isSuperAdmin: boolean; onApply: (cols: string[], scope: "me" | "everyone" | "reset") => Promise<void>; onClose: () => void }) {
   const [cols, setCols] = useState(value);
   const [q, setQ] = useState("");
   const [scope, setScope] = useState<"me" | "everyone">("me");
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
-  const label = (k: string) => LEAD_COLUMNS.find((c) => c.key === k)?.label ?? k;
-  const shown = useMemo(() => LEAD_COLUMNS.filter((c) => !q || c.label.toLowerCase().includes(q.toLowerCase())), [q]);
+  const all = useMemo(() => [...LEAD_COLUMNS, ...extra], [extra]);
+  const label = (k: string) => all.find((c) => c.key === k)?.label ?? k;
+  const shown = useMemo(() => all.filter((c) => !q || c.label.toLowerCase().includes(q.toLowerCase())), [q, all]);
   const toggle = (k: string) => k !== "lead" && setCols((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]));
   const move = (from: number, to: number) => setCols((cur) => { const a = [...cur]; const [x] = a.splice(from, 1); a.splice(to, 0, x!); return a; });
   const apply = async (s: "me" | "everyone" | "reset") => { setBusy(true); await onApply(cols, s); setBusy(false); onClose(); };

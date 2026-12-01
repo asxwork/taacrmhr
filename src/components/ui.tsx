@@ -1,3 +1,4 @@
+import { SafeImg } from "./safe-img";
 import { DrawerPortal } from "./drawer-portal";
 import { AfterSave } from "./after-save";
 import Link from "@/components/link";
@@ -46,7 +47,7 @@ export function FormPage({ title, backHref, backLabel, wide, children }: { title
   );
 }
 
-export function Field({ label, hint, children, className }: { label: string; hint?: string; children: React.ReactNode; className?: string }) {
+export function Field({ label, hint, children, className }: { label: React.ReactNode; hint?: string; children: React.ReactNode; className?: string }) {
   return (
     <label className={cn("block space-y-1.5", className)}>
       <span className="text-[13px] font-medium text-ink/85">{label}</span>
@@ -104,8 +105,8 @@ export function Avatar({ name, className, src }: { name: string; className?: str
   return (
     <span className={cn("relative inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy-900/8 text-xs font-semibold text-navy-900", className)} title={name}>
       {initials(name)}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {src && <img src={src} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />}
+      {/* A missing photo hides itself, so the initials show instead of a broken-image icon. */}
+      {src && <SafeImg src={src} alt="" className="absolute inset-0 size-full object-cover" />}
     </span>
   );
 }

@@ -49,10 +49,12 @@ function queryOf(f: LeadFilters) {
  * The lead list and board, working in place: filters, presets, paging, view switch, stage changes and bulk
  * actions fetch only the rows they need (list-actions.ts) and keep the address bar in sync, without a page load.
  */
-export function LeadsWorkspace({ initial, initialFilters, initialView, initialColumns, presets, filterOptions, stages, assignees, automations, perms }: {
+export function LeadsWorkspace({ initial, initialFilters, initialView, initialColumns, extraColumns = [], presets, filterOptions, stages, assignees, automations, perms }: {
   initial: LeadListData;
   initialFilters: LeadFilters;
   initialView: View;
+  /** The company's own lead fields that can be shown as columns. */
+  extraColumns?: { key: string; label: string }[];
   initialColumns: string[];
   presets: FilterPreset[];
   filterOptions: { stages: Opt[]; sources: Opt[]; projects: Opt[]; owners: Opt[]; branches: Opt[]; canShare: boolean };
@@ -77,7 +79,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
   const [cols, setCols] = useState<string[]>(initialColumns);
   const [colsOpen, setColsOpen] = useState(false);
   const [dragCol, setDragCol] = useState<number | null>(null);
-  const colLabel = (k: string) => LEAD_COLUMNS.find((c) => c.key === k)?.label ?? k;
+  const colLabel = (k: string) => LEAD_COLUMNS.find((c) => c.key === k)?.label ?? extraColumns.find((c) => c.key === k)?.label ?? k;
   const applyCols = async (next: string[], scope: "me" | "everyone" | "reset") => {
     if (scope !== "reset") setCols(next);
     const res = await saveLeadColumns(next, scope);
@@ -477,10 +479,15 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                         switch (k) {
                           case "id": return <td key={k} className="td text-xs tabular-nums text-muted">{l.number ?? "—"}{l.reshuffleCount != null && !cols.includes("reshuffle") && <span title={`Reshuffled ${l.reshuffleCount}×`} className="mt-1 block w-fit rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-700">Reshuffled</span>}</td>;
                           case "lead": return (
-                            <td key={k} className="td max-w-60">
-                              <Link href={`/crm/leads/${l.id}`} className="font-medium text-navy-900 [overflow-wrap:anywhere] hover:underline">{l.name}</Link>
-                              {l.score >= 35 && <span title={`Lead score ${l.score}/100\n${l.scoreWhy.join("\n")}`} className={cn("ml-1.5 rounded-full px-1.5 py-px align-middle text-[10px] font-semibold", l.score >= 60 ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700")}>{scoreLabel(l.score)}</span>}
-                              <p className="line-clamp-2 text-xs text-muted">{[l.source, l.project].filter(Boolean).join(" · ") || "—"}</p>
+                            <td key={k} className="td max-w-64">
+                              <div className="flex items-start gap-2.5">
+                                <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold", l.score >= 60 ? "bg-red-50 text-red-700" : l.score >= 35 ? "bg-amber-50 text-amber-700" : "bg-navy-900/[0.06] text-navy-900")} title={`Lead score ${l.score}/100`}>{l.name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase()}</span>
+                                <div className="min-w-0">
+                                  <Link href={`/crm/leads/${l.id}`} className="font-medium text-ink [overflow-wrap:anywhere] hover:text-navy-900 hover:underline">{l.name}</Link>
+                                  {l.score >= 35 && <span title={`Lead score ${l.score}/100\n${l.scoreWhy.join("\n")}`} className={cn("ml-1.5 rounded-full px-1.5 py-px align-middle text-[10px] font-semibold", l.score >= 60 ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700")}>{scoreLabel(l.score)}</span>}
+                                  <p className="truncate text-xs text-muted">{[l.source, l.project].filter(Boolean).join(" · ") || "—"}</p>
+                                </div>
+                              </div>
                             </td>
                           );
                           case "stage": return (
@@ -503,23 +510,24 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                             </td>
                           );
                           case "activity": return (
-                            <td key={k} className="td max-w-52">
+                            <td key={k} className="td max-w-56">
                               {l.next ? (
-                                <>
-                                  <p className={cn("text-xs font-medium", l.next.late ? "text-red-600" : "text-ink/80")}>{l.next.due}</p>
-                                  <p className="line-clamp-2 text-sm">{l.next.subject}</p>
-                                  {l.next.owner && <p className="text-xs text-muted">for <span className="text-navy-900">{l.next.owner}</span></p>}
-                                </>
-                              ) : null}
+                                <div className={cn("rounded-lg border px-2 py-1", l.next.late ? "border-red-200 bg-red-50/60" : "border-line bg-canvas/50")}>
+                                  <p className={cn("text-[11px] font-semibold", l.next.late ? "text-red-600" : "text-ink/70")}>{l.next.late ? "Overdue · " : ""}{l.next.due}</p>
+                                  <p className="line-clamp-1 text-sm" title={l.next.subject}>{l.next.subject}</p>
+                                  {l.next.owner && <p className="truncate text-[11px] text-muted">for {l.next.owner}</p>}
+                                </div>
+                              ) : <p className="text-xs text-amber-700">Nothing planned</p>}
                               {perms.canAddActivity && <button type="button" onClick={(e) => openMenu("activity", l, e.currentTarget)} className="mt-0.5 whitespace-nowrap text-xs text-muted hover:text-navy-900 hover:underline">+ Add activity</button>}
                             </td>
                           );
-                          case "owner": return <td key={k} className="td whitespace-nowrap">{l.owner ? <span className="flex items-center gap-2 text-sm" title={l.owner}><Avatar name={l.owner} src={l.ownerPhoto} className="size-7 text-[10px]" /><span className="hidden 2xl:inline">{l.owner}</span></span> : <span className="text-muted">—</span>}</td>;
+                          case "owner": return <td key={k} className="td whitespace-nowrap">{l.owner ? <span className="flex max-w-40 items-center gap-2 text-sm" title={l.owner}><Avatar name={l.owner} src={l.ownerPhoto} className="size-7 shrink-0 text-[10px]" /><span className="truncate">{l.owner}</span></span> : <span className="text-muted">—</span>}</td>;
                           case "reshuffle": return <td key={k} className="td whitespace-nowrap text-sm">{l.reshuffleCount != null ? <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700">Yes · {l.reshuffleCount}×</span> : <span className="text-muted">No</span>}</td>;
                           case "score": return <td key={k} className="td whitespace-nowrap text-sm tabular-nums" title={l.scoreWhy.join("\n")}>{l.score}<span className="text-muted">/100</span></td>;
                           case "budget": return <td key={k} className="td whitespace-nowrap text-sm tabular-nums">{l.budget ? fmtPKR(l.budget) : <span className="text-muted">—</span>}</td>;
                           case "sourceInfo": return <td key={k} className="td min-w-40 max-w-64 text-xs text-muted"><span className="line-clamp-3 whitespace-pre-line [overflow-wrap:anywhere]">{l.sourceInfo ?? "—"}</span></td>;
                           default: {
+                            if (k.startsWith("cf_")) return <td key={k} className="td max-w-56 text-sm"><span className="line-clamp-2">{l.custom?.[k.slice(3)] || <span className="text-muted">—</span>}</span></td>;
                             const v = (l as unknown as Record<string, string | null>)[k];
                             return <td key={k} className="td max-w-56 truncate whitespace-nowrap text-sm text-muted">{v || "—"}</td>;
                           }
@@ -632,7 +640,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
         ) : null;
       })()}
 
-      {colsOpen && <ColumnSettings value={cols} isSuperAdmin={perms.isSuperAdmin} onApply={applyCols} onClose={() => setColsOpen(false)} />}
+      {colsOpen && <ColumnSettings value={cols.filter((k) => !k.startsWith("cf_") || extraColumns.some((c) => c.key === k))} extra={extraColumns} isSuperAdmin={perms.isSuperAdmin} onApply={applyCols} onClose={() => setColsOpen(false)} />}
       {toast && (
         <div role="status" className={cn("anim-fade fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 rounded-lg px-4 py-2.5 text-sm shadow-xl", toast.tone === "error" ? "bg-red-600 text-white" : "bg-navy-900 text-white")}>
           {toast.text}
@@ -738,7 +746,7 @@ function SelectionBar({ count, total, forAll, onForAll, onClear, editHref, merge
   );
 
   return (
-    <div className="anim-fade fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 border-t border-line bg-surface/95 lg:bottom-0 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] lg:left-[var(--sb-w,0px)] lg:transition-[left]">
+    <div className="anim-fade fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 lg:bottom-0 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] lg:left-[var(--sb-w,0px)] lg:transition-[left]">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2.5 sm:px-8">
         {/* 2–10 ticked: merge exactly these on the side-by-side merge screen. */}
         {mergeHref && <Link href={mergeHref} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm font-medium hover:bg-canvas" title="Merge the ticked leads into one">Merge {count}</Link>}

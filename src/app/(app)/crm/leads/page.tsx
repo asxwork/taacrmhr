@@ -92,6 +92,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         initialFilters={filters}
         initialView={view}
         initialColumns={columns}
+        extraColumns={(await (await import("@/lib/lead-fields")).leadFields()).filter((f) => f.showInList && (user.isSuperAdmin || !f.view.length || f.view.some((r) => user.roleIds?.includes(r)))).map((f) => ({ key: `cf_${f.id}`, label: f.label }))}
         presets={presets}
         filterOptions={{ stages: statuses.map((s) => ({ id: s.id, name: s.name })), sources, projects, owners, branches, canShare: manageShared }}
         stages={statuses.map((s) => ({ id: s.id, name: s.name, color: s.color, kind: s.kind, systemKey: s.systemKey }))}

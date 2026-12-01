@@ -35,9 +35,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
     const filters = Object.fromEntries(LEAD_FILTER_KEYS.filter((k) => sp.get(k)).map((k) => [k, sp.get(k)!])) as LeadFilters;
     const where = await leadWhere(user, filters, await db.leadStatus.findMany());
     const leads = await db.lead.findMany({ where, include: { status: true, source: true, owner: true, branch: true, project: true }, orderBy: { createdAt: "desc" }, take: 20000 });
+    // Plus the company's own lead fields this person may see.
+    const lf = await import("@/lib/lead-fields");
+    const extra = (await lf.leadFields()).filter((x) => lf.canSeeField(user, x));
     rows = [
-      ["ID", "Name", "Phone", "Email", "Status", "Source", "Campaign", "Interest", "Property type", "Location", "Budget from", "Budget to", "Responsible", "Branch", "Created", "Project", "Source information"],
-      ...leads.map((l) => [l.number, l.name, shown(l.phone, f["lead.phone"], maskPhone), shown(l.email, f["lead.email"], maskEmail), l.status.name, l.source?.name ?? "", l.campaign, l.interest, l.propertyType, l.location, f["lead.budget"] === "hidden" ? "" : l.budgetMin, f["lead.budget"] === "hidden" ? "" : l.budgetMax, l.owner?.name ?? "", l.branch?.name ?? "", format(l.createdAt, "yyyy-MM-dd HH:mm"), l.project?.name ?? "", l.sourceInfo]),
+      ["ID", "Name", "Phone", "Email", "Status", "Source", "Campaign", "Interest", "Property type", "Location", "Budget from", "Budget to", "Responsible", "Branch", "Created", "Project", "Source information", ...extra.map((x) => x.label)],
+      ...leads.map((l) => [l.number, l.name, shown(l.phone, f["lead.phone"], maskPhone), shown(l.email, f["lead.email"], maskEmail), l.status.name, l.source?.name ?? "", l.campaign, l.interest, l.propertyType, l.location, f["lead.budget"] === "hidden" ? "" : l.budgetMin, f["lead.budget"] === "hidden" ? "" : l.budgetMax, l.owner?.name ?? "", l.branch?.name ?? "", format(l.createdAt, "yyyy-MM-dd HH:mm"), l.project?.name ?? "", l.sourceInfo, ...extra.map((x) => lf.showValue(x, lf.readCustom(l.customData)[x.id]) ?? "")]),
     ];
   } else if (kind === "deals") {
     const scope = (await scopeWhere(user, mod, "export"))!;

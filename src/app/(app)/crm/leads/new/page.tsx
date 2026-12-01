@@ -7,6 +7,7 @@ import { assignableUsers } from "@/lib/crm";
 import { unitOptions } from "@/lib/inventory";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui";
+import { customInputs } from "@/lib/lead-fields";
 import { LeadForm } from "../lead-form";
 
 export const metadata = { title: "New lead" };
@@ -47,7 +48,7 @@ export default async function NewLeadPage() {
             <h2 className="text-xs font-semibold uppercase tracking-wider">Lead information</h2>
             <Link href="/crm/leads" className="text-sm text-muted hover:text-ink">cancel</Link>
           </div>
-          <LeadForm sources={sources} projects={projects} units={units} owners={owners} stages={stages} currentUserId={user.id} cancelHref="/crm/leads" />
+          <LeadForm custom={(await customInputs(user, null)).filter((f) => f.editable)} sources={sources} projects={projects} units={units} owners={owners} stages={stages} currentUserId={user.id} cancelHref="/crm/leads" />
         </Card>
 
         <div className="relative space-y-3 before:absolute before:inset-y-0 before:left-[19px] before:w-px before:bg-line">
