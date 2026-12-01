@@ -7,10 +7,32 @@ import { OUTCOMES, outcome } from "./calls";
 const ORDER = ["interested", "callback", "not_interested", "not_answered", "busy", "voicemail", "switched_off", "wrong_number", "already_customer", "whatsapp_sent"];
 const rank = (k: string) => { const i = ORDER.indexOf(k); return i < 0 ? 99 : i; };
 
+/**
+ * Older 2nd rounds were named after the agent ("2nd round · Urwah") and not linked to their batch. Link each to the
+ * agent's batch in the same campaign that was completed right before it was made (the 2nd round is made at that
+ * moment), or to their only earlier batch there. Saved once in parentId.
+ */
+export async function linkLegacyRounds(campaignId: string) {
+  const all = await db.callBatch.findMany({ where: { campaignId }, select: { id: true, name: true, assigneeId: true, parentId: true, createdAt: true, completedAt: true } });
+  const isRound2 = (b: (typeof all)[number]) => b.name.startsWith("2nd round · ");
+  const linked = new Set(all.map((b) => b.parentId).filter(Boolean));
+  for (const r2 of all.filter((b) => isRound2(b) && !b.parentId)) {
+    if (all.some((p) => p.id !== r2.id && `2nd round · ${p.name}`.slice(0, 190) === r2.name)) continue; // linked by name
+    const cands = all.filter((p) => !isRound2(p) && p.assigneeId === r2.assigneeId && +p.createdAt <= +r2.createdAt && !linked.has(p.id));
+    const near = cands.filter((p) => p.completedAt && Math.abs(+r2.createdAt - +p.completedAt) < 15 * 60_000).sort((a, b) => Math.abs(+r2.createdAt - +a.completedAt!) - Math.abs(+r2.createdAt - +b.completedAt!));
+    const parent = near[0] ?? (cands.length === 1 ? cands[0] : null);
+    if (!parent) continue;
+    await db.callBatch.update({ where: { id: r2.id }, data: { parentId: parent.id } });
+    linked.add(parent.id);
+  }
+}
+
 /** The 1st-round batch of any batch (a 2nd-round batch points to it, or is named "2nd round · <name>"). */
 export async function rootBatch(batchId: string) {
-  const b = await db.callBatch.findUnique({ where: { id: batchId } });
+  let b = await db.callBatch.findUnique({ where: { id: batchId } });
   if (!b) return null;
+  await linkLegacyRounds(b.campaignId);
+  b = (await db.callBatch.findUnique({ where: { id: batchId } }))!;
   if (b.parentId) return (await db.callBatch.findUnique({ where: { id: b.parentId } })) ?? b;
   const m = /^2nd round · (.+)$/.exec(b.name);
   if (m) return (await db.callBatch.findFirst({ where: { campaignId: b.campaignId, name: m[1], id: { not: b.id } } })) ?? b;

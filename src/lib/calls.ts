@@ -354,11 +354,22 @@ export async function makeSecondRound(campaignId: string, agentId: string) {
  * numbers become round 2 there, with their calls, batches and results), then remove the copy. Runs once, quietly.
  */
 export async function mergeSecondRoundCampaigns() {
+  // Copies not tagged with roundOf are found by name: "<original> — 2nd round" (or "- 2nd round").
+  const named = await db.callCampaign.findMany({ where: { roundOf: null, name: { endsWith: "2nd round" } }, select: { id: true, name: true } });
+  for (const c of named) {
+    const base = c.name.replace(/\s*[—–-]\s*2nd round$/i, "").trim();
+    if (!base || base === c.name) continue;
+    const original = await db.callCampaign.findFirst({ where: { name: base, id: { not: c.id } }, orderBy: { createdAt: "asc" }, select: { id: true } });
+    if (original) await db.callCampaign.update({ where: { id: c.id }, data: { roundOf: original.id } });
+  }
   const copies = await db.callCampaign.findMany({ where: { roundOf: { not: null } }, select: { id: true, roundOf: true } });
   for (const copy of copies) {
     const original = await db.callCampaign.findUnique({ where: { id: copy.roundOf! }, select: { id: true } });
     if (!original) { await db.callCampaign.update({ where: { id: copy.id }, data: { roundOf: null } }); continue; }
-    await db.callBatch.updateMany({ where: { campaignId: copy.id }, data: { campaignId: original.id } });
+    // Its batches become 2nd-round batches of the original campaign (linked to their 1st-round batch on the campaign page).
+    for (const b of await db.callBatch.findMany({ where: { campaignId: copy.id }, select: { id: true, name: true } })) {
+      await db.callBatch.update({ where: { id: b.id }, data: { campaignId: original.id, ...(b.name.startsWith("2nd round · ") ? {} : { name: `2nd round · ${b.name}`.slice(0, 190) }) } });
+    }
     for (const t of await db.callTarget.findMany({ where: { campaignId: copy.id } })) {
       const first = await db.callTarget.findFirst({ where: { campaignId: original.id, phoneKey: t.phoneKey }, select: { id: true } });
       if (first) {

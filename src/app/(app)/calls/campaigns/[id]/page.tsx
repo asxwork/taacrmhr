@@ -40,6 +40,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
   const byHour = Array.from({ length: 24 }, () => ({ n: 0, r: 0 }));
   for (const l of hourLogs) { const b = byHour[new Date(+l.startedAt + 5 * 3_600_000).getUTCHours()]!; b.n++; if (outcome(l.outcome)?.reached) b.r++; }
   const bestHours = byHour.map((b, h) => ({ h, n: b.n, pct: b.n ? Math.round((b.r / b.n) * 100) : 0 })).filter((b) => b.n >= 10).sort((a, b) => b.pct - a.pct).slice(0, 3);
+  await (await import("@/lib/call-batch-report")).linkLegacyRounds(id);
   const [byStatus, byOutcome, batches, agents, targets, unassigned, samples, people] = await Promise.all([
     db.callTarget.groupBy({ by: ["status"], where: { campaignId: id }, _count: true }),
     db.callTarget.groupBy({ by: ["outcome"], where: { campaignId: id, outcome: { not: null } }, _count: true }),
@@ -82,61 +83,21 @@ export default async function CampaignPage({ params, searchParams }: { params: P
         { key: "c", label: "Callbacks", tone: "violet", value: count("callback"), href: `/calls/campaigns/${id}?status=callback` },
         { key: "d", label: "Done", tone: "green", value: count("done", "dnc"), sub: total ? `${Math.round((count("done", "dnc") / total) * 100)}%` : undefined, href: `/calls/campaigns/${id}?status=done` },
       ]} />
-
-      {files.length > 0 && (
-        <Card className="mb-6 p-5">
-          <h2 className="mb-1 text-sm font-semibold">Imported files <span className="font-normal text-muted">· Super Admin only</span></h2>
-          <p className="mb-2 text-xs text-muted">Exactly as they were uploaded or pasted. Kept in the database, so redeploys don&apos;t remove them.</p>
-          <ul className="space-y-1 text-sm">{files.map((f) => <li key={f.id}><a href={`/api/calls/files/${id}/${f.id}`} download className="font-medium text-navy-900 hover:underline">{f.name}</a> <span className="text-xs text-muted">{Math.max(1, Math.round(f.size / 1024))} KB</span></li>)}</ul>
-        </Card>
-      )}
-      <Card className="mb-6 p-5">
-        <h2 className="mb-3 text-sm font-semibold">Call order</h2>
-        <CallOrder campaignId={id} order={c.callOrder} field={c.orderField} desc={c.orderDesc} fields={fields} />
+      <Card className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-sm">
+        <div className="min-w-56 flex-1">
+          <div className="mb-1 flex justify-between text-xs"><span className="text-muted">Campaign progress</span><span className="font-medium tabular-nums">{total ? Math.round((count("done", "dnc") / total) * 100) : 0}% done</span></div>
+          <div className="flex h-2.5 overflow-hidden rounded-full bg-canvas">
+            <span className="bg-emerald-500" style={{ width: `${total ? (count("done", "dnc") / total) * 100 : 0}%` }} title="Done" />
+            <span className="bg-violet-400" style={{ width: `${total ? (count("callback") / total) * 100 : 0}%` }} title="Call backs" />
+            <span className="bg-amber-400" style={{ width: `${total ? (count("retry") / total) * 100 : 0}%` }} title="To retry" />
+          </div>
+        </div>
+        <span className="text-xs text-muted"><b className="text-ink">{unassigned.toLocaleString()}</b> not given to anyone yet</span>
+        <span className="text-xs text-muted"><b className="text-ink">{ordered.filter((o) => !o.parent).length}</b> batches · <b className="text-ink">{new Set(batches.map((b) => b.assigneeId).filter(Boolean)).size}</b> agents</span>
+        <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", c.status === "active" ? "bg-emerald-50 text-emerald-700" : c.status === "paused" ? "bg-amber-50 text-amber-700" : "bg-canvas text-muted")}>{c.status === "active" ? "Active" : c.status === "paused" ? "Paused" : "Done"}</span>
       </Card>
-      {fields.length > 0 && (
-        <Card className="mb-6 p-5">
-          <h2 className="mb-1 text-sm font-semibold">What agents see</h2>
-          <p className="mb-3 text-xs text-muted">Tick the details shown on the agent&apos;s dialer. Unticked ones stay saved with the number; only supervisors see them here.</p>
-          <ActionForm action={saveVisibleFields} className="space-y-3">
-            <input type="hidden" name="campaignId" value={id} />
-            <div className="flex flex-wrap gap-2">
-              {fields.map((f) => (
-                <label key={f} className="flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm has-[:checked]:border-navy-900/40 has-[:checked]:bg-navy-900/[0.04]">
-                  <input type="hidden" name="field" value={f} />
-                  <input type="checkbox" name="show" value={f} defaultChecked={!hidden.has(f)} className="accent-navy-900" /> {f}
-                </label>
-              ))}
-            </div>
-            <SubmitButton variant="secondary" pendingText="Saving…">Save</SubmitButton>
-          </ActionForm>
-        </Card>
-      )}
-      <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card className="p-5 lg:col-span-2">
-          <h2 className="mb-3 text-sm font-semibold">Add numbers</h2>
-          <ImportNumbers campaignId={id} check={!off.has("calls-numbercheck")} />
-          {bestHours.length > 0 && <p className="mt-2 text-xs text-muted">🕑 Best hours for this campaign (most pick up): {bestHours.map((b) => `${b.h % 12 || 12} ${b.h < 12 ? "am" : "pm"} (${b.pct}%)`).join(" · ")}</p>}
-          <details className="mt-3">
-            <summary className="cursor-pointer text-xs font-medium text-muted hover:text-ink">Or paste numbers</summary>
-            <ActionForm action={uploadNumbers} className="mt-2 space-y-2">
-              <input type="hidden" name="campaignId" value={id} />
-              <textarea name="numbers" rows={4} className="input font-mono text-xs" placeholder={"03001234567\nAli Khan, 0321-7654321\n+971 50 123 4567"} aria-label="Numbers" />
-              <SubmitButton variant="secondary" pendingText="Adding…">Add numbers</SubmitButton>
-            </ActionForm>
-          </details>
-        </Card>
-        <Card className="p-5">
-          <h2 className="mb-1 text-sm font-semibold">Make batches</h2>
-          <BatchMaker campaignId={id} unassigned={unassigned} people={people} kind={c.kind === "sales" ? "sales" : "csr"} action={createBatches} />
-        </Card>
-        <Card className="p-5">
-          <h2 className="mb-3 text-sm font-semibold">Outcomes</h2>
-          <BarList rows={byOutcome.map((o) => ({ name: outcome(o.outcome)?.label ?? o.outcome ?? "", value: o._count, display: String(o._count) })).sort((a, b) => b.value - a.value)} empty="No calls yet." />
-        </Card>
-      </div>
 
-      <h2 className="mb-2 text-sm font-semibold">Batches</h2>
+      <div className="mb-2 flex items-baseline justify-between"><h2 className="text-sm font-semibold">Batches <span className="font-normal text-muted">· {ordered.filter((o) => !o.parent).length} batch(es), 2nd rounds shown under their batch</span></h2><a href={`/api/export/calls?campaign=${id}&all=1`} download className="text-xs font-medium text-navy-700 hover:underline">Download all calls (Excel)</a></div>
       <Card className="mb-6 overflow-x-auto">
         {batches.length === 0 ? <p className="px-4 py-6 text-center text-sm text-muted">No batches yet.</p> : (
           <table className="w-full min-w-[640px] text-sm">
@@ -180,6 +141,66 @@ export default async function CampaignPage({ params, searchParams }: { params: P
         )}
       </Card>
 
+      <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card className="p-5 lg:col-span-2">
+          <h2 className="mb-3 text-sm font-semibold">Add numbers</h2>
+          <ImportNumbers campaignId={id} check={!off.has("calls-numbercheck")} />
+          {bestHours.length > 0 && <p className="mt-2 text-xs text-muted">🕑 Best hours for this campaign (most pick up): {bestHours.map((b) => `${b.h % 12 || 12} ${b.h < 12 ? "am" : "pm"} (${b.pct}%)`).join(" · ")}</p>}
+          <details className="mt-3">
+            <summary className="cursor-pointer text-xs font-medium text-muted hover:text-ink">Or paste numbers</summary>
+            <ActionForm action={uploadNumbers} className="mt-2 space-y-2">
+              <input type="hidden" name="campaignId" value={id} />
+              <textarea name="numbers" rows={4} className="input font-mono text-xs" placeholder={"03001234567\nAli Khan, 0321-7654321\n+971 50 123 4567"} aria-label="Numbers" />
+              <SubmitButton variant="secondary" pendingText="Adding…">Add numbers</SubmitButton>
+            </ActionForm>
+          </details>
+        </Card>
+        <div className="space-y-6">
+        <Card className="p-5">
+          <h2 className="mb-1 text-sm font-semibold">Make batches</h2>
+          <BatchMaker campaignId={id} unassigned={unassigned} people={people} kind={c.kind === "sales" ? "sales" : "csr"} action={createBatches} />
+        </Card>
+        <Card className="p-5">
+          <h2 className="mb-3 text-sm font-semibold">Outcomes</h2>
+          <BarList rows={byOutcome.map((o) => ({ name: outcome(o.outcome)?.label ?? o.outcome ?? "", value: o._count, display: String(o._count) })).sort((a, b) => b.value - a.value)} empty="No calls yet." />
+        </Card>
+        </div>
+      </div>
+
+      <details className="mb-6 rounded-xl border border-line bg-surface">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-3 text-sm font-semibold">Campaign settings <span className="text-xs font-normal text-muted">Call order · what agents see{files.length ? " · imported files" : ""}</span></summary>
+        <div className="space-y-4 border-t border-line p-4">
+      <Card className="p-5">
+        <h2 className="mb-3 text-sm font-semibold">Call order</h2>
+        <CallOrder campaignId={id} order={c.callOrder} field={c.orderField} desc={c.orderDesc} fields={fields} />
+      </Card>
+      {fields.length > 0 && (
+        <Card className="p-5">
+          <h2 className="mb-1 text-sm font-semibold">What agents see</h2>
+          <p className="mb-3 text-xs text-muted">Tick the details shown on the agent&apos;s dialer. Unticked ones stay saved with the number; only supervisors see them here.</p>
+          <ActionForm action={saveVisibleFields} className="space-y-3">
+            <input type="hidden" name="campaignId" value={id} />
+            <div className="flex flex-wrap gap-2">
+              {fields.map((f) => (
+                <label key={f} className="flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm has-[:checked]:border-navy-900/40 has-[:checked]:bg-navy-900/[0.04]">
+                  <input type="hidden" name="field" value={f} />
+                  <input type="checkbox" name="show" value={f} defaultChecked={!hidden.has(f)} className="accent-navy-900" /> {f}
+                </label>
+              ))}
+            </div>
+            <SubmitButton variant="secondary" pendingText="Saving…">Save</SubmitButton>
+          </ActionForm>
+        </Card>
+      )}
+      {files.length > 0 && (
+        <Card className="p-5">
+          <h2 className="mb-1 text-sm font-semibold">Imported files <span className="font-normal text-muted">· Super Admin only</span></h2>
+          <p className="mb-2 text-xs text-muted">Exactly as they were uploaded or pasted. Kept in the database, so redeploys don&apos;t remove them.</p>
+          <ul className="space-y-1 text-sm">{files.map((f) => <li key={f.id}><a href={`/api/calls/files/${id}/${f.id}`} download className="font-medium text-navy-900 hover:underline">{f.name}</a> <span className="text-xs text-muted">{Math.max(1, Math.round(f.size / 1024))} KB</span></li>)}</ul>
+        </Card>
+      )}
+        </div>
+      </details>
       <div className="mb-2 flex items-center justify-between">
         <h2 className="text-sm font-semibold">Numbers {sp.status ? `· ${sp.status === "round2" ? "2nd round" : STATUS_LABEL[sp.status] ?? sp.status}` : ""}</h2>
         <AutoFilterForm><select name="status" defaultValue={sp.status ?? ""} className="input h-8 w-40 text-xs" aria-label="Status"><option value="">All</option>{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="round2">2nd round</option></select></AutoFilterForm>
