@@ -408,7 +408,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                 );
               })]; })()}
           </div>
-          <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+          <div className="card overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
             {data.rows.length === 0 ? (
               <div className="px-6 py-16 text-center">
                 <p className="font-medium">No leads here</p>

@@ -81,7 +81,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const pages = [...new Map([...appPages, ...areaPages, ...pageItems, ...sectionPages].map((p) => [`${p.href}|${p.label}`, p])).values()];
 
   return (
-    <div className="app-wallpaper min-h-screen" data-sidebar={sidebarMode(current.layout, collapsed)}>
+    <div className="app-wallpaper min-h-screen" data-app={current.key} data-sidebar={sidebarMode(current.layout, collapsed)}>
       <NavProgress />
       {!user.viewAs && <NotificationPulse unread={unread[0]} chat={unread[2]} />}
       <Suspense><ListMemory /></Suspense>
