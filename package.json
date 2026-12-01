@@ -79,6 +79,9 @@
     "postcss": "^8.5.31",
     "uuid": "^11.1.1",
     "deepmerge-ts": "^8.0.2",
-    "minimatch": "$minimatch"
+    "minimatch": "$minimatch",
+    "cross-spawn": "^7.1.0",
+    "flatted": "^3.5.0",
+    "effect": "~3.22.4"
   }
 }
