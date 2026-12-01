@@ -9,7 +9,7 @@ export const metadata = { title: "Checks · Finance" };
 
 /** Things worth a second look. Warnings only: many will be fine. */
 export default async function Checks({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  await requirePermission("finance");
+  await requirePermission("finance.checks");
   const sp = await searchParams;
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? parse(sp.month, "yyyy-MM", new Date()) : new Date();
   const c = await financeChecks(startOfMonth(month), endOfMonth(month));

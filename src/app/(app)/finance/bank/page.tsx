@@ -15,7 +15,7 @@ export const metadata = { title: "Bank matching · Finance" };
 
 /** Statement vs AMS: money that moved with no entry, and entries with no bank line. */
 export default async function Bank({ searchParams }: { searchParams: Promise<{ a?: string }> }) {
-  const user = await requirePermission("finance");
+  const user = await requirePermission("finance.bank");
   const sp = await searchParams;
   const holders = await db.finAccount.findMany({ where: { active: true }, orderBy: [{ kind: "asc" }, { name: "asc" }] });
   const counts = await db.finBankLine.groupBy({ by: ["accountId"], _count: true });
@@ -38,7 +38,7 @@ export default async function Bank({ searchParams }: { searchParams: Promise<{ a
   const ruled = open.filter((l) => l.direction === "out" && !suggest.has(l.id) && rules.get(l.id)?.categoryId).length;
   const catName = new Map(tree.flatMap((c) => [[c.id, c.name] as const, ...c.subs.map((x) => [x.id, `${c.name} › ${x.name}`] as const)]));
   const matched = lines.filter((l) => l.entryId);
-  const canImport = can(user, "finance", "import"), canAdd = can(user, "finance", "create");
+  const canImport = can(user, "finance.bank", "import"), canAdd = can(user, "finance.bank", "create");
   return (
     <>
       <PageHeader title="Bank matching" description="Upload the bank, JazzCash or Easypaisa statement. Each line is matched to an entry by amount, date and payee; likely matches wait for one click, and categories you pick are remembered for similar lines." />

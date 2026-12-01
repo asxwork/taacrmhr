@@ -10,7 +10,7 @@ export const metadata = { title: "Cash forecast · Finance" };
 
 /** Cash now, plus money coming in (client installments) minus money going out (bills, suppliers, salaries). */
 export default async function ForecastPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
-  await requireFinanceReports();
+  await requireFinanceReports("finance.forecast");
   const sp = await searchParams;
   const days = [30, 60, 90, 180].includes(Number(sp.days)) ? Number(sp.days) : 90;
   const f = await cashForecast(days);

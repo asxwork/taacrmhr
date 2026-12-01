@@ -14,7 +14,7 @@ export const metadata = { title: "Monthly bills · Finance" };
 
 /** Bills that come every month: what's paid, what's due, one click to record this month's payment with the bill. */
 export default async function Bills({ searchParams }: { searchParams: Promise<{ month?: string; edit?: string; view?: string }> }) {
-  const user = await requirePermission("finance");
+  const user = await requirePermission("finance.bills");
   const sp = await searchParams;
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? parse(sp.month, "yyyy-MM", new Date()) : new Date();
   const [bills, tree, holders, all] = await Promise.all([
@@ -23,7 +23,7 @@ export default async function Bills({ searchParams }: { searchParams: Promise<{ 
     db.finRecurring.findMany({ where: { active: false }, orderBy: { name: "asc" } }),
   ]);
   const editing = sp.edit && sp.edit !== "new" ? await db.finRecurring.findUnique({ where: { id: sp.edit } }) : null;
-  const canAdd = can(user, "finance", "create");
+  const canAdd = can(user, "finance.bills", "create");
   const today = startOfDay(new Date());
   const unpaid = bills.filter((b) => !b.paid);
   const calendar = sp.view === "calendar" && !(await disabledFeatures()).has("fin-billcalendar");

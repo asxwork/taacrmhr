@@ -16,7 +16,7 @@ export const metadata = { title: "Supplier bills · Finance" };
 
 /** What the company owes suppliers, and a statement per supplier (bills and payments). */
 export default async function Vendors({ searchParams }: { searchParams: Promise<{ party?: string }> }) {
-  const user = await requirePermission("finance");
+  const user = await requirePermission("finance.vendors");
   const sp = await searchParams;
   const [open, tree, holders, payees] = await Promise.all([
     db.finPayable.findMany({ where: { status: "open", ...(sp.party && { party: sp.party }) }, orderBy: [{ dueDate: "asc" }, { billDate: "asc" }] }),
@@ -30,7 +30,7 @@ export default async function Vendors({ searchParams }: { searchParams: Promise<
     db.finEntry.findMany({ where: { party: sp.party, kind: "expense", status: "approved" }, orderBy: { date: "desc" }, take: 50 }),
   ]) : null;
   const today = startOfDay(new Date());
-  const canAdd = can(user, "finance", "create");
+  const canAdd = can(user, "finance.vendors", "create");
   return (
     <>
       <PageHeader title="Supplier bills" description="Bills received but not paid yet (water, stationery, maintenance, portals…). Pay them here with the bill attached." />
@@ -51,7 +51,7 @@ export default async function Vendors({ searchParams }: { searchParams: Promise<
                   {p.proof ? <a href={fileUrl(p.proof)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700"><Paperclip className="size-3" />Bill</a> : <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-700">No bill</span>}
                   <span className="w-24 text-right font-semibold tabular-nums">{pkr(p.amount)}</span>
                   {canAdd && <ActionForm action={payPayable} className="flex items-center gap-1"><input type="hidden" name="id" value={p.id} /><select name="accountId" required aria-label="Pay from" className="input w-auto py-1.5 text-sm"><option value="">Pay from…</option>{holders.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select><SubmitButton>Pay</SubmitButton></ActionForm>}
-                  {can(user, "finance", "delete") && <form action={cancelPayable}><input type="hidden" name="id" value={p.id} /><ConfirmButton message="Cancel this bill?" title="Cancel bill" className="p-1 text-muted hover:text-red-600"><X className="size-4" /></ConfirmButton></form>}
+                  {can(user, "finance.vendors", "delete") && <form action={cancelPayable}><input type="hidden" name="id" value={p.id} /><ConfirmButton message="Cancel this bill?" title="Cancel bill" className="p-1 text-muted hover:text-red-600"><X className="size-4" /></ConfirmButton></form>}
                 </li>
               );
             })}{open.length === 0 && <li className="px-4 py-4 text-sm text-muted">Nothing unpaid.</li>}</ul>

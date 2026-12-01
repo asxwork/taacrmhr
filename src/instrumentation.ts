@@ -9,6 +9,8 @@ export async function register() {
     // Uploads now live outside the app folder (deploys rebuild it): move over whatever is still in the old one.
     // 2nd rounds now stay inside their campaign: fold older separate "… — 2nd round" campaigns back in.
     void import("./lib/calls").then((m) => m.mergeSecondRoundCampaigns()).then((n) => { if (n) console.log(`Merged ${n} 2nd-round campaign(s) into their original campaign`); }).catch((e) => console.error("2nd-round merge failed:", e));
+    // Finance permissions split per area: each new one starts with what the old one gave (once).
+    void import("./lib/perm-migrate").then((m) => m.splitFinancePermissions()).then((n) => { if (n) console.log(`Finance permissions split: ${n} grant(s) copied`); }).catch((e) => console.error("Finance permission split failed:", e));
     // Then bring back any picture / bill whose file is missing, from the Google Drive backups (a minute after start).
     void import("./lib/upload-safety").then(async (m) => {
       const n = await m.moveOldUploads();

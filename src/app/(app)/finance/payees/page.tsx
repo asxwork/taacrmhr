@@ -13,7 +13,7 @@ export const metadata = { title: "Payees · Finance" };
 
 /** Everyone the company pays (K-Electric, Meta, shops, staff): totals, and merging names spelled differently. */
 export default async function Payees({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const user = await requirePermission("finance");
+  const user = await requirePermission("finance.payees");
   const sp = await searchParams;
   const q = sp.q?.trim().toLowerCase();
   const rows = await db.finEntry.groupBy({ by: ["party"], where: { party: { not: null }, kind: "expense", status: "approved", personal: false }, _sum: { amount: true }, _count: true, _max: { date: true }, orderBy: { _sum: { amount: "desc" } } });
@@ -22,7 +22,7 @@ export default async function Payees({ searchParams }: { searchParams: Promise<{
   const groups = new Map<string, typeof rows>();
   for (const r of rows) groups.set(payeeKey(r.party!), [...(groups.get(payeeKey(r.party!)) ?? []), r]);
   const similar = [...groups.values()].filter((g) => g.length > 1);
-  const canEdit = can(user, "finance", "edit");
+  const canEdit = can(user, "finance.payees", "edit");
   return (
     <>
       <PageHeader title="Payees" description="Who the company pays, and how much. Merge names written differently so totals are right." />

@@ -13,7 +13,7 @@ export const metadata = { title: "Budgets · Finance" };
 
 /** Monthly budget per category with how much is used. Alerts go out at 80% and 100%. */
 export default async function Budgets({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  const user = await requirePermission("finance.settings");
+  const user = await requirePermission("finance.budgets");
   const sp = await searchParams;
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? parse(sp.month, "yyyy-MM", new Date()) : new Date();
   const [tree, budgets, spent, avg3] = await Promise.all([
@@ -24,7 +24,7 @@ export default async function Budgets({ searchParams }: { searchParams: Promise<
   ]);
   const sum = (rows: typeof spent, ids: string[]) => rows.filter((r) => r.categoryId && ids.includes(r.categoryId)).reduce((s, r) => s + (r._sum.amount ?? 0), 0);
   const cats = tree.filter((c) => !c.personal);
-  const canEdit = can(user, "finance.settings", "edit");
+  const canEdit = can(user, "finance.budgets", "edit");
   const totalBudget = budgets.reduce((s, b) => s + b.amount, 0);
   const totalSpent = cats.filter((c) => budgets.some((b) => b.categoryId === c.id)).reduce((s, c) => s + sum(spent, [c.id, ...c.subs.map((x) => x.id)]), 0);
   const nav = (d: Date) => `/finance/budgets?month=${format(d, "yyyy-MM")}`;

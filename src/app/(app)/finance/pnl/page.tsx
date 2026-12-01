@@ -10,7 +10,7 @@ export const metadata = { title: "Profit & loss · Finance" };
 
 /** Profit & loss by month: client payments and other income, spending by main category, and what's left. */
 export default async function PnlPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
-  await requireFinanceReports();
+  await requireFinanceReports("finance.pnl");
   const sp = await searchParams;
   const year = Number(sp.year) || new Date().getFullYear();
   const { months, categories, totals } = await profitAndLoss(year);

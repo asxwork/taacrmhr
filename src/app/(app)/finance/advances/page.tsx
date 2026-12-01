@@ -11,7 +11,7 @@ export const metadata = { title: "Advances & loans · Finance" };
 
 /** Money given to staff in advance: how much, repaid through payroll so far, and still outstanding. */
 export default async function Advances() {
-  const user = await requirePermission("finance");
+  const user = await requirePermission("finance.advances");
   const [loans, holders, employees] = await Promise.all([
     db.loan.findMany({ where: { status: { in: ["active", "closed"] } }, include: { employee: { select: { fullName: true, code: true } }, repayments: true }, orderBy: { createdAt: "desc" }, take: 100 }),
     db.finAccount.findMany({ where: { active: true, kind: { not: "owner" } }, orderBy: { name: "asc" } }),
@@ -20,7 +20,7 @@ export default async function Advances() {
   const paidOut = await db.finEntry.findMany({ where: { sourceType: "loan", sourceId: { in: loans.map((l) => l.id) } }, select: { id: true, sourceId: true } });
   const rows = loans.map((l) => { const repaid = l.repayments.reduce((s, r) => s + r.amount, 0); return { l, repaid, left: Math.max(0, l.amount - repaid), entry: paidOut.find((p) => p.sourceId === l.id) }; });
   const outstanding = rows.filter((r) => r.l.status === "active").reduce((s, r) => s + r.left, 0);
-  const canAdd = can(user, "finance", "create");
+  const canAdd = can(user, "finance.advances", "create");
   return (
     <>
       <PageHeader title="Advances & loans" description="Money given to staff ahead of salary. Installments come off their salary in HR payroll automatically." />

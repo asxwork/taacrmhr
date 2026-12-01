@@ -117,7 +117,7 @@ export async function deleteEntry(fd: FormData) {
 /** Add or edit a money holder (petty cash, person, owner, bank, card). */
 export async function saveHolder(_: FormState, fd: FormData): Promise<FormState> {
   const id = str(fd, "id");
-  const user = await requirePermission("finance", id ? "edit" : "create");
+  const user = await requirePermission("finance.holders", id ? "edit" : "create");
   const name = str(fd, "name").slice(0, 60);
   if (name.length < 2) return { error: "Enter a name." };
   const clash = await db.finAccount.findUnique({ where: { name } });
@@ -131,7 +131,7 @@ export async function saveHolder(_: FormState, fd: FormData): Promise<FormState>
 }
 
 export async function deleteHolder(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance", "delete");
+  const user = await requirePermission("finance.holders", "delete");
   const a = await db.finAccount.findUnique({ where: { id: str(fd, "id") }, include: { _count: { select: { entries: true, incoming: true } } } });
   if (!a) return { error: "Already deleted." };
   if (a._count.entries + a._count.incoming) return { error: `${a.name} has ${a._count.entries + a._count.incoming} entries. Untick Active to hide it instead.` };
@@ -143,7 +143,7 @@ export async function deleteHolder(_: FormState, fd: FormData): Promise<FormStat
 
 /** Add, rename or remove a category / sub-category. */
 export async function saveCategory(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance.settings", "edit");
+  const user = await requirePermission("finance.categories", "edit");
   const op = str(fd, "op");
   const id = str(fd, "id");
   if (op === "delete") {
@@ -171,7 +171,7 @@ export type ImportState = { error?: string; ok?: boolean; message?: string; impo
  * and only rows from the chosen day on; rows already imported are skipped, so the same sheet can be uploaded again.
  */
 export async function importWorkbook(_: ImportState, fd: FormData): Promise<ImportState> {
-  const user = await requirePermission("finance", "import");
+  const user = await requirePermission("finance.import", "import");
   const file = fd.get("file");
   if (!(file instanceof File) || !file.size) return { error: "Choose your Excel file (.xlsx)." };
   if (!/\.xlsx$/i.test(file.name)) return { error: "Only .xlsx files can be imported." };
@@ -274,7 +274,7 @@ export async function decideEntry(fd: FormData) {
 
 /** Monthly budgets per main category (blank = no budget). */
 export async function saveBudgets(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance.settings", "edit");
+  const user = await requirePermission("finance.budgets", "edit");
   const cats = await db.finCategory.findMany({ where: { parentId: null, personal: false } });
   for (const c of cats) {
     if (!fd.has(`b_${c.id}`)) continue;
@@ -290,7 +290,7 @@ export async function saveBudgets(_: FormState, fd: FormData): Promise<FormState
 
 /** Add / edit / stop a monthly bill. */
 export async function saveBill(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance", "create");
+  const user = await requirePermission("finance.bills", "create");
   const id = str(fd, "id");
   if (str(fd, "op") === "delete") {
     await db.finRecurring.delete({ where: { id } }).catch(() => {});
@@ -313,7 +313,7 @@ export async function saveBill(_: FormState, fd: FormData): Promise<FormState> {
 
 /** Turn an existing entry into a monthly bill. */
 export async function makeBill(fd: FormData) {
-  const user = await requirePermission("finance", "create");
+  const user = await requirePermission("finance.bills", "create");
   const e = await db.finEntry.findUnique({ where: { id: str(fd, "id") } });
   if (!e) return;
   const b = await db.finRecurring.create({ data: { name: e.party || e.description.slice(0, 80), amount: e.amount, dayOfMonth: e.date.getDate(), categoryId: e.categoryId, accountId: e.accountId, party: e.party, lastPaid: e.date.toISOString().slice(0, 7) } });
@@ -331,7 +331,7 @@ async function checkLowCash(accountId: string, amount: number) {
 
 /** Ask for more cash for a holder (e.g. Bushra's petty cash running low). */
 export async function requestTopup(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance", "create");
+  const user = await requirePermission("finance.holders", "create");
   const amount = parseFloat(str(fd, "amount").replace(/,/g, "")) || 0;
   const a = await db.finAccount.findUnique({ where: { id: str(fd, "accountId") } });
   if (!a) return { error: "Choose the holder." };
@@ -345,7 +345,7 @@ export async function requestTopup(_: FormState, fd: FormData): Promise<FormStat
 
 /** Approve (money goes from the chosen holder, or comes in from outside) or reject a top-up request. */
 export async function decideTopup(fd: FormData) {
-  const user = await requirePermission("finance", "approve");
+  const user = await requirePermission("finance.holders", "approve");
   const t = await db.finTopup.findUnique({ where: { id: str(fd, "id") }, include: { account: true } });
   if (!t || t.status !== "pending") return;
   if (!(await db.finTopup.updateMany({ where: { id: t.id, status: "pending" }, data: { status: "deciding" } })).count) return;
@@ -367,7 +367,7 @@ export async function decideTopup(fd: FormData) {
 
 /** Pay back someone the company owes (negative balance): a transfer from the chosen holder. */
 export async function settleHolder(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance", "create");
+  const user = await requirePermission("finance.holders", "create");
   const to = await db.finAccount.findUnique({ where: { id: str(fd, "id") } });
   const from = str(fd, "fromId");
   const amount = parseFloat(str(fd, "amount").replace(/,/g, "")) || 0;
@@ -390,7 +390,7 @@ async function samePayee(name: string) {
 
 /** Payees: rename one or merge several spellings into one name. */
 export async function mergePayees(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance", "edit");
+  const user = await requirePermission("finance.payees", "edit");
   const names = fd.getAll("names").map(String).filter(Boolean);
   const to = str(fd, "to").slice(0, 120);
   if (!names.length) return { error: "Tick the names to merge." };
@@ -405,7 +405,7 @@ export async function mergePayees(_: FormState, fd: FormData): Promise<FormState
 
 /** Pay an approved HR expense claim in cash from a holder: records the expense (with the claim's receipt) and marks the claim paid so payroll skips it. */
 export async function payClaim(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance", "create");
+  const user = await requirePermission("finance.claims", "create");
   const c = await db.expense.findUnique({ where: { id: str(fd, "id") }, include: { employee: true } });
   const accountId = str(fd, "accountId");
   if (!c || c.status !== "approved" || c.runId) return { error: "This claim is no longer waiting for payment." };
@@ -428,7 +428,7 @@ export async function payClaim(_: FormState, fd: FormData): Promise<FormState> {
 
 /** Record a paid HR payroll month in Finance as one salary expense (only the part not already entered by hand). */
 export async function recordPayroll(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance", "create");
+  const user = await requirePermission("finance.payroll", "create");
   const run = await db.payrollRun.findUnique({ where: { id: str(fd, "id") } });
   const accountId = str(fd, "accountId");
   const amount = parseFloat(str(fd, "amount").replace(/,/g, "")) || 0;
@@ -452,7 +452,7 @@ export async function recordPayroll(_: FormState, fd: FormData): Promise<FormSta
 
 /** Day-end cash count: what was physically counted vs what AMS calculated. A difference can be booked as cash short / extra. */
 export async function saveCashCount(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance", "create");
+  const user = await requirePermission("finance.cashcount", "create");
   const accountId = str(fd, "accountId");
   const counted = parseFloat(str(fd, "counted").replace(/,/g, ""));
   if (!accountId) return { error: "Choose whose cash you counted." };
@@ -479,7 +479,7 @@ export async function saveCashCount(_: FormState, fd: FormData): Promise<FormSta
 
 /** Give an advance / loan to an employee: creates the HR loan (installments come off salary) and the Finance payout. */
 export async function giveAdvance(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance", "create");
+  const user = await requirePermission("finance.advances", "create");
   const loanId = str(fd, "loanId");
   const accountId = str(fd, "accountId");
   if (!accountId) return { error: "Choose who pays it out." };
@@ -511,7 +511,7 @@ export async function giveAdvance(_: FormState, fd: FormData): Promise<FormState
 
 /** A supplier bill not paid yet (what the company owes a vendor). */
 export async function savePayable(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance", "create");
+  const user = await requirePermission("finance.vendors", "create");
   const party = await samePayee(str(fd, "party").slice(0, 120));
   const amount = parseFloat(str(fd, "amount").replace(/,/g, "")) || 0;
   const billDate = new Date(`${str(fd, "billDate")}T12:00:00`);
@@ -530,7 +530,7 @@ export async function savePayable(_: FormState, fd: FormData): Promise<FormState
 
 /** Pay a supplier bill: records the expense (bill attached as proof) and closes the bill. */
 export async function payPayable(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance", "create");
+  const user = await requirePermission("finance.vendors", "create");
   const p = await db.finPayable.findUnique({ where: { id: str(fd, "id") } });
   const accountId = str(fd, "accountId");
   if (!p || p.status !== "open") return { error: "This bill is not open." };
@@ -547,7 +547,7 @@ export async function payPayable(_: FormState, fd: FormData): Promise<FormState>
 }
 
 export async function cancelPayable(fd: FormData) {
-  const user = await requirePermission("finance", "delete");
+  const user = await requirePermission("finance.vendors", "delete");
   const p = await db.finPayable.findUnique({ where: { id: str(fd, "id") } });
   if (!p || p.status !== "open") return;
   await db.finPayable.update({ where: { id: p.id }, data: { status: "cancelled" } });
@@ -557,7 +557,7 @@ export async function cancelPayable(fd: FormData) {
 
 /** Upload a bank / JazzCash / Easypaisa statement (Excel or CSV) for a holder and match it to entries. */
 export async function uploadStatement(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance", "import");
+  const user = await requirePermission("finance.bank", "import");
   const accountId = str(fd, "accountId");
   const file = fd.get("file");
   if (!accountId) return { error: "Choose the account this statement is for." };
@@ -580,7 +580,7 @@ export async function uploadStatement(_: FormState, fd: FormData): Promise<FormS
 /** A bank line with no entry: create the entry from it, link it to an existing entry (a suggested match), ignore it,
  * or add entries for every line with a learned category in one go. */
 export async function bankLineAction(fd: FormData) {
-  const user = await requirePermission("finance", "create");
+  const user = await requirePermission("finance.bank", "create");
   const bank = await import("@/lib/finance-bank");
   const op = str(fd, "op");
   if (op === "bulk") {
@@ -643,8 +643,8 @@ export async function setDefaultView(fd: FormData) {
 
 /** Finance → Cards: add or change a company payment card. */
 export async function saveCard(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requirePermission("finance.settings", "edit");
   const id = str(fd, "id");
+  const user = await requirePermission("finance.cards", id ? "edit" : "create");
   const name = str(fd, "name").slice(0, 80);
   if (name.length < 2) return { error: "Give the card a name, e.g. Meezan Visa." };
   const last4 = str(fd, "last4").replace(/\D/g, "").slice(-4) || null;
@@ -657,7 +657,7 @@ export async function saveCard(_: FormState, fd: FormData): Promise<FormState> {
 }
 
 export async function toggleCard(fd: FormData) {
-  const user = await requirePermission("finance.settings", "edit");
+  const user = await requirePermission("finance.cards", "edit");
   const c = await db.finCard.findUnique({ where: { id: str(fd, "id") } });
   if (!c) return;
   await db.finCard.update({ where: { id: c.id }, data: { active: !c.active } });

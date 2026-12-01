@@ -12,9 +12,9 @@ export const metadata = { title: "Company cards · Finance" };
 
 /** Finance → Cards: the company's payment cards, and what was spent on each this month. */
 export default async function CardsPage({ searchParams }: { searchParams: Promise<{ new?: string; edit?: string }> }) {
-  const user = await requirePermission("finance");
+  const user = await requirePermission("finance.cards");
   const sp = await searchParams;
-  const canEdit = can(user, "finance.settings", "edit");
+  const canEdit = can(user, "finance.cards", "edit") || can(user, "finance.cards", "create");
   const month = startOfMonth(new Date());
   const [cards, holders, spend, total] = await Promise.all([
     db.finCard.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }] }),

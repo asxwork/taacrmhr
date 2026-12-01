@@ -62,10 +62,27 @@ export const MODULES: readonly ModuleDef[] = [
   { key: "hr.exit", label: "Exit interviews", group: "HR", actions: ["view", "edit"], scoped: true },
   { key: "hr.vault", label: "Password vault (employees' work logins)", group: "HR", actions: ["view", "create", "edit", "delete"], scoped: true },
   { key: "calls", label: "Calls (calling centre)", group: "CRM", actions: [...CRUD, "assign", "listen"], scoped: true },
-  { key: "finance", label: "Finance: dashboard, entries & money holders", group: "Finance", actions: [...CRUD, "import", "approve"], scoped: true },
+  { key: "finance", label: "Finance: dashboard, entries & approvals", group: "Finance", actions: [...CRUD, "approve"], scoped: true },
+  { key: "finance.holders", label: "Finance: money holders (top-ups, settle)", group: "Finance", actions: ["view", "create", "edit", "delete", "approve"], scoped: false },
+  { key: "finance.cards", label: "Finance: company cards", group: "Finance", actions: ["view", "create", "edit"], scoped: false },
+  { key: "finance.cashcount", label: "Finance: cash count", group: "Finance", actions: ["view", "create"], scoped: false },
+  { key: "finance.claims", label: "Finance: staff claims", group: "Finance", actions: ["view", "create"], scoped: false },
+  { key: "finance.advances", label: "Finance: advances & loans", group: "Finance", actions: ["view", "create"], scoped: false },
+  { key: "finance.payroll", label: "Finance: payroll link", group: "Finance", actions: ["view", "create"], scoped: false },
+  { key: "finance.bills", label: "Finance: monthly bills", group: "Finance", actions: ["view", "create"], scoped: false },
+  { key: "finance.vendors", label: "Finance: supplier bills", group: "Finance", actions: ["view", "create", "delete"], scoped: false },
+  { key: "finance.payees", label: "Finance: payees", group: "Finance", actions: ["view", "edit"], scoped: false },
+  { key: "finance.checks", label: "Finance: checks", group: "Finance", actions: ["view"], scoped: false },
+  { key: "finance.bank", label: "Finance: bank matching", group: "Finance", actions: ["view", "create", "import"], scoped: false },
+  { key: "finance.import", label: "Finance: import Excel", group: "Finance", actions: ["import"], scoped: false },
   { key: "finance.personal", label: "Finance: Sir personal expenses", group: "Finance", actions: [...CRUD], scoped: false },
-  { key: "finance.boss", label: "Finance: boss dashboard", group: "Finance", actions: ["view"], scoped: false },
-  { key: "finance.settings", label: "Finance: categories, budgets, recurring bills & settings", group: "Finance", actions: ["view", "edit"], scoped: false },
+  { key: "finance.boss", label: "Finance: boss view", group: "Finance", actions: ["view"], scoped: false },
+  { key: "finance.pnl", label: "Finance: profit & loss", group: "Finance", actions: ["view"], scoped: false },
+  { key: "finance.forecast", label: "Finance: cash forecast", group: "Finance", actions: ["view"], scoped: false },
+  { key: "finance.marketing", label: "Finance: marketing cost per lead", group: "Finance", actions: ["view"], scoped: false },
+  { key: "finance.budgets", label: "Finance: budgets", group: "Finance", actions: ["view", "edit"], scoped: false },
+  { key: "finance.categories", label: "Finance: categories", group: "Finance", actions: ["view", "edit"], scoped: false },
+  { key: "finance.settings", label: "Finance: settings (receipts, proof, approvals, alerts, close month)", group: "Finance", actions: ["view", "edit"], scoped: false },
   { key: "reports.crm", label: "CRM Reports", group: "Reports", actions: ["view", "export"], scoped: true },
   { key: "reports.activity", label: "Person activity feed", group: "Reports", actions: ["view"], scoped: true },
   { key: "reports.weekly", label: "Boss weekly email", group: "Reports", actions: ["view"], scoped: false },
@@ -107,6 +124,18 @@ export function permKey(module: string, action: Action) {
 export function scopeOf(perms: PermissionMap, module: string, action: Action): Scope {
   return perms[permKey(module, action)] ?? "none";
 }
+
+/**
+ * Finance was split into one module per area. Each new module started with what its old one gave (FINANCE_SPLIT:
+ * new module ← old module), copied once per role and per personal exception (lib/perm-migrate.ts).
+ */
+export const FINANCE_SPLIT: Record<string, string> = {
+  "finance.holders": "finance", "finance.cards": "finance", "finance.cashcount": "finance", "finance.claims": "finance",
+  "finance.advances": "finance", "finance.payroll": "finance", "finance.bills": "finance", "finance.vendors": "finance",
+  "finance.payees": "finance", "finance.checks": "finance", "finance.bank": "finance", "finance.import": "finance",
+  "finance.pnl": "finance.boss", "finance.forecast": "finance.boss", "finance.marketing": "finance.boss",
+  "finance.budgets": "finance.settings", "finance.categories": "finance.settings",
+};
 
 // ─── Default roles (used by seed; admins can edit afterwards) ───────────────
 

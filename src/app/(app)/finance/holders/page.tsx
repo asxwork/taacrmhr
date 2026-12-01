@@ -15,7 +15,7 @@ const ICON = { petty: Wallet, person: User, owner: Crown, bank: Landmark, card: 
 
 /** Finance → Money holders: who holds or spends company money, with live balances. */
 export default async function HoldersPage({ searchParams }: { searchParams: Promise<{ edit?: string; topup?: string; settle?: string }> }) {
-  const user = await requirePermission("finance");
+  const user = await requirePermission("finance.holders");
   const sp = await searchParams;
   const hLimit = holderLimit(user);
   const allowed = hLimit ? new Set((await db.finAccount.findMany({ where: hLimit, select: { id: true } })).map((a) => a.id)) : null;
@@ -27,17 +27,17 @@ export default async function HoldersPage({ searchParams }: { searchParams: Prom
   ]);
   const list = allowed ? all.filter((a) => allowed.has(a.id)) : all;
   const requesters = await db.user.findMany({ where: { id: { in: topups.map((t) => t.requestedById).filter((x): x is string => !!x) } }, select: { id: true, name: true } });
-  const canApprove = can(user, "finance", "approve"), canAdd = can(user, "finance", "create");
+  const canApprove = can(user, "finance.holders", "approve"), canAdd = can(user, "finance.holders", "create");
   const topupFor = sp.topup ? list.find((a) => a.id === sp.topup) : undefined;
   const settleFor = sp.settle ? list.find((a) => a.id === sp.settle) : undefined;
   const editing = sp.edit && sp.edit !== "new" ? list.find((a) => a.id === sp.edit) : undefined;
-  const canEdit = can(user, "finance", "edit");
+  const canEdit = can(user, "finance.holders", "edit");
   const branches = [HEAD, ...[...new Set(list.map((a) => a.branch).filter((b): b is string => !!b && b !== HEAD))].sort()];
 
   return (
     <>
       <PageHeader title="Money holders" description="Everyone who holds or spends company money. Balance = opening + money in + transfers in − spent − transfers out."
-        actions={can(user, "finance", "create") && <Link href="/finance/holders?edit=new" scroll={false} className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-3 py-2 text-sm font-medium text-white hover:bg-navy-800"><Plus className="size-4" /> Add holder</Link>} />
+        actions={can(user, "finance.holders", "create") && <Link href="/finance/holders?edit=new" scroll={false} className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-3 py-2 text-sm font-medium text-white hover:bg-navy-800"><Plus className="size-4" /> Add holder</Link>} />
       {topups.length > 0 && (
         <Card className="mb-6 overflow-hidden border-amber-200">
           <h2 className="border-b border-line bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-900">Top-up requests</h2>
@@ -131,7 +131,7 @@ export default async function HoldersPage({ searchParams }: { searchParams: Prom
             {editing && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={editing.active} className="accent-navy-900" /> Active (shows in forms)</label>}
             <SubmitButton>{editing ? "Save" : "Add"}</SubmitButton>
           </ActionForm>
-          {editing && can(user, "finance", "delete") && (
+          {editing && can(user, "finance.holders", "delete") && (
             <ActionForm action={deleteHolder} className="mt-6 border-t border-line pt-4 text-sm">
               <input type="hidden" name="id" value={editing.id} />
               <button className="inline-flex items-center gap-1.5 text-red-600 hover:underline"><Trash2 className="size-4" /> Delete holder (only if it has no entries)</button>

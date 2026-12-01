@@ -13,14 +13,14 @@ export const metadata = { title: "Staff claims · Finance" };
 
 /** Staff expense claims (submitted in My Space → Expenses, approved in HR): pay them in cash here, or leave them for payroll. */
 export default async function Claims() {
-  const user = await requirePermission("finance");
+  const user = await requirePermission("finance.claims");
   const [approved, pending, paid, holders] = await Promise.all([
     db.expense.findMany({ where: { status: "approved", runId: null }, include: { employee: { select: { fullName: true, code: true } } }, orderBy: { date: "asc" } }),
     db.expense.aggregate({ where: { status: "pending" }, _count: true, _sum: { amount: true } }),
     db.finEntry.findMany({ where: { sourceType: "expense" }, include: { account: true }, orderBy: { createdAt: "desc" }, take: 15 }),
     db.finAccount.findMany({ where: { active: true, kind: { not: "owner" } }, orderBy: { name: "asc" } }),
   ]);
-  const canPay = can(user, "finance", "create");
+  const canPay = can(user, "finance.claims", "create");
   return (
     <>
       <PageHeader title="Staff claims" description="Staff send claims from My Space → Expenses with a photo of the bill. After HR approves, pay them here in cash, or leave them and they are added to the next payroll." />

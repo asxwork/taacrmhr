@@ -10,7 +10,7 @@ export const metadata = { title: "Payroll link · Finance" };
 
 /** HR payroll months next to the salaries already in Finance, so salaries are counted once. */
 export default async function PayrollLink() {
-  const user = await requirePermission("finance");
+  const user = await requirePermission("finance.payroll");
   const [runs, holders, salCats] = await Promise.all([
     db.payrollRun.findMany({ where: { status: { in: ["approved", "paid"] } }, orderBy: { month: "desc" }, take: 18, include: { _count: { select: { payslips: true } } } }),
     db.finAccount.findMany({ where: { active: true, kind: { not: "owner" } }, orderBy: { name: "asc" } }),
@@ -23,7 +23,7 @@ export default async function PayrollLink() {
     return (await db.finEntry.aggregate({ where: { status: "approved", kind: "expense", sourceType: null, categoryId: { in: salCats.map((c) => c.id) }, date: { gte: new Date(y!, m! - 1, 1), lte: new Date(y!, m!, 0, 23, 59, 59) } }, _sum: { amount: true } }))._sum.amount ?? 0;
   };
   const rows = await Promise.all(runs.map(async (r) => ({ r, net: totals.find((t) => t.runId === r.id)?._sum.net ?? 0, hand: await handEntered(r.month), link: linked.find((l) => l.sourceId === r.id) })));
-  const canAdd = can(user, "finance", "create");
+  const canAdd = can(user, "finance.payroll", "create");
   return (
     <>
       <PageHeader title="Payroll link" description="HR payroll next to the salaries already entered in Finance. Record only what isn't in Finance yet, so salaries are never counted twice." />

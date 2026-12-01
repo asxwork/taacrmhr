@@ -127,13 +127,14 @@ export async function marketingReturn(from: Date, to: Date) {
 }
 
 /** Boss-level Finance reports: the Boss view permission, or Finance across every office. */
-export async function requireFinanceReports() {
+export async function requireFinanceReports(module: "finance.pnl" | "finance.forecast" | "finance.marketing") {
   const { requireUser } = await import("./auth");
   const { can } = await import("./permissions");
   const { financeLimit } = await import("./finance");
   const { redirect } = await import("next/navigation");
   const user = await requireUser();
-  if (!(user.isSuperAdmin || can(user, "finance.boss") || (can(user, "finance") && !financeLimit(user)))) redirect("/no-access");
+  void financeLimit;
+  if (!(user.isSuperAdmin || can(user, module))) redirect("/no-access");
   return user;
 }
 

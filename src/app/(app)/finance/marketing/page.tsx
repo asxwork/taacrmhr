@@ -11,7 +11,7 @@ const RANGES = [["1", "This month"], ["3", "Last 3 months"], ["6", "Last 6 month
 
 /** Which lead source pays off: marketing spending vs leads and won deals per source. */
 export default async function MarketingPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
-  await requireFinanceReports();
+  await requireFinanceReports("finance.marketing");
   const sp = await searchParams;
   const m = RANGES.some(([v]) => v === sp.m) ? Number(sp.m) : 3;
   const from = startOfMonth(subMonths(new Date(), m - 1)), to = endOfMonth(new Date());

@@ -11,7 +11,7 @@ export const metadata = { title: "Cash count · Finance" };
 
 /** End of day: count the cash in the drawer and compare with what AMS calculated. */
 export default async function CashCount({ searchParams }: { searchParams: Promise<{ h?: string }> }) {
-  const user = await requirePermission("finance");
+  const user = await requirePermission("finance.cashcount");
   const sp = await searchParams;
   const [holders, counts] = await Promise.all([balances(), db.finCashCount.findMany({ orderBy: { date: "desc" }, take: 40 })]);
   const hl = holderLimit(user);
@@ -29,7 +29,7 @@ export default async function CashCount({ searchParams }: { searchParams: Promis
             <Card key={h.id} className="p-5">
               <div className="flex items-start justify-between"><div><p className="font-semibold">{h.name}</p><p className="text-xs text-muted">AMS balance <b className="text-ink">{pkr(h.balance)}</b></p></div>
                 <span className={cn("rounded-full px-2 py-0.5 text-[11px]", days == null || days > 2 ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700")}>{days == null ? "Never counted" : days === 0 ? "Counted today" : `Counted ${days} day${days === 1 ? "" : "s"} ago`}</span></div>
-              {can(user, "finance", "create") && (
+              {can(user, "finance.cashcount", "create") && (
                 <ActionForm action={saveCashCount} className="mt-4 space-y-3">
                   <input type="hidden" name="accountId" value={h.id} />
                   <Field label="Cash counted (Rs)"><input name="counted" required inputMode="decimal" className="input" autoFocus={sp.h === h.id} /></Field>

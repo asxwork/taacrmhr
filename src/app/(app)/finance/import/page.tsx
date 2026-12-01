@@ -7,7 +7,7 @@ import { ImportForm } from "./import-form";
 export const metadata = { title: "Import Excel · Finance" };
 
 export default async function FinanceImport() {
-  await requirePermission("finance", "import");
+  await requirePermission("finance.import", "import");
   const imported = await db.finEntry.count({ where: { importKey: { not: null } } });
   // Where the expenses in AMS end (Samad's marketing sheet is kept up to date separately, so it isn't counted).
   const samad = await db.finAccount.findFirst({ where: { name: { contains: "Samad" } }, select: { id: true } });
