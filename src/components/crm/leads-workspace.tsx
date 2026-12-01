@@ -11,6 +11,7 @@ import {
   AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, Download, KanbanSquare,
   List, Loader2, MessageCircle, Pencil, Phone, Play, Plus, Settings, Trash2, Upload, X,
   ArrowDown, ArrowUp, ArrowUpDown,
+  Mail, ArrowUpRight,
 } from "lucide-react";
 import { ACTIVITY_TYPES, color, fmtPhone, fmtPKR } from "@/lib/crm-shared";
 import { LEAD_COLUMNS, SORTABLE_LEAD_COLUMNS, parseLeadSort } from "@/lib/lead-columns";
@@ -390,8 +391,24 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
               return res;
             }}
           />
-        ) : (
-          <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
+        ) : (<>
+          {/* Stage pills: how many leads in each stage under this filter; click one to show only those. */}
+          <div className="mb-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
+            {(() => { const picked = (filters.stage ?? "").split(",").filter(Boolean); const all = Object.values(data.stageCounts ?? {}).reduce((a, n) => a + n, 0); return [
+              <button key="all" type="button" onClick={() => applyFilters({ ...filters, stage: undefined })} className={cn("flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm shadow-xs transition", !picked.length ? "border-navy-900 bg-navy-900 text-white" : "border-line bg-surface hover:border-navy-900/30")}>
+                All stages <span className={cn("rounded-md px-1.5 text-xs font-semibold tabular-nums", !picked.length ? "bg-white/20" : "bg-canvas text-muted")}>{all.toLocaleString()}</span>
+              </button>,
+              ...stages.filter((st) => (data.stageCounts?.[st.id] ?? 0) > 0 || st.kind === "open").map((st) => {
+                const on = picked.includes(st.id), n = data.stageCounts?.[st.id] ?? 0;
+                return (
+                  <button key={st.id} type="button" onClick={() => applyFilters({ ...filters, stage: on ? undefined : st.id })} className={cn("flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm shadow-xs transition", on ? "border-navy-900/40 bg-navy-900/[0.06] font-medium" : "border-line bg-surface hover:border-navy-900/30", !n && "opacity-60")}>
+                    <span className={cn("size-2 rounded-full", color(st.color).dot)} />{st.name}
+                    <span className="rounded-md bg-canvas px-1.5 text-xs font-semibold tabular-nums text-muted">{n.toLocaleString()}</span>
+                  </button>
+                );
+              })]; })()}
+          </div>
+          <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
             {data.rows.length === 0 ? (
               <div className="px-6 py-16 text-center">
                 <p className="font-medium">No leads here</p>
@@ -469,6 +486,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                           ) : colLabel(k)}
                         </th>
                       ))}
+                      <th className="th text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
@@ -479,7 +497,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                         switch (k) {
                           case "id": return <td key={k} className="td text-xs tabular-nums text-muted">{l.number ?? "—"}{l.reshuffleCount != null && !cols.includes("reshuffle") && <span title={`Reshuffled ${l.reshuffleCount}×`} className="mt-1 block w-fit rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-700">Reshuffled</span>}</td>;
                           case "lead": return (
-                            <td key={k} className="td max-w-64">
+                            <td key={k} className="td min-w-[13rem] max-w-72">
                               <div className="flex items-start gap-2.5">
                                 <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold", l.score >= 60 ? "bg-red-50 text-red-700" : l.score >= 35 ? "bg-amber-50 text-amber-700" : "bg-navy-900/[0.06] text-navy-900")} title={`Lead score ${l.score}/100`}>{l.name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase()}</span>
                                 <div className="min-w-0">
@@ -490,30 +508,29 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                               </div>
                             </td>
                           );
-                          case "stage": return (
-                            <td key={k} className="td">
-                              {canChange ? (
-                                <button type="button" onClick={(e) => openMenu("stage", l, e.currentTarget)} className="-m-1 rounded-md p-1 text-left hover:bg-canvas" title="Change stage">
-                                  <StageProgress steps={openStages} currentId={l.statusId} name={`${st?.name ?? "—"} ▾`} colorName={st?.color ?? "slate"} kind={st?.kind} />
-                                </button>
-                              ) : <StageProgress steps={openStages} currentId={l.statusId} name={st?.name ?? "—"} colorName={st?.color ?? "slate"} kind={st?.kind} />}
-                            </td>
-                          );
+                          case "stage": {
+                            const pill = <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", color(st?.color ?? "slate").pill)}><span className={cn("size-1.5 rounded-full", color(st?.color ?? "slate").dot)} />{st?.name ?? "—"}{canChange && <ChevronDown className="size-3 opacity-60" />}</span>;
+                            const idx = openStages.findIndex((x) => x.id === l.statusId);
+                            return (
+                              <td key={k} className="td">
+                                {canChange ? <button type="button" onClick={(e) => openMenu("stage", l, e.currentTarget)} className="rounded-full transition hover:brightness-95" title="Change stage">{pill}</button> : pill}
+                                {idx >= 0 && <div className="mt-1.5 flex w-24 gap-0.5">{openStages.map((x, i) => <span key={x.id} className={cn("h-1 flex-1 rounded-full", i <= idx ? color(st?.color ?? "slate").dot : "bg-black/[0.07]")} />)}</div>}
+                              </td>
+                            );
+                          }
                           case "phone": return (
                             <td key={k} className="td whitespace-nowrap text-sm">
                               {l.phone ? (
-                                <span className="inline-flex items-center gap-2">
-                                  <a href={l.phoneTel ?? "#"} className="inline-flex items-center gap-1.5 hover:text-navy-900 hover:underline"><Phone className="size-3.5 text-muted" />{l.phone.includes("•") ? l.phone : fmtPhone(l.phone)}</a>
-                                  <a href={l.phoneWa ?? "#"} target="_blank" rel="noopener noreferrer" className="rounded p-0.5 text-[#25D366] hover:bg-[#25D366]/10" title="Message on WhatsApp" aria-label={`WhatsApp ${l.name}`}><MessageCircle className="size-4" /></a>
-                                </span>
+                                <a href={l.phoneTel ?? "#"} className="flex items-center gap-1.5 hover:text-navy-900 hover:underline"><Phone className="size-3.5 text-muted" />{l.phone.includes("•") ? l.phone : fmtPhone(l.phone)}</a>
                               ) : <span className="text-muted">—</span>}
+                              {l.email && !cols.includes("email") && <a href={l.email.includes("•") ? undefined : `mailto:${l.email}`} className="mt-0.5 flex max-w-52 items-center gap-1.5 truncate text-xs text-muted hover:text-ink"><Mail className="size-3.5 shrink-0" /><span className="truncate">{l.email}</span></a>}
                             </td>
                           );
                           case "activity": return (
-                            <td key={k} className="td max-w-56">
+                            <td key={k} className="td min-w-[11.5rem] max-w-60">
                               {l.next ? (
                                 <div className={cn("rounded-lg border px-2 py-1", l.next.late ? "border-red-200 bg-red-50/60" : "border-line bg-canvas/50")}>
-                                  <p className={cn("text-[11px] font-semibold", l.next.late ? "text-red-600" : "text-ink/70")}>{l.next.late ? "Overdue · " : ""}{l.next.due}</p>
+                                  <p className={cn("whitespace-nowrap text-[11px] font-semibold", l.next.late ? "text-red-600" : "text-ink/70")}>{l.next.late ? "Overdue · " : ""}{l.next.due.replace(new RegExp(` ${new Date().getFullYear()},`), ",")}</p>
                                   <p className="line-clamp-1 text-sm" title={l.next.subject}>{l.next.subject}</p>
                                   {l.next.owner && <p className="truncate text-[11px] text-muted">for {l.next.owner}</p>}
                                 </div>
@@ -534,9 +551,16 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                         }
                       };
                       return (
-                        <tr key={l.id} className={cn("align-top transition-colors hover:bg-canvas/60", (forAll || selected.has(l.id)) && "bg-navy-900/[0.03]")}>
+                        <tr key={l.id} className={cn("group align-middle transition-colors hover:bg-navy-900/[0.025]", (forAll || selected.has(l.id)) && "bg-navy-900/[0.03]")}>
                           <td className="td">{perms.canEdit && perms.canBulk && l.editable && <input type="checkbox" checked={forAll || selected.has(l.id)} disabled={forAll} onChange={() => {}} onClick={(e) => toggle(l.id, e)} onMouseDown={(e) => e.shiftKey && e.preventDefault()} className="accent-navy-900" aria-label={`Select ${l.name}`} title="Shift + click to select a range" />}</td>
                           {cols.map(cell)}
+                          <td className="td w-28 whitespace-nowrap text-right">
+                            <span className="inline-flex items-center gap-0.5 opacity-50 transition group-hover:opacity-100">
+                              {l.phoneTel && <a href={l.phoneTel} className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-sky-50 hover:text-sky-700" title={`Call ${l.name}`} aria-label={`Call ${l.name}`}><Phone className="size-4" /></a>}
+                              {l.phoneWa && <a href={l.phoneWa} target="_blank" rel="noopener noreferrer" className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-emerald-50 hover:text-emerald-600" title="WhatsApp" aria-label={`WhatsApp ${l.name}`}><MessageCircle className="size-4" /></a>}
+                              <Link href={`/crm/leads/${l.id}`} className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink" title="Open lead" aria-label={`Open ${l.name}`}><ArrowUpRight className="size-4" /></Link>
+                            </span>
+                          </td>
                         </tr>
                       );
                     })}
@@ -573,7 +597,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
               </label>
             </div>
           </div>
-        )}
+        </>)}
       </div>
 
       {/* Row popovers: stage picker and quick activity */}
@@ -746,24 +770,25 @@ function SelectionBar({ count, total, forAll, onForAll, onClear, editHref, merge
   );
 
   return (
-    <div className="anim-fade fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 lg:bottom-0 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] lg:left-[var(--sb-w,0px)] lg:transition-[left]">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2.5 sm:px-8">
+    <div className="anim-fade pointer-events-none fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-3 lg:bottom-5 lg:left-[var(--sb-w,0px)] lg:transition-[left]">
+      <div className="bulk-pill pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl bg-navy-950 px-3 py-2 text-white shadow-[0_18px_40px_-12px_rgba(10,20,40,0.55)] ring-1 ring-white/10 [&_.text-muted]:text-white/60">
+        <span className="mr-1 flex items-center gap-2 border-r border-white/15 pr-3 text-sm font-medium"><span className="flex size-6 items-center justify-center rounded-md bg-white text-xs font-bold tabular-nums text-navy-950">{count > 99 ? "99+" : count}</span> selected</span>
         {/* 2–10 ticked: merge exactly these on the side-by-side merge screen. */}
-        {mergeHref && <Link href={mergeHref} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm font-medium hover:bg-canvas" title="Merge the ticked leads into one">Merge {count}</Link>}
+        {mergeHref && <Link href={mergeHref} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium hover:bg-white/10" title="Merge the ticked leads into one">Merge {count}</Link>}
         {canDelete && (
-          <button type="button" disabled={busy} onClick={() => confirm(`Move ${count} lead(s) to the Trash? You can restore them for 30 days (Leads → Trash).`) && run("delete")} className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-red-600 hover:bg-red-50">
+          <button type="button" disabled={busy} onClick={() => confirm(`Move ${count} lead(s) to the Trash? You can restore them for 30 days (Leads → Trash).`) && run("delete")} className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-red-300 hover:bg-red-500/20 hover:text-red-200">
             <Trash2 className="size-4" /> Delete
           </button>
         )}
         {editHref && (
-          <Link href={editHref} className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium hover:bg-canvas"><Pencil className="size-4" /> Edit</Link>
+          <Link href={editHref} className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium hover:bg-white/10"><Pencil className="size-4" /> Edit</Link>
         )}
         <div ref={ref} className="relative">
-          <button type="button" disabled={busy} onClick={() => { setOpen((o) => !o); setLevel("root"); }} className="flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-medium shadow-xs hover:bg-canvas">
+          <button type="button" disabled={busy} onClick={() => { setOpen((o) => !o); setLevel("root"); }} className="flex h-9 items-center gap-2 rounded-lg bg-white px-3 text-sm font-medium text-navy-950 hover:bg-white/90">
             {busy ? <Loader2 className="size-4 animate-spin" /> : null} Select action <ChevronUp className={cn("size-4 transition-transform", !open && "rotate-180")} />
           </button>
           {open && (
-            <div className="anim-fade absolute bottom-11 left-0 max-h-80 w-72 overflow-y-auto rounded-xl border border-line bg-surface p-1.5 shadow-2xl">
+            <div className="anim-fade absolute bottom-11 left-0 max-h-80 w-72 overflow-y-auto rounded-xl border border-line bg-surface p-1.5 text-ink shadow-2xl">
               {level !== "root" && (
                 <button type="button" onClick={() => setLevel("root")} className="mb-1 flex w-full items-center gap-1 rounded-lg px-2 py-1.5 text-xs text-muted hover:bg-canvas"><ChevronLeft className="size-3.5" /> Back</button>
               )}
@@ -790,10 +815,10 @@ function SelectionBar({ count, total, forAll, onForAll, onClear, editHref, merge
           )}
         </div>
         <label className="flex h-9 items-center gap-2 px-2 text-sm" title={`Apply to all ${total} leads in this filter, not just the ticked ones`}>
-          <input type="checkbox" checked={forAll} onChange={(e) => onForAll(e.target.checked)} className="accent-navy-900" /> For all
+          <input type="checkbox" checked={forAll} onChange={(e) => onForAll(e.target.checked)} className="accent-gold-400" /> For all
         </label>
-        <span className="ml-auto text-xs font-medium uppercase tracking-wide text-muted">Selected: {count} / {total}</span>
-        <button type="button" onClick={onClear} className="rounded-md p-1.5 text-muted hover:bg-canvas hover:text-ink" aria-label="Clear selection"><X className="size-4" /></button>
+        <span className="px-1 text-xs tabular-nums text-white/60">of {total.toLocaleString()}</span>
+        <button type="button" onClick={onClear} className="rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Clear selection"><X className="size-4" /></button>
       </div>
     </div>
   );

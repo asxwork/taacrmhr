@@ -71,6 +71,8 @@ export type LeadListData = {
   /** Rows per page (Records). */
   size: number;
   counters: { overdue: number; today: number; none: number };
+  /** Leads per stage under the current filters (ignoring the stage filter itself): the stage pills above the list. */
+  stageCounts: Record<string, number>;
 };
 
 export function filtersFrom(sp: Record<string, string | undefined>): LeadFilters {
@@ -105,7 +107,8 @@ export async function loadLeadList(user: SessionUser, filters: LeadFilters, view
   const phoneMode = fields["lead.phone"];
   const openWhere = { ...scope, statusId: { in: statuses.filter((s) => s.kind === "open").map((s) => s.id) } };
   const today = startOfDay(new Date());
-  const [leads, total, overdue, dueToday, none] = await Promise.all([
+  const noStage = await leadWhere(user, { ...filters, stage: undefined }, statuses);
+  const [leads, total, overdue, dueToday, none, byStage] = await Promise.all([
     db.lead.findMany({
       where,
       include: { source: { select: { name: true } }, project: { select: { name: true } }, owner: { select: { name: true, active: true, employee: { select: { photo: true } } } }, createdBy: { select: { name: true } } },
@@ -117,6 +120,7 @@ export async function loadLeadList(user: SessionUser, filters: LeadFilters, view
     db.lead.count({ where: { ...openWhere, activities: { some: { doneAt: null, dueAt: { lt: new Date() } } } } }),
     db.lead.count({ where: { ...openWhere, activities: { some: { doneAt: null, dueAt: { gte: today, lt: addDays(today, 1) } } } } }),
     db.lead.count({ where: { ...openWhere, activities: { none: { doneAt: null, dueAt: { not: null } } } } }),
+    db.lead.groupBy({ by: ["statusId"], where: noStage, _count: true }),
   ]);
 
   // Next planned activity per lead (the Bitrix "Activity" column).
@@ -142,6 +146,7 @@ export async function loadLeadList(user: SessionUser, filters: LeadFilters, view
     page,
     size,
     counters: { overdue, today: dueToday, none },
+    stageCounts: Object.fromEntries(byStage.map((b) => [b.statusId, b._count])),
     rows: leads.map((l) => ({
       custom: Object.fromEntries(listFields.map((f) => [f.id, showValue(f, readCustom(l.customData)[f.id]) ?? ""]).filter(([, v]) => v)),
       id: l.id,
