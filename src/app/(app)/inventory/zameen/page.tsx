@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Globe } from "lucide-react";
+import { Download, Globe } from "lucide-react";
 import Link from "@/components/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -45,7 +45,7 @@ export default async function ZameenSyncPage() {
       </div>
       <div className="space-y-4">
         <Step n={1} title="Make the “Send to AMS” bookmark (once)"><BookmarkMaker hasKey={!!cfg} /></Step>
-        <Step n={2} title="On Zameen, open your agency listings and click the bookmark">
+        <Step n={2} title="By hand: on Zameen, open your agency listings and click the bookmark">
           <ol className="list-decimal space-y-1 pl-5 text-sm text-ink/85">
             <li>Open your agency page on Zameen — for sale: <a className="font-medium text-navy-900 underline" href="https://www.zameen.com/Homes/Pakistan-1521-1.html?agent_id=196347&types=all&property_status=available" target="_blank" rel="noreferrer">Homes</a>, for rent: <a className="font-medium text-navy-900 underline" href="https://www.zameen.com/Rentals/Pakistan-1521-1.html?agent_id=196347&types=all&property_status=available" target="_blank" rel="noreferrer">Rentals</a>.</li>
             <li>Click <b>Send to AMS</b> in your bookmarks bar. A box shows it reading every page of listings.</li>
@@ -68,9 +68,26 @@ export default async function ZameenSyncPage() {
             </ActionForm>
           </details>
         </Step>
-        <Step n={3} title="Give each listing to its real agent (your Google Sheet)">
+        <Step n={3} title="Make it automatic: the AMS Zameen Sync extension (recommended)">
+          <p className="text-sm text-muted">Install it once on 2–3 office computers. Every day from 9 am (or as soon as someone opens Chrome after that) it sends your Homes and Rentals listings to AMS by itself — nobody clicks anything. If another computer already synced that day it skips. If Zameen asks for a quick check, a tab comes forward for whoever is at that computer to tick. You get a notification if a day is missed.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a file download */}
+            <a href="/api/zameen/extension" className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"><Download className="size-4" /> Download the extension</a>
+            <span className="text-xs text-muted">{cfg?.extAt ? `Downloaded ${new Date(cfg.extAt).toLocaleDateString("en-GB")}. Downloading again makes a new key: copies installed before stop working (install the new one on each computer).` : "Not set up yet."}</span>
+          </div>
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-ink/85">
+            <li>Unzip <b>AMS-Zameen-Sync.zip</b> into a folder that stays on the computer (e.g. Documents).</li>
+            <li>In Chrome open <code className="rounded bg-canvas px-1">chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</li>
+            <li>Click <b>Load unpacked</b> and choose the unzipped “AMS Zameen Sync” folder. Pin it from the puzzle icon.</li>
+            <li>Click its icon any time to see the last sync, change the hour or press <b>Sync now</b>.</li>
+          </ol>
+          {cfg?.lastError && (!cfg.lastSync || cfg.lastError.at > cfg.lastSync) && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">Last problem ({new Date(cfg.lastError.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}): {cfg.lastError.reason}</p>}
+          {(cfg?.lastByPurpose?.sale || cfg?.lastByPurpose?.rent) && <p className="text-xs text-muted">Last sync — for sale: {cfg.lastByPurpose.sale ? new Date(cfg.lastByPurpose.sale).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never"} · for rent: {cfg.lastByPurpose.rent ? new Date(cfg.lastByPurpose.rent).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never"}</p>}
+        </Step>
+        <Step n={4} title="Give each listing to its real agent (your Google Sheet)">
           <p className="text-sm text-muted">On Zameen every listing sits under one account. Your sheet says who really owns each one: one row per listing with its <b>Zameen link or ID</b> and the <b>agent&apos;s name</b> (as in AMS). Sync first, then run this; run it again whenever the sheet changes.</p>
-          <OwnersForm />
+          {cfg?.ownersSheet?.link && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">Saved sheet: <a href={cfg.ownersSheet.link} target="_blank" rel="noreferrer" className="font-medium underline">open</a> — applied again after every sync and every morning, so keep it up to date and AMS follows.</p>}
+          <OwnersForm saved={cfg?.ownersSheet?.link ?? ""} />
         </Step>
       </div>
       <p className="mt-4 flex items-center gap-1.5 text-xs text-muted"><Globe className="size-3.5" /> AMS reads only what your own browser shows on Zameen, at a gentle pace, and only when you click the bookmark.</p>

@@ -33,6 +33,8 @@ export async function runDaily(forceWeekly = false) {
   })().catch((e) => console.error("Daily leads report failed:", e));
   // Deals: down payments and instalments due; inventory: listings not updated in 30 days.
   await (await import("./deal-reminders")).runDealReminders().catch((e) => console.error("Deal reminders failed:", e));
+  // Zameen: the saved owners sheet applied again; a heads-up when nothing synced for 36 hours.
+  await (await import("./zameen")).zameenDaily().catch((e) => console.error("Zameen daily failed:", e));
   // Deleted leads older than 30 days leave the Trash for good.
   await (await import("./lead-trash")).purgeTrash().catch((e) => console.error("Trash purge failed:", e));
   // 0. Approved salary revisions whose effective date has arrived.

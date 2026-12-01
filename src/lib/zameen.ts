@@ -7,7 +7,16 @@ import { upsertListing, downloadQueuedPhotos, type ListingIn } from "./listing-i
 import { inBackground } from "./notify";
 
 const KEY = "zameen.sync";
-export type ZameenConfig = { hash: string; hint: string; userId: string; defaultOwnerId: string | null; lastSync?: string; last?: { added: number; updated: number; gone: number; listings: number } };
+export type ZameenConfig = {
+  hash: string; hint: string; userId: string; defaultOwnerId: string | null; lastSync?: string; last?: { added: number; updated: number; gone: number; listings: number };
+  /** The AMS Sync Chrome extension's own key (downloading it again makes a new one). */
+  extHash?: string; extAt?: string;
+  lastByPurpose?: { sale?: string; rent?: string };
+  lastError?: { at: string; reason: string };
+  /** Owners sheet re-applied after every sync and every morning. */
+  ownersSheet?: { link: string; idCol?: string; agentCol?: string } | null;
+  missedAlertAt?: string;
+};
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export async function zameenConfig(): Promise<ZameenConfig | null> {
@@ -30,7 +39,24 @@ export async function setDefaultOwner(ownerId: string | null) {
 }
 export async function checkKey(key: string) {
   const c = await zameenConfig();
-  return c && key && sha(key) === c.hash ? c : null;
+  return c && key && (sha(key) === c.hash || (c.extHash && sha(key) === c.extHash)) ? c : null;
+}
+/** A key for the Chrome extension (the bookmark keeps working). */
+export async function newExtensionKey(userId: string) {
+  const key = `ze_${randomBytes(18).toString("base64url")}`;
+  const old = await zameenConfig();
+  await saveConfig({ ...(old ?? { defaultOwnerId: null, hash: "", hint: "", userId }), extHash: sha(key), extAt: new Date().toISOString() });
+  return key;
+}
+export async function updateConfig(patch: Partial<ZameenConfig>) {
+  const c = await zameenConfig();
+  if (c) await saveConfig({ ...c, ...patch });
+}
+/** The extension couldn't sync (Zameen's check not passed, AMS unreachable…): kept and told to the person who set it up. */
+export async function recordFailure(cfg: ZameenConfig, reason: string) {
+  await saveConfig({ ...cfg, lastError: { at: new Date().toISOString(), reason: reason.slice(0, 300) } });
+  const { notify } = await import("./notify");
+  await notify(cfg.userId, "Zameen sync couldn't run", { body: reason.slice(0, 300), link: "/inventory/zameen", watch: true }).catch(() => {});
 }
 
 /** What the bookmark sends for each listing (read from Zameen's page data, or the listing cards). */
@@ -73,7 +99,11 @@ export async function finishSync(cfg: ZameenConfig, seen: string[], purpose: str
     const r = await db.unit.updateMany({ where: { externalSource: "zameen", offPortalAt: null, externalId: { notIn: seen }, ...(purpose && { purpose }) }, data: { offPortalAt: new Date() } });
     gone = r.count;
   }
-  await saveConfig({ ...cfg, lastSync: new Date().toISOString(), last: { ...totals, gone, listings: seen.length } });
+  const now = new Date().toISOString();
+  const fresh = (await zameenConfig()) ?? cfg;
+  await saveConfig({ ...fresh, lastSync: now, last: { ...totals, gone, listings: seen.length }, lastError: undefined, lastByPurpose: { ...fresh.lastByPurpose, ...(purpose === "sale" || purpose === "rent" ? { [purpose]: now } : {}) } });
+  // The owners sheet, if saved, is applied again so new listings go to their agents.
+  if (fresh.ownersSheet?.link) inBackground(async () => { const { applyOwnersSheet } = await import("./zameen-owners"); await applyOwnersSheet(fresh.ownersSheet!, fresh.userId); });
   return gone;
 }
 
@@ -81,4 +111,21 @@ export async function finishSync(cfg: ZameenConfig, seen: string[], purpose: str
 export function zameenIdOf(v: string) {
   const s = v.trim();
   return s.match(/-(\d{5,})-\d+-\d+\.html/)?.[1] ?? s.match(/^\d{5,}$/)?.[0] ?? s.match(/(\d{6,})/)?.[1] ?? null;
+}
+
+/**
+ * Every morning (daily job): the saved owners sheet is applied again, and if the extension is set up but nothing
+ * synced for 36 hours, the person who set it up is told (once a day).
+ */
+export async function zameenDaily() {
+  const c = await zameenConfig();
+  if (!c) return;
+  if (c.ownersSheet?.link) { const { applyOwnersSheet } = await import("./zameen-owners"); await applyOwnersSheet(c.ownersSheet, c.userId).catch(() => {}); }
+  const last = Math.max(+new Date(c.lastSync ?? 0), 0);
+  const alerted = c.missedAlertAt && Date.now() - +new Date(c.missedAlertAt) < 20 * 3_600_000;
+  if (c.extHash && Date.now() - last > 36 * 3_600_000 && !alerted) {
+    const { notify } = await import("./notify");
+    await notify(c.userId, "Zameen listings haven't synced for over a day", { body: "Open Chrome on an office computer with the AMS Sync extension (it syncs by itself), or click Send to AMS on the Zameen page.", link: "/inventory/zameen", watch: true }).catch(() => {});
+    await saveConfig({ ...c, missedAlertAt: new Date().toISOString() });
+  }
 }

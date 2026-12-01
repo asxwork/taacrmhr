@@ -2,15 +2,12 @@
 
 import Papa from "papaparse";
 import { revalidatePath } from "next/cache";
-import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { can, scopeFor } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
-import { ownerBranch } from "@/lib/crm";
 import { normHeader, readSheetFile } from "@/lib/sheet-read";
-import { agentFinder } from "@/lib/listing-import";
 import { APP_URL } from "@/lib/notify";
-import { finishSync, newSyncKey, setDefaultOwner, syncBatch, zameenConfig, zameenIdOf, type ZListing } from "@/lib/zameen";
+import { finishSync, newSyncKey, setDefaultOwner, syncBatch, zameenConfig, type ZListing } from "@/lib/zameen";
 import { zameenBookmarklet } from "@/lib/zameen-bookmarklet";
 import { str, type FormState } from "@/lib/utils";
 
@@ -55,53 +52,36 @@ export async function uploadZameenFile(_: FormState, fd: FormData): Promise<Form
 }
 
 /**
- * Who really owns each Zameen listing: an uploaded sheet, pasted table or a Google Sheet link, with a column for the
- * listing (Zameen ID or link) and one for the agent. Listings are given to those agents.
+ * Who really owns each Zameen listing: an uploaded sheet, pasted table or a Google Sheet link (saved, and applied again
+ * after every sync and every morning), with a column for the listing (Zameen ID or link) and one for the agent.
  */
 export async function importOwners(_: FormState, fd: FormData): Promise<FormState & { report?: { agent: string; n: number }[]; missing?: string[] }> {
   const user = await manager();
   if (!user) return { error: "Not allowed." };
+  const { applyOwners, googleSheetRows } = await import("@/lib/zameen-owners");
+  const { updateConfig } = await import("@/lib/zameen");
   let rows: Record<string, string>[] = [];
   const file = fd.get("file"), link = str(fd, "sheet"), text = str(fd, "text");
+  const cols = { idCol: str(fd, "idCol") || undefined, agentCol: str(fd, "agentCol") || undefined };
   try {
     if (file instanceof File && file.size) rows = (await readSheetFile(file)).rows;
     else if (link) {
-      const id = link.match(/\/spreadsheets\/d\/([\w-]+)/)?.[1];
-      if (!id) return { error: "That isn't a Google Sheets link." };
-      const gid = link.match(/[#&?]gid=(\d+)/)?.[1];
-      const r = await fetch(`https://docs.google.com/spreadsheets/d/${id}/export?format=csv${gid ? `&gid=${gid}` : ""}`, { signal: AbortSignal.timeout(20_000), redirect: "follow" });
-      const csv = await r.text();
-      if (!r.ok || /<html/i.test(csv.slice(0, 200))) return { error: "Google didn't share the sheet. In the sheet: Share → General access → Anyone with the link (Viewer), then try again — or download it as .xlsx and upload it." };
-      rows = Papa.parse<Record<string, string>>(csv, { header: true, skipEmptyLines: "greedy", transformHeader: normHeader }).data;
+      const got = await googleSheetRows(link);
+      if ("error" in got) return { error: got.error };
+      rows = got.rows;
     } else if (text) {
       rows = Papa.parse<Record<string, string>>(text, { header: true, skipEmptyLines: "greedy", delimiter: text.split("\n")[0]!.includes("\t") ? "\t" : "", transformHeader: normHeader }).data;
     } else return { error: "Upload the sheet, paste it, or give the Google Sheet link." };
   } catch { return { error: "Couldn't read the sheet." }; }
-  if (!rows.length) return { error: "The sheet is empty." };
-  const headers = Object.keys(rows[0]!);
-  const idCol = str(fd, "idCol") || headers.find((h) => /zameen|listing|property|link|url|\bid\b|ref/.test(h));
-  const agentCol = str(fd, "agentCol") || headers.find((h) => /agent|owner|added by|listed by|person|employee|name/.test(h) && h !== idCol);
-  const titleCol = headers.find((h) => /title|heading/.test(h) && h !== idCol && h !== agentCol);
-  if (!idCol || !agentCol) return { error: `Couldn't tell which columns are the listing and the agent. Columns found: ${headers.join(", ")}. Name them “Zameen link” and “Agent”, or type them below.` };
-  const findAgent = await agentFinder();
-  const count = new Map<string, number>(), missing = new Set<string>(), noListing: string[] = [];
-  for (const r of rows) {
-    const agentName = (r[agentCol] ?? "").trim();
-    if (!agentName) continue;
-    const ownerId = findAgent(agentName);
-    if (!ownerId) { missing.add(agentName); continue; }
-    const zid = zameenIdOf(r[idCol] ?? "");
-    const where = zid ? { externalSource: "zameen", externalId: zid } : titleCol && r[titleCol] ? { externalSource: "zameen", title: r[titleCol]!.trim() } : null;
-    if (!where) continue;
-    const res = await db.unit.updateMany({ where, data: { ownerId, branchId: await ownerBranch(ownerId) } });
-    if (res.count) count.set(agentName, (count.get(agentName) ?? 0) + res.count);
-    else noListing.push(r[idCol] ?? "");
-  }
-  const total = [...count.values()].reduce((a, b) => a + b, 0);
-  await audit(user.id, "update", "unit", null, `Zameen owners sheet: ${total} listings given to ${count.size} agents`);
+  const r = await applyOwners(rows, user.id, cols);
+  if (r.error) return { error: r.error };
+  if (link && fd.get("remember") === "on") await updateConfig({ ownersSheet: { link, ...cols } });
+  if (fd.get("forget") === "on") await updateConfig({ ownersSheet: null });
+  await audit(user.id, "update", "unit", null, `Zameen owners sheet: ${r.total} listings given to ${r.agents?.length ?? 0} agents`);
   revalidatePath("/inventory");
+  revalidatePath("/inventory/zameen");
   return {
-    ok: true, message: `${total} listing(s) given to ${count.size} agent(s).${missing.size ? ` Not found in AMS: ${[...missing].slice(0, 8).join(", ")}.` : ""}${noListing.length ? ` ${noListing.length} row(s) didn't match a synced listing (sync first, or check the link).` : ""}`,
-    report: [...count.entries()].map(([agent, n]) => ({ agent, n })).sort((a, b) => b.n - a.n), missing: noListing.slice(0, 15),
+    ok: true, message: `${r.total} listing(s) with ${r.agents?.length ?? 0} agent(s).${r.notFound?.length ? ` Not found in AMS: ${r.notFound.slice(0, 8).join(", ")}.` : ""}${r.noListing?.length ? ` ${r.noListing.length} row(s) didn't match a synced listing (sync first, or check the link).` : ""}${link && fd.get("remember") === "on" ? " The sheet is saved: it's applied again after every sync and every morning." : ""}`,
+    report: r.agents, missing: r.noListing?.slice(0, 15),
   };
 }

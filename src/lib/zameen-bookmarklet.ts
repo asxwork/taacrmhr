@@ -3,8 +3,9 @@
 // browser won't let Zameen talk to AMS, it saves a file instead, to upload on AMS → Inventory → Zameen sync.
 // Plain old JavaScript on purpose (it runs inside Zameen's page, not through the AMS build). Client-safe.
 
-const SRC = String.raw`async function (AMS, KEY) {
-  if (window.__amsZameen) return; window.__amsZameen = 1;
+const READ_SRC = String.raw`async function (DEEP) {
+  var blocked = /security check|verify you are human|access denied/i.test(document.title + ' ' + ((document.body || {}).innerText || '').slice(0, 400));
+  if (blocked) return { blocked: true, list: [], full: false, purpose: '' };
   var box = document.createElement('div');
   box.style.cssText = 'position:fixed;z-index:2147483647;top:16px;right:16px;width:340px;background:#0b1b3a;color:#fff;font:14px/1.45 system-ui,sans-serif;padding:14px 16px;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.4)';
   document.body.appendChild(box);
@@ -98,7 +99,7 @@ const SRC = String.raw`async function (AMS, KEY) {
     }
   }
   var purpose = /Rentals/i.test(location.pathname) ? 'rent' : 'sale';
-  var deep = order.length && confirm('Found ' + order.length + ' listings.\n\nAlso read each listing’s full description and all its photos? (slower: about ' + Math.ceil(order.length * 1.1 / 60) + ' min, keep this tab open)\n\nOK = full details, Cancel = quick (cover photo only)');
+  var deep = DEEP === 'ask' ? order.length && confirm('Found ' + order.length + ' listings.\n\nAlso read each listing’s full description and all its photos? (slower: about ' + Math.ceil(order.length * 1.1 / 60) + ' min, keep this tab open)\n\nOK = full details, Cancel = quick (cover photo only)') : !!DEEP;
   if (deep) {
     for (var i = 0; i < order.length; i++) {
       var l = all[order[i]]; if (!l.url) continue;
@@ -114,7 +115,15 @@ const SRC = String.raw`async function (AMS, KEY) {
       await sleep(700);
     }
   }
-  var list = order.map(function (id) { return all[id]; });
+  return { list: order.map(function (id) { return all[id]; }), full: full, purpose: purpose, say: say };
+}`;
+
+const SRC = String.raw`async function (AMS, KEY) {
+  if (window.__amsZameen) return; window.__amsZameen = 1;
+  var READ = __READ__;
+  var got = await READ('ask');
+  if (got.blocked) { alert('Zameen is showing a security check. Tick it, wait for the listings to show, then click Send to AMS again.'); window.__amsZameen = 0; return; }
+  var list = got.list, full = got.full, purpose = got.purpose, say = got.say, order = list.map(function (l) { return l.id; });
   var tot = { added: 0, updated: 0 };
   function saveFile() {
     var a = document.createElement('a');
@@ -140,5 +149,8 @@ const SRC = String.raw`async function (AMS, KEY) {
 
 /** The bookmark link (drag to the bookmarks bar). */
 export function zameenBookmarklet(amsUrl: string, key: string) {
-  return `javascript:${encodeURIComponent(`(${SRC})(${JSON.stringify(amsUrl)},${JSON.stringify(key)})`)}`;
+  return `javascript:${encodeURIComponent(`(${SRC.replace("__READ__", () => READ_SRC)})(${JSON.stringify(amsUrl)},${JSON.stringify(key)})`)}`;
 }
+
+/** The reader alone (for the AMS Sync Chrome extension): `async (deep) => ({ blocked?, list, full, purpose })`. */
+export const ZAMEEN_READER = READ_SRC;

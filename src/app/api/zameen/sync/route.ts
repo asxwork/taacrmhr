@@ -1,4 +1,4 @@
-import { checkKey, finishSync, syncBatch, type ZListing } from "@/lib/zameen";
+import { checkKey, finishSync, recordFailure, syncBatch, type ZListing } from "@/lib/zameen";
 import { disabledFeatures } from "@/lib/features";
 
 // The "Send to AMS" bookmark posts here from the Zameen page (another site), as plain text so the browser sends it
@@ -18,10 +18,13 @@ export async function POST(req: Request) {
   if ((await disabledFeatures()).has("inv-zameen")) return json(req, { error: "Zameen sync is switched off in AMS." }, 403);
   const text = await req.text();
   if (text.length > 5_000_000) return json(req, { error: "Too much at once." }, 413);
-  let body: { key?: string; listings?: ZListing[]; done?: boolean; full?: boolean; purpose?: string; seen?: string[]; totals?: { added: number; updated: number } };
+  let body: { key?: string; status?: boolean; failed?: boolean; reason?: string; listings?: ZListing[]; done?: boolean; full?: boolean; purpose?: string; seen?: string[]; totals?: { added: number; updated: number } };
   try { body = JSON.parse(text); } catch { return json(req, { error: "Not readable." }, 400); }
   const cfg = await checkKey(String(body.key ?? ""));
   if (!cfg) return json(req, { error: "Not allowed: this sync key is old or wrong." }, 401);
+  // The extension asks first whether another computer already synced today.
+  if (body.status) return json(req, { ok: true, lastSale: cfg.lastByPurpose?.sale ?? null, lastRent: cfg.lastByPurpose?.rent ?? null });
+  if (body.failed) { await recordFailure(cfg, String(body.reason ?? "Unknown problem")); return json(req, { ok: true }); }
   if (body.done) {
     const seen = Array.isArray(body.seen) ? body.seen.map(String).slice(0, 20_000) : [];
     const gone = body.full ? await finishSync(cfg, seen, body.purpose === "rent" ? "rent" : body.purpose === "sale" ? "sale" : null, body.totals ?? { added: 0, updated: 0 }) : 0;

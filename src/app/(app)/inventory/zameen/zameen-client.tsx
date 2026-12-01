@@ -29,12 +29,12 @@ export function BookmarkMaker({ hasKey }: { hasKey: boolean }) {
 }
 
 /** Step 3: the sheet of who really owns each listing. */
-export function OwnersForm() {
+export function OwnersForm({ saved = "" }: { saved?: string }) {
   const [state, action] = useActionState(importOwners, undefined);
   return (
     <form action={action} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-xs text-muted">Google Sheet link (shared: anyone with the link)<input name="sheet" placeholder="https://docs.google.com/spreadsheets/d/…" className="input mt-1" /></label>
+        <label className="text-xs text-muted">Google Sheet link (shared: anyone with the link)<input name="sheet" defaultValue={saved} placeholder="https://docs.google.com/spreadsheets/d/…" className="input mt-1" /></label>
         <label className="text-xs text-muted">…or upload it (.xlsx / .csv)<input type="file" name="file" accept=".xlsx,.csv" className="input mt-1 py-1.5" /></label>
       </div>
       <details className="text-xs text-muted"><summary className="cursor-pointer">Columns named differently? / paste instead</summary>
@@ -44,6 +44,8 @@ export function OwnersForm() {
           <textarea name="text" rows={4} placeholder="Or paste the table here (first line = headings)" className="input h-auto py-2 sm:col-span-2" />
         </div>
       </details>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="remember" defaultChecked className="accent-navy-900" /> Keep using this Google Sheet: apply it again after every sync and every morning</label>
+      {saved && <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" name="forget" className="accent-navy-900" /> Stop using the saved sheet</label>}
       <SubmitButton pendingText="Matching…">Give listings to their agents</SubmitButton>
       {state?.error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
       {state?.ok && (

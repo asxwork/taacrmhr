@@ -14,7 +14,8 @@ export const INVENTORY_IMPORT_TUTORIALS: Tutorial[] = [
       "Open the agency's Homes (sale) or Rentals page on Zameen and click Send to AMS. It reads every page; choose full details (all photos and description, slower) or quick.",
       "New listings are added, ones already in AMS get their price and details refreshed (their status, agent and notes in AMS stay), and listings gone from Zameen are marked “Zameen · removed”.",
       "If the bookmark says it saved a file, upload that file on the Zameen sync page.",
-      "Step 3: give the Google Sheet link (shared: anyone with the link) or upload the sheet, with one row per listing: its Zameen link or ID and the agent's name. Each listing goes to that agent; names not found are listed.",
+      "Automatic (recommended): Download the extension, unzip it, open chrome://extensions, turn on Developer mode, Load unpacked and pick the folder. Do it on 2–3 office computers. Every day from 9 am (or when Chrome opens after that) it syncs Homes and Rentals by itself; the first computer each day does it and the others skip. If Zameen asks for a quick check, a tab comes forward: tick it. You're told if a day is missed. Click its icon for the last sync, the hour, or Sync now.",
+      "Owners: give the Google Sheet link (shared: anyone with the link) or upload the sheet, with one row per listing: its Zameen link or ID and the agent's name. Leave “Keep using this Google Sheet” ticked and it's applied again after every sync and every morning — just keep the sheet up to date.",
     ] },
 ];
 
