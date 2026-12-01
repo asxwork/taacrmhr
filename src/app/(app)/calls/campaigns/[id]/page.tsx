@@ -81,8 +81,8 @@ export default async function CampaignPage({ params, searchParams }: { params: P
       {files.length > 0 && (
         <Card className="mb-6 p-5">
           <h2 className="mb-1 text-sm font-semibold">Imported files <span className="font-normal text-muted">· Super Admin only</span></h2>
-          <p className="mb-2 text-xs text-muted">Exactly as they were uploaded or pasted.</p>
-          <ul className="space-y-1 text-sm">{files.map((f) => <li key={f.name}><a href={`/api/calls/files/${id}/${encodeURIComponent(f.name)}`} className="font-medium text-navy-900 hover:underline">{f.name}</a> <span className="text-xs text-muted">{Math.max(1, Math.round(f.size / 1024))} KB</span></li>)}</ul>
+          <p className="mb-2 text-xs text-muted">Exactly as they were uploaded or pasted. Kept in the database, so redeploys don't remove them.</p>
+          <ul className="space-y-1 text-sm">{files.map((f) => <li key={f.id}><a href={`/api/calls/files/${id}/${f.id}`} download className="font-medium text-navy-900 hover:underline">{f.name}</a> <span className="text-xs text-muted">{Math.max(1, Math.round(f.size / 1024))} KB</span></li>)}</ul>
         </Card>
       )}
       <Card className="mb-6 p-5">

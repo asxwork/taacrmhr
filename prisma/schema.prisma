@@ -1044,6 +1044,8 @@ model CallBatch {
   completedAt DateTime?
   /// Who gave this batch to the agent (a supervisor or a Super Admin).
   givenById  String?
+  /// A 2nd-round batch: the batch whose not answered / callback / switched off / wrong numbers it holds.
+  parentId   String?
   createdAt  DateTime     @default(now())
   targets    CallTarget[]
 
@@ -2691,6 +2693,20 @@ model AttReportPreset {
 }
 
 /// A user stored on an attendance machine (name + machine user ID), and the AMS employee it is mapped to.
+/// The exact file (or pasted text) imported into a calling campaign, kept in the database so redeploys never lose it.
+/// Downloaded again from the campaign page (Super Admin).
+model CallImportFile {
+  id          String   @id @default(cuid())
+  campaignId  String
+  name        String
+  size        Int      @default(0)
+  data        Bytes
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([campaignId])
+}
+
 model MachineUser {
   id           String    @id @default(cuid())
   machineId    String

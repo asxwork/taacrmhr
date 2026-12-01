@@ -53,7 +53,7 @@ export async function uploadNumbers(_: FormState, fd: FormData): Promise<FormSta
   if (file instanceof File && file.size > 5_000_000) return { error: "The file is larger than 5 MB." };
   const rows = parseNumbers(text);
   if (!rows.length) return { error: "No phone numbers found. Paste one per line, or upload a CSV with a phone column." };
-  await (await import("@/lib/call-files")).keepImportFile(campaignId, file instanceof File && file.size ? file.name : "pasted numbers.txt", text).catch((e) => console.error("Keeping the imported numbers failed:", e));
+  await (await import("@/lib/call-files")).keepImportFile(campaignId, file instanceof File && file.size ? file.name : "pasted numbers.txt", text, user.id).catch((e) => console.error("Keeping the imported numbers failed:", e));
   const res = await importNumbers(campaignId, rows.slice(0, 20_000));
   await audit(user.id, "create", "callTarget", campaignId, `Imported ${res.added} number(s)`);
   revalidatePath(`/calls/campaigns/${campaignId}`);
@@ -201,7 +201,7 @@ export async function keepCallFile(fd: FormData) {
   if (!manager(user)) return;
   const file = fd.get("file");
   if (!(file instanceof File) || !file.size || file.size > 20_000_000) return;
-  await (await import("@/lib/call-files")).keepImportFile(str(fd, "campaignId"), file.name, await file.arrayBuffer()).catch((e) => console.error("Keeping the imported file failed:", e));
+  await (await import("@/lib/call-files")).keepImportFile(str(fd, "campaignId"), file.name, await file.arrayBuffer(), user.id).catch((e) => console.error("Keeping the imported file failed:", e));
 }
 
 type CallRow = { phone: string; name: string | null; extra: Record<string, string> | null };
