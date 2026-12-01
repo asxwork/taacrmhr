@@ -3,6 +3,21 @@ import type { Tutorial } from "./tutorials";
 
 const M = (t: Omit<Tutorial, "group">): Tutorial => ({ group: "Marketing", ...t });
 
+export const INVENTORY_IMPORT_TUTORIALS: Tutorial[] = [
+  { key: "inventory-import", group: "CRM", module: "inventory.units", action: "create", title: "Import listings from Excel", who: "Agents, managers", href: "/inventory/import",
+    summary: "Bring many listings in at once from a spreadsheet.",
+    steps: ["Inventory → Import, choose the .xlsx or .csv (first row = column names).", "Check which column is the title, price, sale or rent, type, size, beds, baths, area, agent, owner and photo links (AMS guesses from the headings).", "Prices like 2.5 Crore / 85 Lakh and sizes like 10 Marla / 1 Kanal / 1,800 sq ft are understood. Agents are matched by name; others go to the default agent.", "Importing the same file again updates those listings instead of adding them twice."] },
+  { key: "inventory-zameen", group: "CRM", module: "inventory.units", action: "create", title: "Zameen sync: your Zameen listings in AMS", who: "Managers", href: "/inventory/zameen",
+    summary: "Bring every listing on the agency's Zameen profile into AMS with photos, keep it in sync, and give each listing to its real agent.",
+    steps: [
+      "Inventory → Zameen sync → Make the “Send to AMS” bookmark, and drag the green button to the bookmarks bar (on a computer, once).",
+      "Open the agency's Homes (sale) or Rentals page on Zameen and click Send to AMS. It reads every page; choose full details (all photos and description, slower) or quick.",
+      "New listings are added, ones already in AMS get their price and details refreshed (their status, agent and notes in AMS stay), and listings gone from Zameen are marked “Zameen · removed”.",
+      "If the bookmark says it saved a file, upload that file on the Zameen sync page.",
+      "Step 3: give the Google Sheet link (shared: anyone with the link) or upload the sheet, with one row per listing: its Zameen link or ID and the agent's name. Each listing goes to that agent; names not found are listed.",
+    ] },
+];
+
 export const MARKETING_TUTORIALS: Tutorial[] = [
   M({ key: "mkt-dashboard", module: "marketing", title: "Marketing dashboard", who: "Marketing team, owner", href: "/marketing",
     summary: "This month's real ad cost, leads, cost per lead, visits and deals, ad account balances and the latest posts.",

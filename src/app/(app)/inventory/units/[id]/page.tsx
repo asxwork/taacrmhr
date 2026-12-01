@@ -47,7 +47,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
   const enquiries = leadScope
     ? await db.lead.findMany({ where: { unitId: unit.id, ...leadScope }, include: { status: true, owner: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 20 })
     : [];
-  const title = unit.project ? `${unit.project.name} · ${unit.unitNo}` : unit.unitNo;
+  const title = unit.title || (unit.project ? `${unit.project.name} · ${unit.unitNo}` : unit.unitNo);
   const canCreateDeal = can(user, "crm.deals", "create") && !unit.activeDealId && ["available", "hold"].includes(unit.status);
   const rentalPipelineId = unit.purpose === "rent" ? (await db.pipeline.findFirst({ where: { name: { contains: "Rent" } }, select: { id: true } }))?.id : undefined;
 
@@ -88,6 +88,10 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
           </p>
           <p className="mt-1 text-2xl font-semibold text-navy-900">{fmtPKR(unit.price)}{unit.purpose === "rent" && <span className="text-sm font-normal text-muted"> / month</span>}</p>
           {ppsf && unit.purpose !== "rent" && !off.has("inv-prices") && <p className="text-sm text-muted">{fmtPKR(ppsf)} per sq ft</p>}
+          {unit.externalSource === "zameen" && (
+            <p className="mt-1 text-xs text-muted">From Zameen{unit.externalId ? ` #${unit.externalId}` : ""}{unit.syncedAt ? ` · synced ${unit.syncedAt.toLocaleDateString("en-GB")}` : ""}{unit.offPortalAt ? " · no longer on Zameen" : ""}
+              {unit.externalUrl && <> · <a href={unit.externalUrl} target="_blank" rel="noreferrer" className="font-medium text-navy-900 hover:underline">View on Zameen</a></>}</p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {canCreateDeal && <LinkButton href={`/crm/deals/new?unit=${unit.id}${unit.purpose === "rent" ? "&pipeline=" + (rentalPipelineId ?? "") : ""}`} prefetch><Handshake className="size-4" /> Create deal</LinkButton>}

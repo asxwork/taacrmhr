@@ -58,6 +58,8 @@ export const FEATURES = [
   { key: "crm-contacts", label: "Contacts & companies", group: "CRM", app: "crm", paths: ["/crm/contacts"], about: "People and companies" },
   { key: "inv-share", label: "Inventory: share on WhatsApp", group: "CRM", app: "crm", paths: [], about: "Public listing page (photos, price, agent contact; no login) shared on WhatsApp" },
   { key: "inv-prices", label: "Inventory: price history & price drops", group: "CRM", app: "crm", paths: [], about: "Price per sq ft, each price change, and alerts to agents with matching leads when a price drops" },
+  { key: "inv-import", label: "Inventory: import from Excel", group: "CRM", app: "crm", paths: ["/inventory/import"], about: "Bring listings in from a spreadsheet (prices like 2.5 Crore, sizes like 10 Marla understood)" },
+  { key: "inv-zameen", label: "Inventory: Zameen sync", group: "CRM", app: "crm", paths: ["/inventory/zameen"], about: "Listings from the Zameen agency profile with photos, kept in sync, and given to their real agents from a sheet" },
   { key: "inv-owner", label: "Inventory: owner link", group: "CRM", app: "crm", paths: [], about: "A link for the property owner showing views, enquiries, matching buyers, site visits and price history" },
   { key: "inv-projects", label: "Inventory projects", group: "CRM", app: "crm", paths: ["/inventory/projects", "/inventory?tab=projects"], about: "Projects inside inventory" },
   { key: "inv-developers", label: "Inventory developers", group: "CRM", app: "crm", paths: ["/inventory/developers", "/inventory?tab=developers"], about: "Developers list" },

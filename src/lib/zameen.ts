@@ -1,0 +1,84 @@
+// Zameen sync: Zameen blocks programs from reading its pages, so the agency profile is read in the person's own
+// browser by the "Send to AMS" bookmark (lib/zameen-bookmarklet.ts), which posts the listings here with a sync key.
+// Each listing is saved by its Zameen ID (lib/listing-import.ts); a full run marks listings gone from Zameen.
+import { createHash, randomBytes } from "node:crypto";
+import { db } from "./db";
+import { upsertListing, downloadQueuedPhotos, type ListingIn } from "./listing-import";
+import { inBackground } from "./notify";
+
+const KEY = "zameen.sync";
+export type ZameenConfig = { hash: string; hint: string; userId: string; defaultOwnerId: string | null; lastSync?: string; last?: { added: number; updated: number; gone: number; listings: number } };
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+
+export async function zameenConfig(): Promise<ZameenConfig | null> {
+  const row = await db.setting.findUnique({ where: { key: KEY } });
+  try { return row ? (JSON.parse(row.value) as ZameenConfig) : null; } catch { return null; }
+}
+async function saveConfig(c: ZameenConfig) {
+  await db.setting.upsert({ where: { key: KEY }, update: { value: JSON.stringify(c) }, create: { key: KEY, value: JSON.stringify(c) } });
+}
+/** A new sync key (the old bookmark stops working). Returns the key once; only its hash is kept. */
+export async function newSyncKey(userId: string) {
+  const key = `zs_${randomBytes(18).toString("base64url")}`;
+  const old = await zameenConfig();
+  await saveConfig({ ...(old ?? { defaultOwnerId: null }), hash: sha(key), hint: key.slice(-4), userId });
+  return key;
+}
+export async function setDefaultOwner(ownerId: string | null) {
+  const c = await zameenConfig();
+  if (c) await saveConfig({ ...c, defaultOwnerId: ownerId });
+}
+export async function checkKey(key: string) {
+  const c = await zameenConfig();
+  return c && key && sha(key) === c.hash ? c : null;
+}
+
+/** What the bookmark sends for each listing (read from Zameen's page data, or the listing cards). */
+export type ZListing = {
+  id?: string; url?: string; title?: string; price?: number | string; purpose?: string; type?: string; sizeText?: string; areaSqm?: number;
+  beds?: number | string; baths?: number | string; locs?: string[]; photos?: string[]; description?: string; lat?: number; lng?: number;
+};
+
+const SIZE_IN_TEXT = /([\d.,]+)\s*(marla|kanal|sq\.?\s*yd\.?|sq\.?\s*yards?|sq\.?\s*ft\.?|square feet)/i;
+/** Zameen's fields → an AMS listing. Size from the title / card ("10 Marla") when given, else from square metres. */
+export function toListing(z: ZListing): ListingIn {
+  const sizeText = z.sizeText || z.title?.match(SIZE_IN_TEXT)?.[0] || (z.areaSqm ? `${Math.round(z.areaSqm * 10.7639)} sq ft` : null);
+  const locs = (z.locs ?? []).filter(Boolean);
+  const specific = locs.filter((l) => !/^(pakistan|karachi|lahore|islamabad|rawalpindi|punjab|sindh)$/i.test(l));
+  return {
+    externalId: z.id ?? null, externalUrl: z.url ?? null, title: z.title ?? null, price: z.price ?? null,
+    purpose: /rent/i.test(z.purpose ?? "") ? "rent" : "sale", type: z.type ?? null, size: sizeText, beds: z.beds ?? null, baths: z.baths ?? null,
+    area: specific.at(-1) ?? null, address: [...locs].reverse().join(", ") || null, description: z.description ?? null,
+    images: (z.photos ?? []).filter((u) => /^https:\/\/media\.zameen\.com\//.test(u)).slice(0, 12), lat: z.lat ?? null, lng: z.lng ?? null,
+  };
+}
+
+/** Saves a batch from the bookmark (or a pasted / uploaded file). Photos download in the background. */
+export async function syncBatch(cfg: ZameenConfig, listings: ZListing[]) {
+  const queue: { unitId: string; urls: string[] }[] = [];
+  let added = 0, updated = 0, skipped = 0;
+  for (const z of listings.slice(0, 200)) {
+    if (!z.id && !z.title) { skipped++; continue; }
+    const r = await upsertListing("zameen", toListing(z), { ownerId: cfg.defaultOwnerId ?? cfg.userId, userId: cfg.userId, photoQueue: queue });
+    if (r.status === "added") added++; else if (r.status === "updated") updated++; else skipped++;
+  }
+  if (queue.length) inBackground(() => downloadQueuedPhotos(queue));
+  return { added, updated, skipped };
+}
+
+/** End of a full run: listings of that kind (sale / rent) not seen any more are marked gone from Zameen. */
+export async function finishSync(cfg: ZameenConfig, seen: string[], purpose: string | null, totals: { added: number; updated: number }) {
+  let gone = 0;
+  if (seen.length) {
+    const r = await db.unit.updateMany({ where: { externalSource: "zameen", offPortalAt: null, externalId: { notIn: seen }, ...(purpose && { purpose }) }, data: { offPortalAt: new Date() } });
+    gone = r.count;
+  }
+  await saveConfig({ ...cfg, lastSync: new Date().toISOString(), last: { ...totals, gone, listings: seen.length } });
+  return gone;
+}
+
+/** Zameen listing ID from a link ("…-47512345-1521-1.html") or a bare number. */
+export function zameenIdOf(v: string) {
+  const s = v.trim();
+  return s.match(/-(\d{5,})-\d+-\d+\.html/)?.[1] ?? s.match(/^\d{5,}$/)?.[0] ?? s.match(/(\d{6,})/)?.[1] ?? null;
+}

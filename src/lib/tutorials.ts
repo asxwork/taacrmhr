@@ -4,7 +4,7 @@
 import { FINANCE_TUTORIALS } from "./tutorials-finance";
 import { ADMIN_EXTRA_TUTORIALS } from "./tutorials-admin";
 import { NEW_TUTORIALS } from "./tutorials-new";
-import { MARKETING_TUTORIALS } from "./tutorials-marketing";
+import { INVENTORY_IMPORT_TUTORIALS, MARKETING_TUTORIALS } from "./tutorials-marketing";
 
 export type Tutorial = {
   key: string;
@@ -154,16 +154,18 @@ export const TUTORIALS: Tutorial[] = [
     ],
   },
   {
-    key: "deals", group: "CRM", module: "crm.deals", title: "Deals and payments", who: "Agents, managers, accounts", href: "/crm/deals", chapter: "deals",
-    summary: "Deals are your closed sales, each with its commission form; then installments and payments.",
+    key: "deals", group: "CRM", module: "crm.deals", title: "Deals: committed clients only", who: "Agents, managers, accounts", href: "/crm/deals", chapter: "deals", paths: ["/crm/deals/"],
+    summary: "A deal starts when the client pays a token: Token / Booking → Finalizing → Down payment due → Closed (or Cancelled). Talks still in progress stay leads.",
     steps: [
-      "A deal is made when a sale is closed: on the lead press Close deal and fill in the commission form. New deal on the Deals page does the same for a client without a lead.",
-      "Deals → Closed deals lists them newest first with the property, value, commission and closing date. All deals also shows older open and lost deals, with the board.",
-      "Open a deal: the Commission form card shows unit no., community, project, developer, value, commission (% and amount), the agent's and company's share in rupees, other agents and the payment structure. Edit commission form changes it.",
-      "A unit picked from Inventory is linked and marked sold.",
-      "Import Excel (Deals page): choose an .xlsx or .csv of closed deals, check which column is the client, phone, value, commission %, agent, closing date, project, unit…, pick a default agent and press Import. Each row becomes a closed deal with its commission form; importing the same file again skips deals already there.",
-      "Closed deals show the commission status under the commission: Waiting for developer, Received · to release, or Released to agent.",
-      "Payments: create a payment plan (down payment + installments), then record each payment as it comes in.",
+      "On the lead press Convert to deal. Choose where the deal is now: Token / Booking, Finalizing, Down payment due or Closed. Enter the token amount and date (needed unless it's closed), the down payment and its day, or the closing date, then the value and the commission form.",
+      "Deals page: Active (token, finalizing, down payment due), Closed, Cancelled and Board. Down payments due this week are listed at the top (red = overdue).",
+      "Open a deal. Payments card: token, down payment (press Down payment received when it's paid) and the payment plan. Close deal when it's done; Cancel deal asks why and the refund (it can go to Finance) and puts the unit back on sale.",
+      "Documents card: booking form, client CNIC, token receipt, agreement and payment receipt — it shows what's still missing. Upload photos or PDFs; photos are saved as PDF.",
+      "Client page link: make it on the Payments card and send it on WhatsApp. The client sees the token, down payment and payment schedule with what's paid. No login; switch it off any time.",
+      "Reminders: the agent gets a notification the day before and on the down payment day, and if it's late; instalments remind 3 days before and on the day.",
+      "Report (Deals → Report): bookings, closings, cancellations, value and commission per agent for any month, with why deals were cancelled. Copy report sends it as a picture.",
+      "Old deals still in New or Negotiation are listed under Review: move the ones with a token to Token / Booking; open the others and press No, back to lead.",
+      "A unit picked from Inventory is booked on a token and sold when the deal closes. Import Excel brings in closed deals from a spreadsheet.",
     ],
   },
   {
@@ -230,13 +232,13 @@ export const TUTORIALS: Tutorial[] = [
   },
   {
     key: "inventory", group: "CRM", module: "inventory.units", title: "Inventory: units and projects", who: "Agents, managers", href: "/inventory", chapter: "property",
-    summary: "Your projects and units with photos, prices and availability, separate from contacts.",
+    summary: "Every listing as a photo card with price, size, beds and who listed it; projects, developers and areas.",
     steps: [
-      "Inventory in the menu opens Units: every listing with status (available, on hold, sold). Filter by project, type and price.",
-      "Available units shows only what you can sell today.",
-      "Projects holds blocks, photos and payment plans for each project.",
-      "Open a unit to add photos, change the price or start a deal for it.",
-      "Sale / Rental / Off-plan tabs at the top split the list by listing type.",
+      "The top row shows what's available, the stock value, what was added in 30 days and Needs update (available but not touched for 30 days — click it to see them).",
+      "Sale / Rental / Off-plan tabs split the list. Filter by developer, area, project, type and Listed by; More filters has beds, price, features, source (from Zameen, gone from Zameen, added in AMS) and sort.",
+      "Hover a card and press the eye for a Quick look: photos, details and buttons, without leaving the list.",
+      "Open a listing to add photos, change the price, share it or start a deal for it.",
+      "Listings not updated in 30 days: the agent gets a monthly “Still available?” reminder.",
     ],
   },
   {
@@ -1088,4 +1090,5 @@ export const TUTORIALS: Tutorial[] = [
   ...ADMIN_EXTRA_TUTORIALS,
   ...NEW_TUTORIALS,
   ...MARKETING_TUTORIALS,
+  ...INVENTORY_IMPORT_TUTORIALS,
 ];
