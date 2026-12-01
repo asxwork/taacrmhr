@@ -2962,3 +2962,121 @@ model CredentialLog {
 
   @@index([employeeId, at])
 }
+
+// ─── Marketing ────────────────────────────────────────────────
+
+/// An ad account treated like a prepaid wallet (Meta Ads, Google Ads, Zameen…): top-ups go in, spend comes out.
+/// taxPct: tax added on top of the ad credit (e.g. 16 = 16%). bankWords: words that identify its bank lines
+/// ("FACEBK, META"). payAccountId: the Finance account / card it's usually paid from.
+model MktPlatform {
+  id           String   @id @default(cuid())
+  name         String
+  channel      String   @default("meta")
+  taxPct       Float    @default(0)
+  bankWords    String?
+  payAccountId String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+}
+
+/// Money loaded into an ad account. total = what left the bank (credit + tax + charges); the parts are split
+/// automatically and can be corrected. A receipt is optional; a bank line, if matched, is linked.
+model MktTopUp {
+  id          String   @id @default(cuid())
+  platformId  String
+  date        DateTime
+  total       Float
+  credit      Float
+  tax         Float    @default(0)
+  charges     Float    @default(0)
+  reference   String?
+  invoiceNo   String?
+  receipt     String?
+  bankLineIds String? // @text
+  finEntryId  String?
+  notes       String? // @text
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([platformId, date])
+}
+
+/// A marketing campaign. Leads count for it when they came in between its dates and match its source, project and
+/// (optionally) words in the lead's campaign / source information. status: planned | active | paused | done.
+model MktCampaign {
+  id         String    @id @default(cuid())
+  name       String
+  channel    String    @default("meta")
+  platformId String?
+  projectId  String?
+  sourceId   String?
+  matchText  String?
+  startDate  DateTime
+  endDate    DateTime?
+  budget     Float?
+  status     String    @default("active")
+  ownerId    String?
+  notes      String? // @text
+  createdAt  DateTime  @default(now())
+
+  @@index([startDate])
+}
+
+/// Ad spend (from the platform's billing / ads manager) given to a campaign, by day, week or month.
+model MktSpend {
+  id         String   @id @default(cuid())
+  campaignId String
+  date       DateTime
+  amount     Float
+  note       String?
+  createdAt  DateTime @default(now())
+
+  @@index([campaignId, date])
+}
+
+/// "We just posted": a post from the company's pages that everyone is asked to like, share or repost.
+model MktPost {
+  id          String   @id @default(cuid())
+  url         String // @text
+  platform    String   @default("facebook")
+  title       String
+  note        String? // @text
+  image       String?
+  until       DateTime?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// What each person did with a post reminder: seen the pop-up, opened the post, said they liked / shared it, or Later.
+model MktPostAck {
+  id       String    @id @default(cuid())
+  postId   String
+  userId   String
+  seenAt   DateTime?
+  openedAt DateTime?
+  doneAt   DateTime?
+  laterAt  DateTime?
+
+  @@unique([postId, userId])
+  @@index([userId])
+}
+
+/// Creative library: post graphics, videos (as links), brochures, payment plans… by project. Everyone can download.
+/// kind: graphic | video | brochure | payment_plan | floor_plan | render | logo | other.
+model MktCreative {
+  id          String   @id @default(cuid())
+  title       String
+  kind        String   @default("graphic")
+  projectId   String?
+  file        String?
+  link        String? // @text
+  tags        String?
+  size        Int?
+  archived    Boolean  @default(false)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([projectId])
+}

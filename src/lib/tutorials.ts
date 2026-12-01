@@ -4,10 +4,11 @@
 import { FINANCE_TUTORIALS } from "./tutorials-finance";
 import { ADMIN_EXTRA_TUTORIALS } from "./tutorials-admin";
 import { NEW_TUTORIALS } from "./tutorials-new";
+import { MARKETING_TUTORIALS } from "./tutorials-marketing";
 
 export type Tutorial = {
   key: string;
-  group: "Getting started" | "CRM" | "Calls" | "HR" | "Finance" | "My Space" | "Admin";
+  group: "Getting started" | "CRM" | "Calls" | "HR" | "Finance" | "Marketing" | "My Space" | "Admin";
   title: string;
   who: string;
   summary: string;
@@ -23,7 +24,7 @@ export type Tutorial = {
   module?: string; action?: import("./rbac").Action; superAdmin?: boolean;
 };
 
-export const TUTORIAL_GROUPS = ["Getting started", "CRM", "Calls", "HR", "Finance", "My Space", "Admin"] as const;
+export const TUTORIAL_GROUPS = ["Getting started", "CRM", "Calls", "HR", "Finance", "Marketing", "My Space", "Admin"] as const;
 
 export const TUTORIALS: Tutorial[] = [
   // ── Getting started
@@ -1086,4 +1087,5 @@ export const TUTORIALS: Tutorial[] = [
   ...FINANCE_TUTORIALS,
   ...ADMIN_EXTRA_TUTORIALS,
   ...NEW_TUTORIALS,
+  ...MARKETING_TUTORIALS,
 ];

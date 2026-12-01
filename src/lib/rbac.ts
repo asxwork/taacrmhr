@@ -23,7 +23,7 @@ export const ACTION_LABELS: Record<Action, string> = {
 export type ModuleDef = {
   key: string;
   label: string;
-  group: "CRM" | "Inventory" | "Calls" | "HR" | "Finance" | "Reports" | "Settings" | "Messenger" | "Invoices";
+  group: "CRM" | "Inventory" | "Calls" | "HR" | "Finance" | "Reports" | "Settings" | "Messenger" | "Invoices" | "Marketing";
   actions: readonly Action[];
   /** Records in this module have an owner/branch, so own/team/branch scopes apply. */
   scoped: boolean;
@@ -92,6 +92,9 @@ export const MODULES: readonly ModuleDef[] = [
   { key: "settings.roles", label: "Roles & Permissions", group: "Settings", actions: ["view", "create", "edit", "delete"], scoped: false },
   { key: "settings.company", label: "Company, Branches & Lists", group: "Settings", actions: ["view", "edit"], scoped: false },
   { key: "settings.audit", label: "Audit Log", group: "Settings", actions: ["view"], scoped: false },
+  { key: "marketing", label: "Marketing: campaigns, ad spend & ad accounts", group: "Marketing", actions: [...CRUD], scoped: false },
+  { key: "marketing.posts", label: "Marketing: post reminders (create & see who engaged)", group: "Marketing", actions: ["view", "create", "delete"], scoped: false },
+  { key: "marketing.library", label: "Marketing: creative library uploads (everyone can view & download)", group: "Marketing", actions: ["create", "edit", "delete"], scoped: false },
   { key: "invoices", label: "Invoices (approve = sign and approve invoices)", group: "Invoices", actions: [...CRUD, "approve"], scoped: true },
   { key: "chat", label: "Messenger (chat with colleagues; create = start group chats)", group: "Messenger", actions: ["view", "create"], scoped: false },
 ] as const;
@@ -220,6 +223,11 @@ export const DEFAULT_ROLES: RoleTemplate[] = [
     name: "Employee",
     description: "Self-service only (own profile, attendance, leave, payslips).",
     grants: { "hr.orgchart": { view: "all" } },
+  },
+  {
+    name: "Marketing team",
+    description: "Runs campaigns, ad spend and ad accounts, post reminders and the creative library.",
+    grants: { marketing: "all", "marketing.posts": "all", "marketing.library": "all", "crm.leads": { view: "all" }, "inventory.projects": { view: "all" }, "hr.orgchart": { view: "all" } },
   },
   {
     name: "CSR Agent",

@@ -46,6 +46,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
     const personal = proof?.entry.personal ?? !!(await db.finEntry.findFirst({ where: { receipt: rel, personal: true }, select: { id: true } }));
     if (!can(user, personal ? "finance.personal" : "finance") && !can(user, "finance.boss")) return new Response("Not found", { status: 404 });
   }
+  // Ad payment receipts: the marketing team and Finance.
+  if (rel.startsWith("marketing/receipts/") && !can(user, "marketing") && !can(user, "finance")) return new Response("Not found", { status: 404 });
   // Check-in selfies: the person themselves and attendance managers.
   if (rel.startsWith("attendance/")) {
     const punch = await db.attendancePunch.findFirst({ where: { photo: rel }, select: { employee: { select: { userId: true, branchId: true } } } });
@@ -74,8 +76,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
   }
   try {
     const data = await readFile(abs);
+    const dl = new URL(req.url).searchParams.get("download");
     return new Response(new Uint8Array(data), {
-      headers: { "Content-Type": type, "Cache-Control": /^(hr|expenses|cvs)\//.test(rel) ? "private, no-store" : "private, max-age=86400", "X-Content-Type-Options": "nosniff" },
+      headers: { ...(dl && { "Content-Disposition": `attachment; filename="${(dl === "1" ? path.basename(abs) : dl).replace(/[^\w. -]/g, "_")}"` }), "Content-Type": type, "Cache-Control": /^(hr|expenses|cvs)\//.test(rel) ? "private, no-store" : "private, max-age=86400", "X-Content-Type-Options": "nosniff" },
     });
   } catch {
     return new Response("Not found", { status: 404 });

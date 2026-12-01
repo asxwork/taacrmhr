@@ -12,7 +12,7 @@ const CACHE_PREFIX: Record<string, string> = {
   LayoutProfile: "layout:",
   Pipeline: "pipelines", Stage: "pipelines",
   LeadStatus: "leadStatus:",
-  LeadField: "leadFields:",
+  LeadField: "leadFields:", MktPost: "mktPosts:",
   FinEntry: "fin:",
   // Cached attendance summaries (HR dashboard month-wise absents) are rebuilt when any input changes.
   AttendancePunch: "att:", AttendanceDay: "att:", LeaveRequest: "att:", Holiday: "att:", RosterDay: "att:", Employee: "att:", Shift: "att:",

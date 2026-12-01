@@ -23,7 +23,7 @@ export type NavGroup = { label?: string; icon?: string; home?: string; items: Na
 /** A collapsible sub-menu (e.g. Compliance ▸): opens on its first child's page. */
 const sub = (label: string, children: NavItem[], icon = children[0]!.icon): NavItem => ({ href: children[0]!.href, label, icon, children });
 
-export type AppKey = "crm" | "hr" | "finance" | "me" | "boss" | "settings" | "learn" | "chat" | "invoices";
+export type AppKey = "crm" | "hr" | "finance" | "me" | "boss" | "settings" | "learn" | "chat" | "invoices" | "marketing";
 export type AppDef = {
   key: AppKey;
   name: string;
@@ -479,6 +479,17 @@ export const APPS: AppDef[] = [
         ],
       },
     ],
+  },
+  {
+    key: "marketing", name: "Marketing", description: "Campaigns, ad spend, post reminders and the creative library", icon: "sparkles", tile: "from-pink-500 to-rose-700",
+    home: "/marketing", prefixes: ["/marketing"], layout: "list",
+    groups: [{ items: [
+      { href: "/marketing", label: "Dashboard", icon: "chart", module: "marketing" },
+      { href: "/marketing/campaigns", label: "Campaigns", icon: "target", module: "marketing" },
+      { href: "/marketing/accounts", label: "Ad accounts & payments", icon: "wallet", module: "marketing" },
+      { href: "/marketing/posts", label: "Post reminders", icon: "bell" },
+      { href: "/marketing/library", label: "Creative library", icon: "archive" },
+    ] }],
   },
   {
     key: "invoices", name: "Invoices", description: "Invoices with approval, e-signatures and payment reminders", icon: "receipt", tile: "from-indigo-500 to-blue-800",

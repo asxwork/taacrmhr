@@ -34,6 +34,7 @@ import { can } from "@/lib/permissions";
 import { FeatureOff } from "@/components/feature-off";
 import { MainWidth } from "@/components/main-width";
 import { fileUrl } from "@/lib/files";
+import { PostPopup } from "@/components/marketing/post-popup";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -50,6 +51,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     sectionVideos(), videoVersions(),
   ]);
 
+  // "We just posted" pop-ups: live posts this person hasn't acted on (Later = asked again after 4 hours).
+  const popupPosts = user.viewAs || off.has("app-marketing") || off.has("mkt-posts") ? [] : await (async () => {
+    const live = await memo("mktPosts:live", 30_000, () => db.mktPost.findMany({ where: { until: { gt: new Date() } }, orderBy: { createdAt: "asc" }, take: 5 }));
+    const mine = live.filter((p) => p.createdById !== user.id);
+    if (!mine.length) return [];
+    const acks = await db.mktPostAck.findMany({ where: { userId: user.id, postId: { in: mine.map((p) => p.id) } } });
+    const later = Date.now() - 4 * 3_600_000;
+    const due = mine.filter((p) => { const a = acks.find((x) => x.postId === p.id); return !a || (!a.doneAt && !a.openedAt && (!a.laterAt || +a.laterAt < later)); });
+    const names = due.length ? await db.user.findMany({ where: { id: { in: due.map((p) => p.createdById).filter((x): x is string => !!x) } }, select: { id: true, name: true } }) : [];
+    return due.map((p) => ({ id: p.id, url: p.url, title: p.title, note: p.note, image: p.image ? fileUrl(p.image, 800) : null, platform: p.platform, by: names.find((n) => n.id === p.createdById)?.name ?? null }));
+  })().catch(() => []);
   const collapsed = jar.get("sidebar")?.value === "collapsed";
   const myPhoto = me?.photo ?? null;
   const last = apps.find((a) => a.key === jar.get("app")?.value);
@@ -123,6 +135,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </MainWidth>
       </main>
       <CommandPalette pages={pages} />
+      {popupPosts.length > 0 && <PostPopup posts={popupPosts} />}
       {!user.viewAs && <IdleSignOut minutes={security.idleMinutes} signOut={logout} />}
     </div>
   );

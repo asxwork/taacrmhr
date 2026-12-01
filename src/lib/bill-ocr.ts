@@ -53,7 +53,28 @@ export function parseBillText(text: string): BillRead {
 }
 
 /** Reads a bill photo on this device. Images only (a PDF can't be read this way). */
+/** The text of a PDF (receipts and bills downloaded from websites have real text, no reading of pictures needed). */
+export async function pdfText(file: File): Promise<string> {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = "/ocr/pdf.worker.min.mjs";
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const pages: string[] = [];
+  for (let i = 1; i <= Math.min(doc.numPages, 5); i++) {
+    const c = await (await doc.getPage(i)).getTextContent();
+    // Keep line breaks where the text moves down the page, so "Amount" and its value stay on one line.
+    let last = -1, line = "";
+    for (const it of c.items as { str: string; transform: number[] }[]) {
+      const y = Math.round(it.transform[5] ?? 0);
+      if (last !== -1 && Math.abs(y - last) > 3) { pages.push(line); line = ""; }
+      line += (line ? " " : "") + it.str; last = y;
+    }
+    if (line) pages.push(line);
+  }
+  return pages.join("\n");
+}
+
 export async function readBillOnDevice(file: File, onProgress?: (p: number) => void): Promise<BillRead | null> {
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) { onProgress?.(0.5); const r = parseBillText(await pdfText(file)); onProgress?.(1); return r; }
   if (!/^image\//.test(file.type)) return null;
   const { createWorker } = await import("tesseract.js");
   // Everything is served by AMS itself (public/ocr, copied at build), so it works without outside websites.
