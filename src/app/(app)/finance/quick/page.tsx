@@ -3,7 +3,7 @@ import { format } from "date-fns";
 import { CheckCircle2 } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/permissions";
-import { categoryTree, holderLimit, pkr } from "@/lib/finance";
+import { categoryTree, holderPick, pkr } from "@/lib/finance";
 import { ActionForm } from "@/components/action-form";
 import { saveEntry } from "../actions";
 import { QuickForm } from "./quick-form";
@@ -16,7 +16,7 @@ export default async function Quick({ searchParams }: { searchParams: Promise<{ 
   const sp = await searchParams;
   const [tree, holders, usage, last, payees] = await Promise.all([
     categoryTree(),
-    db.finAccount.findMany({ where: { active: true, kind: { not: "owner" }, ...holderLimit(user) }, orderBy: { name: "asc" } }),
+    db.finAccount.findMany({ where: { active: true, kind: { not: "owner" }, ...holderPick(user) }, orderBy: { name: "asc" } }),
     db.finEntry.groupBy({ by: ["categoryId"], where: { kind: "expense", personal: false, categoryId: { not: null } }, _count: true, orderBy: { _count: { categoryId: "desc" } }, take: 10 }),
     db.finEntry.findFirst({ where: { createdById: user.id }, orderBy: { createdAt: "desc" }, include: { account: true } }),
     db.finEntry.groupBy({ by: ["party"], where: { party: { not: null } }, _count: true, orderBy: { _count: { party: "desc" } }, take: 200 }),

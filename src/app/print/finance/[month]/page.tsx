@@ -16,7 +16,8 @@ export default async function FinanceReport({ params, searchParams }: { params: 
   const auto = (await searchParams).auto;
   const user = await requirePermission("finance");
   // The month report is the whole company's spending: only people who see all Finance entries.
-  if ((await import("@/lib/finance")).financeLimit(user)) redirect("/no-access");
+  const { financeLimit, privateHidden } = await import("@/lib/finance");
+  if (financeLimit(user)) redirect("/no-access");
   const { month: m } = await params;
   if (!/^\d{4}-\d{2}$/.test(m)) notFound();
   const month = parse(m, "yyyy-MM", new Date());
@@ -27,7 +28,8 @@ export default async function FinanceReport({ params, searchParams }: { params: 
     db.finEntry.groupBy({ by: ["categoryId"], where: companyExpense({ date: { gte: mFrom, lte: mTo } }), _sum: { amount: true } }),
     db.finEntry.groupBy({ by: ["categoryId"], where: companyExpense({ date: { gte: yFrom, lte: mTo } }), _sum: { amount: true } }),
     db.finEntry.aggregate({ where: companyExpense({ date: { gte: pFrom, lte: pTo } }), _sum: { amount: true } }),
-    db.finEntry.findMany({ where: companyExpense({ date: { gte: mFrom, lte: mTo } }), include: { account: true, proofs: { take: 1 } }, orderBy: { amount: "desc" } }),
+    // Each expense listed (private holders' lines only for boss view; the category totals above still count them).
+    db.finEntry.findMany({ where: { AND: [companyExpense({ date: { gte: mFrom, lte: mTo } }), ...(privateHidden(user) ? [privateHidden(user)!] : [])] }, include: { account: true, proofs: { take: 1 } }, orderBy: { amount: "desc" } }),
     seePersonal ? db.finEntry.findMany({ where: { status: "approved", kind: "expense", personal: true, date: { gte: mFrom, lte: mTo } }, orderBy: { date: "asc" } }) : [],
     balances(mTo),
     db.setting.findUnique({ where: { key: "company.name" } }),

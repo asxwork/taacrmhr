@@ -2330,6 +2330,8 @@ model FinAccount {
   branch     String?
   /// Warn when the balance drops below this.
   lowAlert   Float?
+  /// Private holder (e.g. Samad's): its entries are hidden from people without Finance boss view; totals still count them.
+  restricted Boolean     @default(false)
   createdAt  DateTime    @default(now())
   topups     FinTopup[]
   recurring  FinRecurring[]

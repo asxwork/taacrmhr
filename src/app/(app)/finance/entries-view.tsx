@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import type { SessionUser } from "@/lib/auth";
 import type { Prisma } from "@prisma/client";
-import { categoryTree, ensureFinanceDefaults, entryWhere, financeConfig, financeLimit, holderLimit, isClosed, pkr, tagList } from "@/lib/finance";
+import { categoryTree, ensureFinanceDefaults, entryWhere, financeConfig, holderPick, isClosed, listLimit, pkr, tagList } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, Drawer, EmptyState, Field, PageHeader } from "@/components/ui";
@@ -31,7 +31,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
     sp.copy ? db.finEntry.findUnique({ where: { id: sp.copy } }) : null,
     sp.bill ? db.finRecurring.findUnique({ where: { id: sp.bill } }) : null,
   ]);
-  const limit = financeLimit(user), hLimit = holderLimit(user);
+  const limit = listLimit(user), hLimit = holderPick(user);
   const base0: Prisma.FinEntryWhereInput = limit ? { AND: [entryWhere(sp, personal, tree), limit] } : entryWhere(sp, personal, tree);
   const where: Prisma.FinEntryWhereInput = sp.card ? { AND: [base0, { cardId: sp.card }] } : base0;
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? parse(sp.month, "yyyy-MM", new Date()) : null;

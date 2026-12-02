@@ -4,7 +4,7 @@ import { format } from "date-fns";
 import { ArrowDown, ArrowDownLeft, ArrowRight, ArrowUpRight, Clock, FileText, History, Paperclip, ScanText, ShieldCheck, Store, Trash2, Wallet } from "lucide-react";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
-import { financeLimit, pkr } from "@/lib/finance";
+import { listLimit, pkr } from "@/lib/finance";
 import { previewOf, resolveUpload } from "@/lib/files";
 import { fileUrl } from "@/lib/files";
 import { cn } from "@/lib/utils";
@@ -26,7 +26,7 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
   if (!e) notFound();
   const mod = e.personal ? "finance.personal" : "finance";
   const user = await requirePermission(mod);
-  const limit = financeLimit(user);
+  const limit = listLimit(user);
   if (limit && !(await db.finEntry.findFirst({ where: { AND: [{ id: e.id }, limit] }, select: { id: true } }))) notFound();
 
   const card = e.cardId ? await db.finCard.findUnique({ where: { id: e.cardId } }) : null;

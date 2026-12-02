@@ -11,7 +11,7 @@ export async function register() {
     void import("./lib/calls").then((m) => m.mergeSecondRoundCampaigns()).then((n) => { if (n) console.log(`Merged ${n} 2nd-round campaign(s) into their original campaign`); }).catch((e) => console.error("2nd-round merge failed:", e));
     // Finance permissions split per area: each new one starts with what the old one gave (once).
     void import("./lib/deal-stages").then((m) => m.migrateDealStages()).then((n) => { if (n) console.log(`Deal stages: ${n} old stage(s) kept for review`); }).catch((e) => console.error("Deal stage update failed:", e));
-    void import("./lib/perm-migrate").then((m) => m.hrManagerFinanceOwn()).then((n) => { if (n) console.log("HR Manager: Finance set to own entries only"); }).catch((e) => console.error("HR Manager finance access failed:", e));
+    void import("./lib/perm-migrate").then((m) => m.hrManagerFinanceOwn()).then((n) => { if (n) console.log("HR Manager: company expense reports, all entries except private holders"); }).catch((e) => console.error("HR Manager finance access failed:", e));
     void import("./lib/perm-migrate").then((m) => m.splitFinancePermissions()).then((n) => { if (n) console.log(`Finance permissions split: ${n} grant(s) copied`); }).catch((e) => console.error("Finance permission split failed:", e));
     // Then bring back any picture / bill whose file is missing, from the Google Drive backups (a minute after start).
     void import("./lib/upload-safety").then(async (m) => {

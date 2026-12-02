@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { format } from "date-fns";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/permissions";
-import { financeLimit, pkr, voucherNo } from "@/lib/finance";
+import { listLimit, pkr, voucherNo } from "@/lib/finance";
 import { rupeesInWords } from "@/lib/words";
 import { PrintButton } from "@/components/print-button";
 
@@ -13,7 +13,7 @@ export const metadata = { title: "Payment voucher" };
 export default async function Voucher({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ auto?: string }> }) {
   const user = await requirePermission("finance");
   const { id } = await params;
-  const lim = financeLimit(user);
+  const lim = listLimit(user);
   const e = await db.finEntry.findFirst({ where: { AND: [{ id }, ...(lim ? [lim] : [])] }, include: { account: true, toAccount: true, category: { include: { parent: true } }, proofs: true } });
   if (!e) notFound();
   const people = await db.user.findMany({ where: { id: { in: [e.createdById, e.approvedById, e.verifiedById].filter((x): x is string => !!x) } }, select: { id: true, name: true } });

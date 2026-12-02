@@ -44,18 +44,25 @@ export async function splitFinancePermissions() {
 }
 
 /**
- * Owner's request (Dec 2026): the HR Manager role uses Finance only for its own entries — sees, adds and edits what
- * its people entered — with no boss view, company reports, settings or control areas (holders, cards, bank, cash
- * count, payees, vendors…). Once; Settings → Roles can change it afterwards.
+ * Owner's request (Dec 2026): the HR Manager role sees the whole company's expense reports (Finance dashboard, the
+ * monthly report, marketing cost per lead) and all entries except Samad's, and can add / edit entries for anyone
+ * (Mubeen, Muhammad…). No boss view, P&L, forecast, settings or control areas. Samad's money holder is made private:
+ * its entries are hidden from everyone without boss view; totals still count them. Once; Settings → Roles and
+ * Finance → Money holders can change it afterwards.
  */
 export async function hrManagerFinanceOwn() {
-  const flag = "perms.hrManagerFinanceOwn.v1";
+  const flag = "perms.hrManagerFinance.v2";
   if (await db.setting.findUnique({ where: { key: flag } })) return 0;
   const roles = await db.role.findMany({ where: { name: { in: ["HR Manager", "HR manager", "Hr Manager", "HR MANAGER"] } }, select: { id: true } });
   for (const r of roles) {
     await db.permission.deleteMany({ where: { roleId: r.id, OR: [{ module: "finance" }, { module: { startsWith: "finance." } }] } });
-    await db.permission.createMany({ data: (["view", "create", "edit"] as const).map((action) => ({ roleId: r.id, module: "finance", action, scope: "own" })) });
+    await db.permission.createMany({ data: [
+      ...(["view", "create", "edit", "export"] as const).map((action) => ({ roleId: r.id, module: "finance", action, scope: "all" })),
+      { roleId: r.id, module: "finance.marketing", action: "view", scope: "all" },
+    ] });
   }
+  await db.finAccount.updateMany({ where: { name: { contains: "samad" } }, data: { restricted: true } });
+  await db.finAccount.updateMany({ where: { name: { contains: "Samad" } }, data: { restricted: true } });
   await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
   return roles.length;
 }

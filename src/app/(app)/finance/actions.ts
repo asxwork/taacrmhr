@@ -9,19 +9,19 @@ import { disabledFeatures } from "@/lib/features";
 import { can, requirePermission } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { saveUpload } from "@/lib/files";
-import { balances, checkBudget, cleanTags, financeLimit, holderLimit, payeeKey, financeApproverIds, financeConfig, isClosed, pkr, saveFinanceConfig } from "@/lib/finance";
+import { balances, checkBudget, cleanTags, financeLimit, holderLimit, holderPick, listLimit, payeeKey, financeApproverIds, financeConfig, isClosed, pkr, saveFinanceConfig } from "@/lib/finance";
 import { notify } from "@/lib/notify";
 import { str, type FormState } from "@/lib/utils";
 
 /** Branch / own-scope users may only use their own money holders and entries (Access permissions → Finance → Read). */
 async function holderAllowed(user: Awaited<ReturnType<typeof requirePermission>>, ...ids: (string | null | undefined)[]) {
-  const lim = holderLimit(user);
-  if (!lim) return true;
+  const lim = holderPick(user);
+  if (!Object.keys(lim).length) return true;
   const ok = new Set((await db.finAccount.findMany({ where: lim, select: { id: true } })).map((a) => a.id));
   return ids.filter(Boolean).every((id) => ok.has(id!));
 }
 async function entryAllowed(user: Awaited<ReturnType<typeof requirePermission>>, id: string) {
-  const lim = financeLimit(user);
+  const lim = listLimit(user);
   return !lim || !!(await db.finEntry.findFirst({ where: { AND: [{ id }, lim] }, select: { id: true } }));
 }
 /** Status for an expense AMS creates for someone (claims, supplier bills, advances, bank lines): big ones wait for approval too. */
@@ -132,7 +132,7 @@ export async function saveHolder(_: FormState, fd: FormData): Promise<FormState>
   if (name.length < 2) return { error: "Enter a name." };
   const clash = await db.finAccount.findUnique({ where: { name } });
   if (clash && clash.id !== id) return { error: `“${name}” already exists.` };
-  const data = { name, kind: str(fd, "kind") || "person", opening: parseFloat(str(fd, "opening").replace(/,/g, "")) || 0, notes: str(fd, "notes") || null, branch: str(fd, "branch").slice(0, 40) || null, lowAlert: parseFloat(str(fd, "lowAlert").replace(/,/g, "")) || null, active: id ? fd.get("active") === "on" : true };
+  const data = { name, kind: str(fd, "kind") || "person", opening: parseFloat(str(fd, "opening").replace(/,/g, "")) || 0, notes: str(fd, "notes") || null, branch: str(fd, "branch").slice(0, 40) || null, lowAlert: parseFloat(str(fd, "lowAlert").replace(/,/g, "")) || null, active: id ? fd.get("active") === "on" : true, ...(fd.has("restrictedShown") && { restricted: fd.get("restricted") === "on" }) };
   if (id) await db.finAccount.update({ where: { id }, data });
   else await db.finAccount.create({ data });
   await audit(user.id, id ? "update" : "create", "finAccount", id || null, `${id ? "Updated" : "Added"} money holder ${name}`);
