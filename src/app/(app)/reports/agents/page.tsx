@@ -91,6 +91,7 @@ export default async function AgentPerformancePage({ searchParams }: { searchPar
           <option value="">Sales team only</option>
           <option value="all">Everyone (incl. left, admins)</option>
         </select>
+        <Link href="/settings/crm/sales-team" className="self-center text-xs text-muted hover:text-ink">Choose who is in the sales team</Link>
         {branches.length > 1 && (
           <select name="branch" defaultValue={sp.branch ?? ""} className="input w-40">
             <option value="">All branches</option>

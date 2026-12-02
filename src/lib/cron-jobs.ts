@@ -28,6 +28,7 @@ export async function runDaily(forceWeekly = false) {
     const { dailyLeadsReport, yesterdayPk } = await import("./daily-leads-report");
     const r = await dailyLeadsReport({}, yesterdayPk());
     if (!r.total) return;
+    { const sales = await (await import("./sales-people")).salesPeopleIds(); r.agents = r.agents.filter((a) => a.id === "none" || sales.has(a.id)); }
     const to = await db.user.findMany({ where: { active: true, OR: [{ isSuperAdmin: true }, { roles: { some: { role: { permissions: { some: { module: "reports.crm", action: "view", scope: "all" } } } } } }] }, select: { id: true } });
     for (const u of to) await notify(u.id, `Yesterday: ${r.total} leads, ${r.contacted} contacted, ${r.stillNew} still New Request`, { body: r.agents.slice(0, 6).map((a) => `${a.name}: ${a.assigned} (${a.stillNew} not attended)`).join("\n"), link: "/reports/daily" }).catch(() => {});
   })().catch((e) => console.error("Daily leads report failed:", e));

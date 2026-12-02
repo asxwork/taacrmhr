@@ -1,5 +1,6 @@
+import { SalesTeamSwitch } from "@/components/reports/sales-team-switch";
 import { format, parse } from "date-fns";
-import { requirePermission, scopeMatcher } from "@/lib/permissions";
+import { can, requirePermission, scopeMatcher } from "@/lib/permissions";
 import { usersInScope } from "@/lib/crm";
 import { overallPct, targetProgress } from "@/lib/targets";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -11,17 +12,18 @@ import { saveTarget } from "./actions";
 export const metadata = { title: "Targets" };
 
 /** Reports → Targets: monthly goals per person and how far along they are, ranked (a leaderboard). */
-export default async function TargetsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+export default async function TargetsPage({ searchParams }: { searchParams: Promise<{ month?: string; who?: string }> }) {
   const user = await requirePermission("crm.targets");
   const sp = await searchParams;
   const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? sp.month! : format(new Date(), "yyyy-MM");
-  const people = await usersInScope(user, "crm.targets", "view");
+  const sales = sp.who === "all" ? null : await (await import("@/lib/sales-people")).salesPeopleIds();
+  const people = (await usersInScope(user, "crm.targets", "view")).filter((p) => !sales || sales.has(p.id));
   const [progress, canEdit] = await Promise.all([targetProgress(people.map((p) => p.id), month), scopeMatcher(user, "crm.targets", "edit")]);
   const rows = people.map((p) => ({ ...p, prog: progress.get(p.id)!, pct: overallPct(progress.get(p.id)!) })).sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1));
   return (
     <>
       <PageHeader title="Targets" description={`${format(parse(month, "yyyy-MM", new Date()), "MMMM yyyy")} · calls and site visits logged, deals won. Ranked by how much of their targets each person has reached.`}
-        actions={<AutoFilterForm><input type="month" name="month" defaultValue={month} className="input h-9" aria-label="Month" /></AutoFilterForm>} />
+        actions={<><SalesTeamSwitch base={`/reports/targets?month=${month}`} everyone={sp.who === "all"} canChoose={user.isSuperAdmin || can(user, "settings.company", "edit")} /><AutoFilterForm><input type="month" name="month" defaultValue={month} className="input h-9" aria-label="Month" /></AutoFilterForm></>} />
       {rows.length === 0 ? <Card><EmptyState title="Nobody in your scope" /></Card> : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {rows.map((r, i) => (

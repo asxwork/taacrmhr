@@ -92,6 +92,7 @@ export default async function PeriodReportPage({ searchParams }: { searchParams:
             <Link href={href({ who: null })} className={cn("rounded-md px-2.5 py-1", !everyone ? "bg-surface font-medium shadow-xs" : "text-muted")}>Sales team</Link>
             <Link href={href({ who: "all" })} className={cn("rounded-md px-2.5 py-1", everyone ? "bg-surface font-medium shadow-xs" : "text-muted")}>Everyone</Link>
           </div>
+          <Link href="/settings/crm/sales-team" data-snap-hide className="text-xs text-muted hover:text-ink">Choose people</Link>
         </div>
         <table className="w-full min-w-[720px] text-sm">
           <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr><th className="px-4 py-2">Agent</th><th className="px-3 py-2">New leads</th><th className="px-3 py-2 text-right">Contacted</th><th className="px-3 py-2 text-right">Still new</th><th className="px-3 py-2 text-right">Site visits</th><th className="px-3 py-2 text-right">Converted</th><th className="px-3 py-2 text-right">Conversion</th></tr></thead>

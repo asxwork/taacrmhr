@@ -20,7 +20,8 @@ export async function BossAgentReport({ from, to, agentId, keep }: { from: Date;
     db.callLog.groupBy({ by: ["agentId"], where: { startedAt: { gte: new Date(Date.now() - 90 * 86_400_000) } } }),
   ]);
   const ids = [...new Set([...leadOwners.map((r) => r.ownerId!), ...dealOwners.map((r) => r.ownerId!), ...callers.map((r) => r.agentId)])];
-  const people = await db.user.findMany({ where: { id: { in: ids }, active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, title: true, branch: { select: { name: true } } } });
+  const sales = await (await import("@/lib/sales-people")).salesPeopleIds();
+  const people = await db.user.findMany({ where: { id: { in: ids.filter((i) => sales.has(i) || i === agentId) }, active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, title: true, branch: { select: { name: true } } } });
   const agent = people.find((p) => p.id === agentId);
 
   const picker = (

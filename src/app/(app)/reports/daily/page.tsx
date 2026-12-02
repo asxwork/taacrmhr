@@ -1,6 +1,8 @@
+import { SalesTeamSwitch } from "@/components/reports/sales-team-switch";
 import Link from "@/components/link";
 import type { Prisma } from "@prisma/client";
 import { ChevronLeft, ChevronRight, Download, MessageCircle } from "lucide-react";
+import { salesPeopleIds } from "@/lib/sales-people";
 import { requirePermission, scopeWhere, can } from "@/lib/permissions";
 import { dailyLeadsReport, dailyLeadsText, yesterdayPk } from "@/lib/daily-leads-report";
 import { cn } from "@/lib/utils";
@@ -17,12 +19,15 @@ const h12 = (h: number) => `${h % 12 || 12}${h < 12 ? "am" : "pm"}`;
 const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
 /** Yesterday (or any day): leads received, assignments, contacted, still New Request — copy as picture + text, WhatsApp or Excel. */
-export default async function DailyLeadsPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
+export default async function DailyLeadsPage({ searchParams }: { searchParams: Promise<{ date?: string; who?: string }> }) {
   const user = await requirePermission("reports.crm");
   const sp = await searchParams;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : yesterdayPk();
   const scope = ((await scopeWhere(user, "reports.crm")) ?? { id: "none" }) as Prisma.LeadWhereInput;
   const r = await dailyLeadsReport(scope, date);
+  // Agents listed: the sales team (Settings → CRM → Sales team in reports) unless "Everyone"; totals stay complete.
+  const everyone = sp.who === "all";
+  if (!everyone) { const sales = await salesPeopleIds(); r.agents = r.agents.filter((a) => a.id === "none" || sales.has(a.id)); }
   const text = dailyLeadsText(r);
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
   const prev = new Date(Date.parse(`${date}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
@@ -40,6 +45,7 @@ export default async function DailyLeadsPage({ searchParams }: { searchParams: P
       <PageHeader eyebrow="Daily leads report" title={date === yesterdayPk() ? `Yesterday · ${title}` : title}
         description="Leads that came in that day, who got them, whether the agent contacted them (any call, WhatsApp, note or meeting, or moved out of New Request) and which are still waiting."
         actions={<>
+          <SalesTeamSwitch base={`/reports/daily?date=${date}`} everyone={everyone} canChoose={user.isSuperAdmin || can(user, "settings.company", "edit")} />
           <CopyReport target="report-snap" text={text} fileName={`Daily leads ${date}`} />
           <CopyLink url={text} label="Copy text" />
           <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-sm font-medium text-white hover:bg-[#1ebe5b]"><MessageCircle className="size-4" /> WhatsApp</a>

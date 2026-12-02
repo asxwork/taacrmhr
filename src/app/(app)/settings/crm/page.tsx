@@ -55,7 +55,7 @@ export default async function CrmSettingsPage() {
 
   return (
     <>
-      <PageHeader title="CRM Settings" description="Lead statuses, deal pipelines and lead sources. Lower order numbers come first. “Unit →” sets linked property units when a deal enters that stage; Lost always releases them."  actions={user.isSuperAdmin && <LinkButton href="/crm/settings/layouts" variant="secondary"><LayoutTemplate className="size-4" /> CRM layouts</LinkButton>} />
+      <PageHeader title="CRM Settings" description="Lead statuses, deal pipelines and lead sources. Lower order numbers come first. “Unit →” sets linked property units when a deal enters that stage; Lost always releases them."  actions={<><LinkButton href="/settings/crm/sales-team" variant="secondary">Sales team in reports</LinkButton>{user.isSuperAdmin && <LinkButton href="/crm/settings/layouts" variant="secondary"><LayoutTemplate className="size-4" /> CRM layouts</LinkButton>}</>} />
       <fieldset disabled={!editable} className="min-w-0 space-y-10">
         <Section title="Lead statuses" hint="Open = active work. Converted = set automatically on convert. Junk = closed without a deal.">
           <ActionForm action={applyBitrixStageColors} className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-canvas/50 px-3 py-2 text-sm">

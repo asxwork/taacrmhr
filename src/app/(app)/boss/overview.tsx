@@ -7,6 +7,7 @@ import { fmtPKR } from "@/lib/crm-shared";
 import { crmReport } from "@/lib/reports";
 import { hrReport } from "@/lib/reports-hr";
 import { agentPerformance } from "@/lib/agent-reports";
+import { salesPeopleIds } from "@/lib/sales-people";
 import { loadAttendance } from "@/lib/attendance";
 import { cn } from "@/lib/utils";
 import { Avatar, Card } from "@/components/ui";
@@ -22,7 +23,7 @@ export async function BossOverview({ user, from, to, links }: { user: SessionUse
   const [crm, hr, agents, lastActs, wonDeals, att, pending, pendingCount, leaveSoon] = await Promise.all([
     crmReport(user, { from, to }),
     hrReport(user, { from, to }),
-    agentPerformance(from, to),
+    agentPerformance(from, to).then(async (rows) => { const sales = await salesPeopleIds(); return rows.filter((r) => sales.has(r.id)); }),
     db.activity.groupBy({ by: ["ownerId"], where: { ownerId: { not: null }, type: { not: "system" }, doneAt: { not: null } }, _max: { doneAt: true } }),
     db.deal.findMany({ where: { closedAt: { gte: from, lte: to }, stage: { kind: "won" } }, include: { owner: { select: { name: true } }, contact: { select: { name: true } } }, orderBy: { closedAt: "desc" }, take: 12 }),
     loadAttendance(active.map((e) => e.id), today, today),
