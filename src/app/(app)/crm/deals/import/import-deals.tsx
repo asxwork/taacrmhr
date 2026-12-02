@@ -6,13 +6,15 @@ import Link from "@/components/link";
 import { importDealRows, type DealRow } from "./actions";
 
 const FIELDS: [keyof DealRow | "", string, RegExp][] = [
-  ["title", "Deal title", /^(deal|title|deal name)$/],
+  ["title", "Deal title", /^(deal|title|deal name|deal title)$/],
   ["client", "Client name", /client|customer|buyer|name/],
   ["phone", "Client phone", /phone|mobile|contact|cell/],
-  ["value", "Deal value", /value|price|amount|deal size|total/],
-  ["commissionPct", "Commission %", /comm.*%|commission ?(pct|percent|rate)|%/],
-  ["commissionAmount", "Commission amount", /commission/],
-  ["agentSharePct", "Agent share %", /agent.*(share|%)/],
+  ["value", "Deal value", /^(?!.*(commission|share|%)).*(value|price|deal size|sale amount|^amount$|^total$)/],
+  ["commissionPct", "Commission %", /^(?!.*(agent|company|partner|closer)).*(comm.*%|commission ?(pct|percent|rate))/],
+  ["commissionAmount", "Commission amount", /^(?!.*(%|agent|company|partner|closer)).*commission/],
+  ["agentSharePct", "Agent share %", /agent.*(share|%)|closer.*%/],
+  ["companySharePct", "Company share %", /company.*(share|%)/],
+  ["otherAgents", "Other agents / partner", /partner|other agent|shared with/],
   ["agent", "Agent (responsible)", /agent|responsible|sales ?person|closed by|owner/],
   ["closed", "Closed date", /date|closed|closing/],
   ["project", "Project", /project/],

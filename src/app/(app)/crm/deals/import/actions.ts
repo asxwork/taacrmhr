@@ -7,10 +7,20 @@ import { audit } from "@/lib/audit";
 import { ownerBranch } from "@/lib/crm";
 import { parseAmount, phoneKey } from "@/lib/crm-shared";
 
-export type DealRow = Partial<Record<"title" | "client" | "phone" | "value" | "commissionPct" | "commissionAmount" | "agentSharePct" | "agent" | "closed" | "project" | "unitNo" | "community" | "developer" | "dealType" | "notes", string>>;
+export type DealRow = Partial<Record<"title" | "client" | "phone" | "value" | "commissionPct" | "commissionAmount" | "agentSharePct" | "companySharePct" | "otherAgents" | "agent" | "closed" | "project" | "unitNo" | "community" | "developer" | "dealType" | "notes", string>>;
 
 const pct = (v?: string) => { const n = parseFloat(String(v ?? "").replace(/[%,\s]/g, "")); return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null; };
-const money = (v?: string) => { const s = String(v ?? "").replace(/rs\.?|pkr/gi, "").trim(); return s ? parseAmount(s) ?? (Number.isFinite(Number(s.replace(/,/g, ""))) ? Number(s.replace(/,/g, "")) : null) : null; };
+/** "2.32 LAC", "58K", "2LAC82K", "5LAC 65K", "1 Cr 20 Lac", "Rs 1,20,000" → rupees. */
+const money = (v?: string) => {
+  const s = String(v ?? "").replace(/rs\.?|pkr/gi, "").replace(/,/g, "").trim().toLowerCase();
+  if (!s) return null;
+  if (/^[\d.]+$/.test(s)) { const n = Number(s); return Number.isFinite(n) ? n : null; }
+  const unit: Record<string, number> = { cr: 1e7, crore: 1e7, crores: 1e7, l: 1e5, lac: 1e5, lacs: 1e5, lakh: 1e5, lakhs: 1e5, k: 1e3, m: 1e6 };
+  const parts = [...s.matchAll(/([\d.]+)\s*(crores?|cr|lakhs?|lacs?|lac|l|k|m)?/g)].filter((m) => m[1] && m[1] !== ".");
+  if (!parts.length) return parseAmount(s);
+  const total = parts.reduce((a, m) => a + Number(m[1]) * (unit[m[2] ?? ""] ?? 1), 0);
+  return Number.isFinite(total) && total > 0 ? Math.round(total) : null;
+};
 /** Excel dates arrive as text: 2026-11-12, 12/11/2026 (day first), 12 Nov 2026, or an Excel day number. */
 function toDate(v?: string) {
   const s = String(v ?? "").trim();
@@ -56,7 +66,7 @@ export async function importDealRows(input: { rows: DealRow[]; defaultOwnerId?: 
     await db.deal.create({ data: {
       title, pipelineId: pipeline.id, stageId: won.id, contactId, value, commissionPct, ownerId, branchId: await ownerBranch(ownerId), closedAt, stageChangedAt: closedAt,
       commissionAmount: money(r.commissionAmount) ?? (value && commissionPct != null ? Math.round((value * commissionPct) / 100) : null),
-      agentSharePct: pct(r.agentSharePct), projectName: r.project?.trim().slice(0, 190) || null, unitNo: r.unitNo?.trim().slice(0, 60) || null,
+      agentSharePct: pct(r.agentSharePct), companySharePct: pct(r.companySharePct), otherAgents: r.otherAgents?.trim().slice(0, 300) || null, projectName: r.project?.trim().slice(0, 190) || null, unitNo: r.unitNo?.trim().slice(0, 60) || null,
       community: r.community?.trim().slice(0, 120) || null, developer: r.developer?.trim().slice(0, 120) || null, dealType: r.dealType?.trim().slice(0, 60) || null,
       notes: r.notes?.trim().slice(0, 5000) || null,
     } });
