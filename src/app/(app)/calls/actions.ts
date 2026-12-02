@@ -37,8 +37,9 @@ export async function saveCampaign(_: FormState, fd: FormData): Promise<FormStat
 export async function setCampaignStatus(fd: FormData) {
   const user = await requireUser();
   if (!manager(user)) return;
-  const status = ["active", "paused", "done"].includes(str(fd, "status")) ? str(fd, "status") : "active";
-  await db.callCampaign.update({ where: { id: str(fd, "id") }, data: { status } });
+  const status = ["active", "paused", "done", "archived"].includes(str(fd, "status")) ? str(fd, "status") : "active";
+  const c = await db.callCampaign.update({ where: { id: str(fd, "id") }, data: { status } });
+  if (status === "archived") await audit(user.id, "update", "callCampaign", c.id, `Archived campaign ${c.name}`);
   refresh();
   revalidatePath(`/calls/campaigns/${str(fd, "id")}`);
 }
@@ -296,10 +297,11 @@ export async function bulkCampaigns(_: FormState, fd: FormData): Promise<FormSta
     refresh();
     return { ok: true, message: `${n} campaign(s) deleted.` };
   }
-  if (!["active", "paused", "done"].includes(op)) return { error: "Choose what to do." };
+  if (!["active", "paused", "done", "archived"].includes(op)) return { error: "Choose what to do." };
   const n = (await db.callCampaign.updateMany({ where: { id: { in: ids } }, data: { status: op } })).count;
+  if (op === "archived") await audit(user.id, "update", "callCampaign", null, `Archived ${n} campaign(s)`);
   refresh();
-  return { ok: true, message: `${n} campaign(s) set to ${op}.` };
+  return { ok: true, message: op === "archived" ? `${n} campaign(s) archived. They're under the Archived tab; nothing was deleted.` : `${n} campaign(s) set to ${op}.` };
 }
 
 export async function deleteCampaign(fd: FormData) {

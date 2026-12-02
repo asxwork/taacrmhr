@@ -17,7 +17,7 @@ export default async function CallTemplatesPage({ searchParams }: { searchParams
   const rows = await db.callTemplate.findMany({ where: supervisor ? {} : { OR: [{ ownerId: user.id }, { shared: true }] }, orderBy: [{ shared: "desc" }, { name: "asc" }] });
   // Campaigns a template can be for: the agent's own campaigns (supervisors: every campaign that isn't finished).
   const campaigns = supervisor
-    ? await db.callCampaign.findMany({ where: { status: { not: "done" } }, orderBy: { createdAt: "desc" }, select: { id: true, name: true } })
+    ? await db.callCampaign.findMany({ where: { status: { notIn: ["done", "archived"] } }, orderBy: { createdAt: "desc" }, select: { id: true, name: true } })
     : await db.callCampaign.findMany({ where: { targets: { some: { assigneeId: user.id } } }, orderBy: { createdAt: "desc" }, select: { id: true, name: true } });
   const campName = new Map((await db.callCampaign.findMany({ where: { id: { in: rows.map((r) => r.campaignId).filter((x): x is string => !!x) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
   const owners = new Map((await db.user.findMany({ where: { id: { in: rows.map((r) => r.ownerId).filter((x): x is string => !!x) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));

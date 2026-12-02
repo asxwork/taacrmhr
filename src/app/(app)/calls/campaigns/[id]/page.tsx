@@ -72,7 +72,8 @@ export default async function CampaignPage({ params, searchParams }: { params: P
       <PageHeader title={c.name} description={`${c.kind === "sales" ? "Sales campaign: sales agents call; an interested caller becomes their own lead." : "CSR campaign: the calling team calls; interested callers go to the sales team by rotation."}${c.description ? ` · ${c.description}` : ""}${c.numbersFrom ? ` · Numbers from: ${c.numbersFrom}` : ""}`} actions={
         <div className="flex gap-2">
           <LinkButton href={`/calls/campaigns/${id}?edit=1`} variant="secondary" scroll={false}>Edit</LinkButton>
-          <form action={setCampaignStatus}><input type="hidden" name="id" value={id} /><input type="hidden" name="status" value={c.status === "active" ? "paused" : "active"} /><Button variant="secondary">{c.status === "active" ? "Pause" : "Resume"}</Button></form>
+          {c.status !== "archived" && <form action={setCampaignStatus}><input type="hidden" name="id" value={id} /><input type="hidden" name="status" value={c.status === "active" ? "paused" : "active"} /><Button variant="secondary">{c.status === "active" ? "Pause" : "Resume"}</Button></form>}
+          <form action={setCampaignStatus}><input type="hidden" name="id" value={id} /><input type="hidden" name="status" value={c.status === "archived" ? "active" : "archived"} /><Button variant="secondary" title={c.status === "archived" ? "Back to active campaigns" : "Hide it from the list and agents' dialers; numbers, calls and reports are kept"}>{c.status === "archived" ? "Unarchive" : "Archive"}</Button></form>
           <DeleteCampaign id={id} name={c.name} action={deleteCampaign} />
         </div>
       } />
@@ -94,7 +95,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
         </div>
         <span className="text-xs text-muted"><b className="text-ink">{unassigned.toLocaleString()}</b> not given to anyone yet</span>
         <span className="text-xs text-muted"><b className="text-ink">{ordered.filter((o) => !o.parent).length}</b> batches · <b className="text-ink">{new Set(batches.map((b) => b.assigneeId).filter(Boolean)).size}</b> agents</span>
-        <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", c.status === "active" ? "bg-emerald-50 text-emerald-700" : c.status === "paused" ? "bg-amber-50 text-amber-700" : "bg-canvas text-muted")}>{c.status === "active" ? "Active" : c.status === "paused" ? "Paused" : "Done"}</span>
+        <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", c.status === "active" ? "bg-emerald-50 text-emerald-700" : c.status === "paused" ? "bg-amber-50 text-amber-700" : "bg-canvas text-muted")}>{c.status === "active" ? "Active" : c.status === "paused" ? "Paused" : c.status === "archived" ? "Archived" : "Done"}</span>
       </Card>
 
       <div className="mb-2 flex items-baseline justify-between"><h2 className="text-sm font-semibold">Batches <span className="font-normal text-muted">· {ordered.filter((o) => !o.parent).length} batch(es), 2nd rounds shown under their batch</span></h2><a href={`/api/export/calls?campaign=${id}&all=1`} download className="text-xs font-medium text-navy-700 hover:underline">Download all calls (Excel)</a></div>
