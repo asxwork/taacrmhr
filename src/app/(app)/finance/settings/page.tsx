@@ -4,13 +4,14 @@ import { receiptReadingOn } from "@/lib/finance-receipt";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, Field, LinkButton, PageHeader } from "@/components/ui";
 import { LayoutTemplate } from "lucide-react";
-import { saveFinanceSettings } from "../actions";
+import { readOlderBills, saveFinanceSettings } from "../actions";
+import { db } from "@/lib/db";
 
 export const metadata = { title: "Settings · Finance" };
 
 export default async function FinanceSettings() {
   const user = await requirePermission("finance.settings", "edit");
-  const cfg = await financeConfig();
+  const [cfg, withoutText] = await Promise.all([financeConfig(), db.finProof.count({ where: { ocrText: null } })]);
   return (
     <>
       <PageHeader title="Finance settings" description="Rules for proof, approvals and closing months." actions={user.isSuperAdmin && <LinkButton href="/finance/layouts" variant="secondary"><LayoutTemplate className="size-4" /> Finance layouts</LinkButton>} />
@@ -18,6 +19,11 @@ export default async function FinanceSettings() {
         <Card id="receipt-reading" className="scroll-mt-24 p-5">
           <h2 className="mb-1 font-semibold">Receipt reading {receiptReadingOn() ? <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">On</span> : <span className="ml-2 rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-muted">Off</span>}</h2>
           <p className="text-sm text-muted">{receiptReadingOn() ? "When someone takes a photo of a bill, AMS reads the amount, date, shop and category and fills the form. They check it and save." : "To turn it on, add ANTHROPIC_API_KEY (from console.anthropic.com) to the environment variables in hPanel and redeploy. Each bill read costs a few rupees."}</p>
+        </Card>
+        <Card id="bill-text" className="scroll-mt-24 p-5">
+          <h2 className="mb-1 font-semibold">Bill text (OCR)</h2>
+          <p className="mb-3 text-sm text-muted">Every bill attached to an entry is read by AMS on its own (free, no outside service): photos become PDFs and the words on the bill are kept in the entry&apos;s <b>Bill text</b> field, so you can search entries by anything printed on a bill — item, shop, invoice no. {withoutText ? `${withoutText.toLocaleString()} older bill(s) don't have their text yet.` : "All bills have their text."}</p>
+          {withoutText > 0 && <ActionForm action={readOlderBills}><SubmitButton variant="secondary" pendingText="Starting…">Read older bills</SubmitButton></ActionForm>}
         </Card>
         <Card id="proof" className="scroll-mt-24 p-5">
           <h2 className="mb-1 font-semibold">Proof (bills & receipts)</h2>

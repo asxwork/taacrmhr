@@ -2395,6 +2395,8 @@ model FinEntry {
   vendorPhone String?
   taxAmount   Float?
   billDetails String? // @text
+  /// Everything written on the attached bills, read by AMS (OCR) when they're attached. Searchable.
+  ocrText     String? // @text
   proofs      FinProof[]
   createdById String?
   createdAt   DateTime     @default(now())
@@ -2414,6 +2416,8 @@ model FinProof {
   path        String
   name        String
   size        Int      @default(0)
+  /// The text read from this bill (OCR).
+  ocrText     String? // @text
   createdById String?
   createdAt   DateTime @default(now())
 

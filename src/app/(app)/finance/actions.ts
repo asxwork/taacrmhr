@@ -1,5 +1,7 @@
 "use server";
 
+import { inBackground } from "@/lib/notify";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -66,11 +68,13 @@ export async function saveEntry(_: FormState, fd: FormData): Promise<FormState> 
   const files = [...fd.getAll("proofs"), ...fd.getAll("photo")].filter((f): f is File => f instanceof File && f.size > 0);
   const hadProof = id ? (await db.finProof.count({ where: { entryId: id } })) + ((await db.finEntry.findUnique({ where: { id }, select: { receipt: true } }))?.receipt ? 1 : 0) : 0;
   if (cfg.proofAbove > 0 && amount >= cfg.proofAbove && !files.length && !hadProof) return { error: `Attach the bill, receipt or transfer screenshot: proof is required for ${pkr(cfg.proofAbove)} and above.` };
-  const saved: { path: string; name: string; size: number }[] = [];
+  const saved: { path: string; name: string; size: number; original: Buffer }[] = [];
   for (const f of files.slice(0, 10)) {
+    // The original photo is kept in memory for reading its text (the saved copy becomes a PDF).
+    const original = Buffer.from(await f.arrayBuffer());
     const res = await saveUpload(f, "finance", { maxBytes: 10_000_000, allowPdf: true, toPdf: true });
     if ("error" in res) return { error: `Proof: ${res.error}` };
-    saved.push({ path: res.path, name: f.name.slice(0, 120), size: res.size });
+    saved.push({ path: res.path, name: f.name.slice(0, 120), size: res.size, original });
   }
   const data = {
     kind, amount, date, accountId, toAccountId: toAccountId || null, categoryId: categoryId || null, description,
@@ -84,10 +88,16 @@ export async function saveEntry(_: FormState, fd: FormData): Promise<FormState> 
       taxAmount: (() => { const t = parseFloat(str(fd, "taxAmount").replace(/,/g, "")); return Number.isFinite(t) && t >= 0 ? t : null; })(),
       billDetails: str(fd, "billDetails").slice(0, 3000) || null,
     }),
+    // The bill text read by AMS can be corrected by hand (only when the form shows it).
+    ...(fd.has("ocrText") && { ocrText: str(fd, "ocrText").slice(0, 20_000) || null }),
   };
   const e = id ? await db.finEntry.update({ where: { id }, data }) : await db.finEntry.create({ data: { ...data, createdById: user.id } });
   if (data.recurringId) await db.finRecurring.update({ where: { id: data.recurringId }, data: { lastPaid: date.toISOString().slice(0, 7) } }).catch(() => {});
-  if (saved.length) await db.finProof.createMany({ data: saved.map((p) => ({ ...p, entryId: e.id, createdById: user.id })) });
+  if (saved.length) {
+    const made = [];
+    for (const { original, ...p } of saved) made.push({ id: (await db.finProof.create({ data: { ...p, entryId: e.id, createdById: user.id } })).id, original });
+    readBillsLater(made);
+  }
   if (!before && kind === "expense" && !personal) await (await import("@/lib/finance-weekly")).alertBigExpense(e, user.name, cfg.alertAbove).catch(() => {});
   if (status === "approved" && kind !== "in") await checkLowCash(accountId, amount).catch(() => {});
   if (status === "approved" && kind === "expense" && !personal) await checkBudget(e.categoryId, e.date).catch(() => {});
@@ -195,6 +205,39 @@ export async function importWorkbook(_: ImportState, fd: FormData): Promise<Impo
   }
 }
 
+/** Reads the text of new bills after the reply (OCR), into each proof and the entry's "Bill text" field. */
+function readBillsLater(proofs: { id: string; original: Buffer }[]) {
+  if (!proofs.length) return;
+  inBackground(async () => {
+    if ((await (await import("@/lib/features")).disabledFeatures()).has("fin-billtext")) return;
+    const { ocrProof } = await import("@/lib/bill-ocr-server");
+    for (const p of proofs) await ocrProof(p.id, p.original);
+  });
+}
+
+/** Reads the entry's bills again (e.g. after a clearer photo was added). */
+export async function rereadBills(fd: FormData) {
+  const e = await db.finEntry.findUnique({ where: { id: str(fd, "id") }, include: { proofs: { select: { id: true } } } });
+  if (!e) return;
+  const user = await requirePermission(e.personal ? "finance.personal" : "finance", "create");
+  if (!(await entryAllowed(user, e.id))) return;
+  await db.finProof.updateMany({ where: { entryId: e.id }, data: { ocrText: null } });
+  await db.finEntry.update({ where: { id: e.id }, data: { ocrText: null } });
+  inBackground(async () => { const { ocrProof } = await import("@/lib/bill-ocr-server"); for (const p of e.proofs) await ocrProof(p.id); });
+  revalidatePath(`/finance/entries/${e.id}`);
+}
+
+/** Older bills attached before AMS kept their text: read in the background (Finance → Settings). */
+export async function readOlderBills(_: FormState, _fd: FormData): Promise<FormState> {
+  void _fd;
+  const user = await requirePermission("finance.settings", "edit");
+  const left = await db.finProof.count({ where: { ocrText: null } });
+  if (!left) return { ok: true, message: "Every bill already has its text." };
+  inBackground(async () => { const { ocrOlderProofs } = await import("@/lib/bill-ocr-server"); await ocrOlderProofs(400); });
+  await audit(user.id, "update", "setting", "finance.ocr", `Started reading ${Math.min(left, 400)} older bill(s)`);
+  return { ok: true, message: `Reading ${Math.min(left, 400)} of ${left} older bill(s) in the background (about a second each). Press again later for the rest.` };
+}
+
 /** Add more proof to an entry (bill, receipt, screenshot). */
 export async function addProof(_: FormState, fd: FormData): Promise<FormState> {
   const e = await db.finEntry.findUnique({ where: { id: str(fd, "id") } });
@@ -203,11 +246,14 @@ export async function addProof(_: FormState, fd: FormData): Promise<FormState> {
   if (!(await entryAllowed(user, e.id))) return { error: "You can't change this entry." };
   const files = [...fd.getAll("proofs"), ...fd.getAll("photo")].filter((f): f is File => f instanceof File && f.size > 0);
   if (!files.length) return { error: "Choose a file or take a photo." };
+  const made: { id: string; original: Buffer }[] = [];
   for (const f of files.slice(0, 10)) {
+    const original = Buffer.from(await f.arrayBuffer());
     const res = await saveUpload(f, "finance", { maxBytes: 10_000_000, allowPdf: true, toPdf: true });
     if ("error" in res) return { error: res.error };
-    await db.finProof.create({ data: { entryId: e.id, path: res.path, name: f.name.slice(0, 120), size: res.size, createdById: user.id } });
+    made.push({ id: (await db.finProof.create({ data: { entryId: e.id, path: res.path, name: f.name.slice(0, 120), size: res.size, createdById: user.id } })).id, original });
   }
+  readBillsLater(made);
   // New proof needs checking again.
   if (e.verifiedAt) await db.finEntry.update({ where: { id: e.id }, data: { verifiedAt: null, verifiedById: null } });
   await audit(user.id, "update", "finEntry", e.id, `Added ${files.length} proof file(s) to ${e.description} (${pkr(e.amount)})`);
@@ -222,6 +268,7 @@ export async function deleteProof(fd: FormData) {
   const user = await requirePermission(p.entry.personal ? "finance.personal" : "finance", "delete");
   if (!(await entryAllowed(user, p.entryId))) return;
   await db.finProof.delete({ where: { id: p.id } });
+  await (await import("@/lib/bill-ocr-server")).refreshEntryText(p.entryId).catch(() => {});
   await audit(user.id, "update", "finEntry", p.entryId, `Removed proof ${p.name} from ${p.entry.description}`);
   revalidatePath(`/finance/entries/${p.entryId}`);
 }

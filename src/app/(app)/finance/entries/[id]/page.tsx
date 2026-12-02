@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
-import { ArrowDown, ArrowDownLeft, ArrowRight, ArrowUpRight, Clock, FileText, History, Paperclip, ShieldCheck, Store, Trash2, Wallet } from "lucide-react";
+import { ArrowDown, ArrowDownLeft, ArrowRight, ArrowUpRight, Clock, FileText, History, Paperclip, ScanText, ShieldCheck, Store, Trash2, Wallet } from "lucide-react";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
 import { financeLimit, pkr } from "@/lib/finance";
@@ -12,7 +12,9 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, PageHeader } from "@/components/ui";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ProofInputs } from "../../proof-inputs";
-import { addProof, decideEntry, deleteProof, makeBill, verifyEntry } from "../../actions";
+import { addProof, decideEntry, deleteProof, makeBill, rereadBills, verifyEntry } from "../../actions";
+import { CopyButton } from "@/components/copy-button";
+import { disabledFeatures } from "@/lib/features";
 
 export const metadata = { title: "Entry · Finance" };
 const isImage = (p: string) => /\.(jpe?g|png|webp|gif|heic)$/i.test(p);
@@ -175,6 +177,23 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
               </ActionForm>
             )}
           </Card>
+
+          {e.proofs.length > 0 && !(await disabledFeatures()).has("fin-billtext") && (
+            <Card className="p-5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 font-semibold"><ScanText className="size-4" /> Bill text <span className="text-xs font-normal text-muted">read from the bill by AMS</span></h2>
+                <div className="flex items-center gap-1.5">
+                  {e.ocrText && <CopyButton text={e.ocrText} label="Copy" />}
+                  {canProof && <form action={rereadBills}><input type="hidden" name="id" value={e.id} /><button className="rounded-md px-2 py-1 text-xs text-muted hover:bg-canvas hover:text-ink">Read again</button></form>}
+                </div>
+              </div>
+              {e.ocrText
+                ? <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded-lg bg-canvas p-3 font-mono text-xs leading-relaxed text-ink/85">{e.ocrText}</pre>
+                : e.proofs.some((p) => p.ocrText === null)
+                  ? <p className="rounded-lg bg-canvas p-3 text-sm text-muted">Reading the bill… refresh in a moment.</p>
+                  : <p className="rounded-lg bg-canvas p-3 text-sm text-muted">No text could be read from this bill (a blurry photo or a handwritten slip). Type the details in Edit if needed.</p>}
+            </Card>
+          )}
 
           <Card className="p-5">
             <h2 className="mb-3 flex items-center gap-2 font-semibold"><History className="size-4" /> History</h2>

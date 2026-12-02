@@ -153,6 +153,7 @@ export const FEATURES = [
   { key: "fin-personal", label: "Sir personal", group: "Finance", app: "finance", paths: ["/finance/personal"], about: "The owner's personal spending, kept apart from the company" },
   { key: "fin-pnl", label: "Profit & loss", group: "Finance", app: "finance", paths: ["/finance/pnl"], about: "Monthly P&L from income and expenses" },
   { key: "fin-forecast", label: "Cash forecast", group: "Finance", app: "finance", paths: ["/finance/forecast"], about: "Money coming in and going out in the next weeks" },
+  { key: "fin-billtext", label: "Bill text (OCR)", group: "Finance", app: "finance", paths: [], about: "Every attached bill is read and its text kept in the entry's Bill text field, searchable" },
   { key: "fin-marketing", label: "Marketing cost per lead", group: "Finance", app: "finance", paths: ["/finance/marketing"], about: "Ad spend against leads and deals" },
   { key: "fin-holders", label: "Money holders", group: "Finance", app: "finance", paths: ["/finance/holders"], about: "Who holds company cash, top-ups and settling" },
   { key: "fin-cashcount", label: "Cash count", group: "Finance", app: "finance", paths: ["/finance/cash-count"], about: "Count the cash in hand against the books" },
