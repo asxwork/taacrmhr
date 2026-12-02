@@ -179,7 +179,7 @@ export const DEFAULT_ROLES: RoleTemplate[] = [
   {
     name: "HR Manager",
     description: "Runs HR: employees, attendance, leave, payroll, recruitment.",
-    grants: { ...all("all", hrGroup), "reports.hr": "all" },
+    grants: { ...all("all", hrGroup), "reports.hr": "all", finance: { view: "own", create: "own", edit: "own" } },
   },
   {
     name: "Sales Manager",

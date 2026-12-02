@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { endOfMonth, format, parse, startOfMonth, startOfYear, subMonths } from "date-fns";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
+import { redirect } from "next/navigation";
 import { balances, categoryTree, companyExpense, pkr } from "@/lib/finance";
 import { fileUrl } from "@/lib/files";
 import { PrintButton } from "@/components/print-button";
@@ -14,6 +15,8 @@ const isImage = (p: string) => /\.(jpe?g|png|webp|gif)$/i.test(p);
 export default async function FinanceReport({ params, searchParams }: { params: Promise<{ month: string }>; searchParams: Promise<{ auto?: string }> }) {
   const auto = (await searchParams).auto;
   const user = await requirePermission("finance");
+  // The month report is the whole company's spending: only people who see all Finance entries.
+  if ((await import("@/lib/finance")).financeLimit(user)) redirect("/no-access");
   const { month: m } = await params;
   if (!/^\d{4}-\d{2}$/.test(m)) notFound();
   const month = parse(m, "yyyy-MM", new Date());

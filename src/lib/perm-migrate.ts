@@ -42,3 +42,20 @@ export async function splitFinancePermissions() {
   await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
   return added;
 }
+
+/**
+ * Owner's request (Dec 2026): the HR Manager role uses Finance only for its own entries — sees, adds and edits what
+ * its people entered — with no boss view, company reports, settings or control areas (holders, cards, bank, cash
+ * count, payees, vendors…). Once; Settings → Roles can change it afterwards.
+ */
+export async function hrManagerFinanceOwn() {
+  const flag = "perms.hrManagerFinanceOwn.v1";
+  if (await db.setting.findUnique({ where: { key: flag } })) return 0;
+  const roles = await db.role.findMany({ where: { name: { in: ["HR Manager", "HR manager", "Hr Manager", "HR MANAGER"] } }, select: { id: true } });
+  for (const r of roles) {
+    await db.permission.deleteMany({ where: { roleId: r.id, OR: [{ module: "finance" }, { module: { startsWith: "finance." } }] } });
+    await db.permission.createMany({ data: (["view", "create", "edit"] as const).map((action) => ({ roleId: r.id, module: "finance", action, scope: "own" })) });
+  }
+  await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
+  return roles.length;
+}
