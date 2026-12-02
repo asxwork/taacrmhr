@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Bill reading on the server (OCR) runs these as they are, with their own worker files.
+  serverExternalPackages: ["tesseract.js", "pdfjs-dist"],
   // Tutorial videos, their previews and brand images change rarely: browsers keep them for a week instead of
   // downloading them again on every open (a new version gets a new deploy, and the week is short enough).
   async headers() {
