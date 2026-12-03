@@ -11,6 +11,14 @@ import path from "node:path";
 const run = (cmd) => execSync(cmd, { stdio: "inherit" });
 // The free bill reader's files, served by AMS itself (public/ocr).
 try { run("node scripts/copy-ocr.mjs"); } catch { console.warn("Bill reader files not copied"); }
+// A password with | / # ? @ in it breaks the link: write it in the link's safe form for every step below (and the
+// steps it starts, which read DATABASE_URL themselves).
+const { fixDbUrl } = await import("../src/lib/db-url.mjs");
+if (process.env.DATABASE_URL?.startsWith("mysql://")) {
+  const fixed = fixDbUrl(process.env.DATABASE_URL);
+  if (fixed !== process.env.DATABASE_URL.trim()) console.log("DATABASE_URL: special characters in the password were encoded automatically");
+  process.env.DATABASE_URL = fixed;
+}
 const url = process.env.DATABASE_URL ?? "";
 
 if (url.startsWith("mysql://")) {

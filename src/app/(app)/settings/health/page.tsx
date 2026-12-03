@@ -11,7 +11,7 @@ import { APP_VERSION } from "@/lib/version";
 import { recentStarts } from "@/lib/app-starts";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
-import { clearErrors, restoreMissingFiles, saveBanner } from "./actions";
+import { clearErrors, restoreMissingFiles, removeBrokenFileLinks, saveBanner } from "./actions";
 import { OLD_UPLOAD_ROOT, UPLOAD_ROOT } from "@/lib/files";
 import { missingUploads } from "@/lib/upload-safety";
 
@@ -113,6 +113,10 @@ export default async function HealthPage() {
             <ActionForm action={restoreMissingFiles} className="flex flex-wrap items-center gap-3">
               <SubmitButton pendingText="Bringing them back…">Bring back missing files from the latest backup</SubmitButton>
               <span className="text-xs text-muted">From the newest Google Drive backup that has files. Only missing files are written; nothing is overwritten. Files uploaded after that backup can&apos;t come back and need uploading again.</span>
+            </ActionForm>
+            <ActionForm action={removeBrokenFileLinks} className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+              <SubmitButton variant="secondary" pendingText="Cleaning up…">Remove broken links</SubmitButton>
+              <span className="text-xs text-muted">For files that can&apos;t be brought back: pages then show “no photo / no bill” instead of a broken picture or a file that won&apos;t open (the entries, people and listings stay). Zameen listings download their photos again by themselves. Try “Bring back” first.</span>
             </ActionForm>
           </>
         )}

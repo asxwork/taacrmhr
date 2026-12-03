@@ -38,6 +38,10 @@ async function referencedFiles() {
   add((await q(() => db.projectImage.findMany({ select: { path: true } }))).map((r) => ({ p: r.path })), "Project photo");
   add((await q(() => db.finPayable.findMany({ where: { proof: { not: null } }, select: { proof: true } }))).map((r) => ({ p: r.proof })), "Supplier bill");
   add((await q(() => db.attendancePunch.findMany({ where: { photo: { not: null } }, select: { photo: true }, orderBy: { at: "desc" }, take: 3000 }))).map((r) => ({ p: r.photo })), "Check-in selfie");
+  add((await q(() => db.dealDocument.findMany({ select: { path: true } }))).map((r) => ({ p: r.path })), "Deal document");
+  add((await q(() => db.mktCreative.findMany({ where: { file: { not: null } }, select: { file: true } }))).map((r) => ({ p: r.file })), "Marketing library file");
+  add((await q(() => db.mktTopUp.findMany({ where: { receipt: { not: null } }, select: { receipt: true } }))).map((r) => ({ p: r.receipt })), "Ad payment receipt");
+  add((await q(() => db.mktPost.findMany({ where: { image: { not: null } }, select: { image: true } }))).map((r) => ({ p: r.image })), "Post picture");
   return rows.filter((r) => !/^https?:/i.test(r.path));
 }
 
@@ -88,6 +92,43 @@ export async function restoreMissingFromBackup(maxZips = 15) {
     finally { const { rm } = await import("node:fs/promises"); await rm(dir, { recursive: true, force: true }).catch(() => {}); }
   }
   return { ok: true as const, restored, still: [...want].filter((p) => !p.endsWith(".preview.jpg")).length, from: used.join(", ") || "no backup had them" };
+}
+
+/**
+ * Files that are gone for good (not on the server, not in any backup): their broken links are removed so pages show
+ * "no photo / no bill" instead of a broken picture or a file that won't open. Zameen listings then download their
+ * photos again from Zameen. Only links whose file is missing are touched.
+ */
+export async function removeBrokenLinks() {
+  const { missing } = await missingUploads();
+  const gone = [...new Set(missing.map((m) => m.path))];
+  if (!gone.length) return { removed: 0, byType: {} as Record<string, number> };
+  const byType: Record<string, number> = {};
+  for (const m of missing) byType[m.what] = (byType[m.what] ?? 0) + 1;
+  const inList = { in: gone };
+  await db.unitImage.deleteMany({ where: { path: inList } });
+  await db.projectImage.deleteMany({ where: { path: inList } });
+  await db.finProof.deleteMany({ where: { path: inList } });
+  await db.finEntry.updateMany({ where: { receipt: inList }, data: { receipt: null } });
+  await db.employee.updateMany({ where: { photo: inList }, data: { photo: null } });
+  await db.employeeDocument.deleteMany({ where: { path: inList } });
+  await db.expense.updateMany({ where: { receipt: inList }, data: { receipt: null } });
+  await db.finPayable.updateMany({ where: { proof: inList }, data: { proof: null } });
+  await db.attendancePunch.updateMany({ where: { photo: inList }, data: { photo: null } });
+  await db.dealDocument.deleteMany({ where: { path: inList } });
+  await db.mktCreative.updateMany({ where: { file: inList }, data: { file: null } });
+  await db.mktTopUp.updateMany({ where: { receipt: inList }, data: { receipt: null } });
+  await db.mktPost.updateMany({ where: { image: inList }, data: { image: null } });
+  return { removed: gone.length, byType };
+}
+
+/** Every morning: Zameen listing photos whose file went missing are dropped, so they're downloaded again. */
+export async function dropMissingListingPhotos() {
+  const imgs = await db.unitImage.findMany({ where: { unit: { externalSource: { not: null } } }, select: { id: true, path: true } });
+  const gone: string[] = [];
+  for (const i of imgs) { const abs = resolveUpload(i.path); if (!abs || !(await stat(abs).catch(() => null))) gone.push(i.id); }
+  if (gone.length) await db.unitImage.deleteMany({ where: { id: { in: gone } } });
+  return gone.length;
 }
 
 /** At start-up: if pictures / bills are missing and Google Drive backup is connected, restore them in the background. */

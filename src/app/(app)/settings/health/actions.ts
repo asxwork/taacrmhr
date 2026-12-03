@@ -27,6 +27,18 @@ export async function clearErrors() {
   revalidatePath("/settings/health");
 }
 
+/** Files gone for good: remove their broken links (pages show "no photo / no bill" instead of a broken file). */
+export async function removeBrokenFileLinks(): Promise<FormState> {
+  const user = await superAdmin();
+  const r = await (await import("@/lib/upload-safety")).removeBrokenLinks();
+  await audit(user.id, "update", "settings", null, `Removed ${r.removed} broken file link(s)`);
+  revalidatePath("/settings/health");
+  if (!r.removed) return { ok: true, message: "No broken links." };
+  const { inBackground } = await import("@/lib/notify");
+  inBackground(async () => { const { retryMissingPhotos } = await import("@/lib/listing-import"); await retryMissingPhotos(300); });
+  return { ok: true, message: `Removed ${r.removed} broken link(s): ${Object.entries(r.byType).map(([k, n]) => `${k} ${n}`).join(", ")}. Zameen listing photos are downloading again.` };
+}
+
 /** Bring missing pictures and files back from the newest Google Drive backup (never overwrites a file). */
 export async function restoreMissingFiles(): Promise<FormState> {
   const user = await superAdmin();

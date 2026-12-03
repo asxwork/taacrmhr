@@ -1,3 +1,4 @@
+import { fixDbUrl } from "./db-url.mjs";
 import { PrismaClient } from "@prisma/client";
 import { forget } from "./memo";
 import { stampLeadWrite } from "./lead-hold-core";
@@ -24,9 +25,11 @@ const READS = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirs
  * pool, and give up waiting after a while instead of hanging the page when the pool is busy.
  */
 function datasourceUrl() {
-  const url = process.env.DATABASE_URL ?? "";
+  const url = fixDbUrl(process.env.DATABASE_URL ?? "");
   if (!url.startsWith("mysql://")) return undefined;
-  const u = new URL(url);
+  // A password with | / # in it is encoded above; if the link is still unreadable, Prisma reports it clearly.
+  let u: URL;
+  try { u = new URL(url); } catch { return url; }
   if (!u.searchParams.has("connection_limit")) u.searchParams.set("connection_limit", process.env.DB_CONNECTION_LIMIT ?? "10");
   if (!u.searchParams.has("pool_timeout")) u.searchParams.set("pool_timeout", "20");
   if (!u.searchParams.has("connect_timeout")) u.searchParams.set("connect_timeout", "10");

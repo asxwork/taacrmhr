@@ -120,6 +120,7 @@ export function zameenIdOf(v: string) {
 export async function zameenDaily() {
   const c = await zameenConfig();
   if (!c) return;
+  await (await import("./upload-safety")).dropMissingListingPhotos().catch(() => 0);
   await (await import("./listing-import")).retryMissingPhotos(150).catch(() => {});
   if (c.ownersSheet?.link) { const { applyOwnersSheet } = await import("./zameen-owners"); await applyOwnersSheet(c.ownersSheet, c.userId).catch(() => {}); }
   const last = Math.max(+new Date(c.lastSync ?? 0), 0);
