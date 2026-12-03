@@ -513,7 +513,28 @@ export const APPS: AppDef[] = [
   {
     key: "boss", name: "Boss dashboard", description: "The whole business at a glance", icon: "crown", tile: "from-amber-400 to-yellow-600",
     home: "/boss", prefixes: ["/boss"], layout: "list",
-    groups: [{ items: [{ href: "/boss", label: "Boss dashboard", icon: "crown", boss: true }, { href: "/finance/boss", label: "Finance", icon: "wallet", module: "finance.boss" }, { href: "/boss/layouts", label: "Layouts", icon: "layout", superAdmin: true }] }],
+    groups: [
+      { items: [{ href: "/boss", label: "Boss dashboard", icon: "crown", boss: true }] },
+      // The CRM reports and the Finance dashboard open inside the Boss app too (same pages as in CRM / Finance).
+      { label: "CRM reports", items: [
+        { href: "/reports/daily", label: "Daily leads report", icon: "chart", module: "reports.crm" },
+        { href: "/reports/weekly", label: "Weekly & monthly", icon: "trending", module: "reports.crm" },
+        { href: "/reports/agents", label: "Agent performance", icon: "users", module: "reports.crm" },
+        { href: "/reports/agent-report", label: "Agent report", icon: "user", module: "reports.crm" },
+        { href: "/reports/crm", label: "CRM report", icon: "pie", module: "reports.crm" },
+        { href: "/reports/targets", label: "Targets", icon: "target", module: "crm.targets" },
+        { href: "/crm/deals/report", label: "Deals report", icon: "handshake", module: "crm.deals" },
+        { href: "/marketing/campaigns", label: "Marketing campaigns", icon: "megaphone", module: "marketing" },
+      ] },
+      { label: "Finance", items: [
+        { href: "/finance", label: "Finance dashboard", icon: "wallet", module: "finance" },
+        { href: "/finance/boss", label: "Boss view", icon: "crown", module: "finance.boss" },
+        { href: "/finance/pnl", label: "Profit & loss", icon: "scale", module: "finance.pnl" },
+        { href: "/finance/forecast", label: "Cash forecast", icon: "timer", module: "finance.forecast" },
+        { href: "/finance/marketing", label: "Marketing cost per lead", icon: "percent", module: "finance.marketing" },
+      ] },
+      { items: [{ href: "/boss/layouts", label: "Layouts", icon: "layout", superAdmin: true }] },
+    ],
   },
   {
     // Tutorials app: everyone sees the tutorials for what their role can use; Super Admins see all of it.
