@@ -7,7 +7,7 @@ import { audit } from "@/lib/audit";
 import { ownerBranch } from "@/lib/crm";
 import { parseAmount, phoneKey } from "@/lib/crm-shared";
 
-export type DealRow = Partial<Record<"title" | "client" | "phone" | "value" | "commissionPct" | "commissionAmount" | "agentSharePct" | "companySharePct" | "otherAgents" | "agent" | "closed" | "project" | "unitNo" | "community" | "developer" | "dealType" | "notes", string>>;
+export type DealRow = Partial<Record<"title" | "client" | "phone" | "value" | "commissionPct" | "commissionAmount" | "agentSharePct" | "companySharePct" | "otherAgents" | "source" | "agent" | "closed" | "project" | "unitNo" | "community" | "developer" | "dealType" | "notes", string>>;
 
 const pct = (v?: string) => { const n = parseFloat(String(v ?? "").replace(/[%,\s]/g, "")); return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null; };
 /** "2.32 LAC", "58K", "2LAC82K", "5LAC 65K", "1 Cr 20 Lac", "Rs 1,20,000" → rupees. */
@@ -44,6 +44,8 @@ export async function importDealRows(input: { rows: DealRow[]; defaultOwnerId?: 
   const [users, employees] = await Promise.all([db.user.findMany({ where: { active: true }, select: { id: true, name: true } }), db.employee.findMany({ where: { userId: { not: null } }, select: { userId: true, fullName: true } })]);
   const byName = new Map<string, string>([...employees.map((e) => [nameKey(e.fullName), e.userId!] as const), ...users.map((u) => [nameKey(u.name), u.id] as const)]);
   const findAgent = (n?: string) => { if (!n?.trim()) return null; const k = nameKey(n); return byName.get(k) ?? [...byName.entries()].find(([x]) => x.startsWith(k) || k.startsWith(x))?.[1] ?? null; };
+  const sources = await db.leadSource.findMany({ select: { id: true, name: true } });
+  const findSource = (n?: string) => { const k = (n ?? "").trim().toLowerCase(); if (!k) return null; return sources.find((x) => x.name.toLowerCase() === k)?.id ?? sources.find((x) => x.name.toLowerCase().startsWith(k) || k.startsWith(x.name.toLowerCase()))?.id ?? null; };
   let added = 0, skipped = 0;
   const unknown = new Set<string>();
   for (const r of input.rows) {
@@ -51,9 +53,11 @@ export async function importDealRows(input: { rows: DealRow[]; defaultOwnerId?: 
     const title = (String(r.title ?? "").trim() || [client, r.project, r.unitNo].filter(Boolean).join(" · ")).slice(0, 190);
     if (!title) { skipped++; continue; }
     const value = money(r.value), closedAt = toDate(r.closed) ?? new Date();
-    // The same deal imported twice (same title, value and closing day) is skipped.
+    // The same deal imported twice (same title, value, commission and closing day) is skipped; two deals that only share
+    // a client and month (e.g. two rentals) are both kept.
     const dayStart = new Date(closedAt); dayStart.setHours(0, 0, 0, 0);
-    if (await db.deal.findFirst({ where: { title, value, closedAt: { gte: dayStart, lt: new Date(+dayStart + 86_400_000) } }, select: { id: true } })) { skipped++; continue; }
+    const commissionIn = money(r.commissionAmount);
+    if (await db.deal.findFirst({ where: { title, value, ...(commissionIn != null && { commissionAmount: commissionIn }), closedAt: { gte: dayStart, lt: new Date(+dayStart + 86_400_000) } }, select: { id: true } })) { skipped++; continue; }
     const ownerId = findAgent(r.agent) ?? input.defaultOwnerId ?? null;
     if (r.agent?.trim() && !findAgent(r.agent)) unknown.add(r.agent.trim());
     let contactId: string | null = null;
@@ -66,6 +70,7 @@ export async function importDealRows(input: { rows: DealRow[]; defaultOwnerId?: 
     await db.deal.create({ data: {
       title, pipelineId: pipeline.id, stageId: won.id, contactId, value, commissionPct, ownerId, branchId: await ownerBranch(ownerId), closedAt, stageChangedAt: closedAt,
       commissionAmount: money(r.commissionAmount) ?? (value && commissionPct != null ? Math.round((value * commissionPct) / 100) : null),
+      sourceId: findSource(r.source),
       agentSharePct: pct(r.agentSharePct), companySharePct: pct(r.companySharePct), otherAgents: r.otherAgents?.trim().slice(0, 300) || null, projectName: r.project?.trim().slice(0, 190) || null, unitNo: r.unitNo?.trim().slice(0, 60) || null,
       community: r.community?.trim().slice(0, 120) || null, developer: r.developer?.trim().slice(0, 120) || null, dealType: r.dealType?.trim().slice(0, 60) || null,
       notes: r.notes?.trim().slice(0, 5000) || null,

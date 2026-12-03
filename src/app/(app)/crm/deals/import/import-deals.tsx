@@ -22,6 +22,7 @@ const FIELDS: [keyof DealRow | "", string, RegExp][] = [
   ["community", "Community / area", /community|area|location|society|phase/],
   ["developer", "Developer", /developer|builder/],
   ["dealType", "Deal type", /type/],
+  ["source", "Lead source", /^source$|lead source|platform/],
   ["notes", "Notes", /note|remark|comment/],
 ];
 
