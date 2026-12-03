@@ -121,7 +121,7 @@ button.alt{background:#fff;color:#0b1b3a;border:1px solid #cbd5e1}#st{margin-top
 </head><body><h1>AMS · Zameen sync</h1><p class="muted">Every day from the hour below, while Chrome is open, your Zameen listings are sent to AMS by themselves. If another office computer already did it today, this one skips.</p>
 <div id="st">Not synced yet.</div>
 <button id="now">Sync now</button>
-<div class="row"><label>Sync from<select id="hour"></select></label><label>Full details (all photos)<select id="deep"><option value="weekly">Sundays</option><option value="always">Every day</option><option value="never">Never</option></select></label></div>
+<div class="row"><label>Sync from<select id="hour"></select></label><label>Full details (all photos)<select id="deep"><option value="always">Every day</option><option value="weekly">Sundays only</option><option value="never">Never (cover photo only)</option></select></label></div>
 <label>Zameen page — for sale<input id="saleUrl"></label><label>Zameen page — for rent<input id="rentUrl"></label>
 <label style="display:flex;gap:6px;align-items:center"><input id="paused" type="checkbox" style="width:auto;margin:0"> Pause automatic sync on this computer</label>
 <button id="save" class="alt">Save</button>
@@ -163,7 +163,7 @@ The extension contains a private key for your AMS: don't share the file outside 
 /** The extension as a zip, with this AMS's address and the given key built in. */
 export async function buildExtensionZip(amsUrl: string, key: string) {
   const origin = new URL(amsUrl).origin;
-  const cfg = JSON.stringify({ ams: origin, key, hour: 9, deep: "weekly", saleUrl: DEFAULT_SALE_URL, rentUrl: DEFAULT_RENT_URL });
+  const cfg = JSON.stringify({ ams: origin, key, hour: 9, deep: "always", saleUrl: DEFAULT_SALE_URL, rentUrl: DEFAULT_RENT_URL });
   const manifest = {
     manifest_version: 3, name: "AMS Zameen Sync", version: "1.0.0",
     description: "Sends the agency's Zameen listings to AMS every day by itself.",

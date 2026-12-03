@@ -4,7 +4,7 @@ import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { subDays } from "date-fns";
-import { Bath, BedDouble, Building2, Camera, Clock, ExternalLink, Eye, Flame, Globe, ImageOff, LayoutGrid, List, MapPin, Maximize2, Pencil, Plus, Search, SlidersHorizontal, Upload } from "lucide-react";
+import { Building2, Camera, ExternalLink, Eye, Flame, Globe, ImageOff, LayoutGrid, List, MapPin, Pencil, Plus, Search, SlidersHorizontal, Upload } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { can, scopeFor } from "@/lib/permissions";
@@ -330,118 +330,102 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   return (
     <>
       {header}
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="p-4"><p className="text-xs font-medium uppercase tracking-wide text-muted">Available now</p><p className="mt-1 text-2xl font-semibold tabular-nums">{availN.toLocaleString()}</p><p className="text-xs text-muted">of {allCount.toLocaleString()} listings shown</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium uppercase tracking-wide text-muted">Available stock value</p><p className="mt-1 text-2xl font-semibold tabular-nums">{(freeValue._sum.price ?? 0) > 0 ? `PKR ${short(freeValue._sum.price!)}` : "—"}</p><p className="text-xs text-muted">asking prices added up</p></Card>
-        <Link href={hrefWith("/inventory", {}, { sort: "new" })} className="card rounded-xl border border-line bg-surface p-4 hover:border-navy-900/20"><p className="text-xs font-medium uppercase tracking-wide text-muted">Added in 30 days</p><p className="mt-1 text-2xl font-semibold tabular-nums">{newMonth.toLocaleString()}</p><p className="text-xs text-muted">{zameenN ? `${zameenN.toLocaleString()} from Zameen in total` : "new listings"}</p></Link>
-        <Link href={hrefWith("/inventory", keep, { stale: sp.stale ? undefined : "1", page: undefined })} className={cn("card rounded-xl border p-4", sp.stale ? "border-amber-400 bg-amber-50" : "border-line bg-surface hover:border-amber-300")}><p className="text-xs font-medium uppercase tracking-wide text-muted">Needs update</p><p className={cn("mt-1 text-2xl font-semibold tabular-nums", staleN && "text-amber-700")}>{staleN.toLocaleString()}</p><p className="text-xs text-muted">available, not touched in 30 days</p></Link>
+      {/* One slim line of numbers instead of big boxes. */}
+      <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted">
+        <span><b className="text-ink tabular-nums">{availN.toLocaleString()}</b> available of {allCount.toLocaleString()}</span>
+        {(freeValue._sum.price ?? 0) > 0 && <span>Stock <b className="text-ink">PKR {short(freeValue._sum.price!)}</b></span>}
+        <Link href={hrefWith("/inventory", {}, { sort: "new" })} className="hover:text-ink"><b className="text-ink tabular-nums">{newMonth}</b> added in 30 days</Link>
+        {zameenN > 0 && <Link href={hrefWith("/inventory", {}, { src: "zameen" })} className="hover:text-ink"><b className="text-ink tabular-nums">{zameenN}</b> from Zameen</Link>}
+        {staleN > 0 && <Link href={hrefWith("/inventory", keep, { stale: sp.stale ? undefined : "1", page: undefined })} className={cn("hover:text-ink", sp.stale && "font-medium text-amber-700")}><b className="text-amber-700 tabular-nums">{staleN}</b> need an update</Link>}
       </div>
-      <div className="-mx-3 mb-3 flex gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="tablist" aria-label="Sale, Rental or Off-plan">
-        {[{ value: "", label: "All" }, ...LISTING_TYPES].map((l) => {
-          const on = (sp.listing ?? "") === l.value;
-          const n = l.value ? typeN(l.value) : typeCounts.reduce((a, r) => a + r._count, 0);
-          return <Link key={l.value || "all"} href={hrefWith("/inventory", keep, { listing: l.value || undefined, page: undefined })} role="tab" aria-selected={on} className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${on ? "border-navy-900 bg-navy-900 text-white" : "border-line bg-surface text-muted hover:text-ink"}`}>{l.label}<span className={`rounded-full px-1.5 text-[11px] tabular-nums ${on ? "bg-white/20" : "bg-canvas"}`}>{n}</span></Link>;
-        })}
-      </div>
-      <AutoFilterForm className="mb-3 space-y-2">
-        {sp.view && <input type="hidden" name="view" value={sp.view} />}
-        {sp.status && <input type="hidden" name="status" value={sp.status} />}
-        <div className="flex flex-wrap gap-2">
-          <div className="relative min-w-52 flex-1">
-            <Search className="absolute left-3 top-2.5 size-4 text-muted" />
-            <input name="q" defaultValue={q} aria-label="Search" placeholder="Unit, project, developer, area, owner" className="input pl-9" />
-          </div>
-          {/* Phones: developer / area / project / type fold away behind a Filters button. */}
-          <input type="checkbox" id="inv-filters" className="peer sr-only" defaultChecked={!!(sp.developer || sp.area || sp.project || sp.type)} />
-          <label htmlFor="inv-filters" className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm text-muted sm:hidden"><SlidersHorizontal className="size-4" /> Filters{[sp.developer, sp.area, sp.project, sp.type].filter(Boolean).length ? ` (${[sp.developer, sp.area, sp.project, sp.type].filter(Boolean).length})` : ""}</label>
-          <div className="flex w-full flex-wrap gap-2 max-sm:hidden max-sm:peer-checked:flex sm:contents">
-          <select name="developer" defaultValue={sp.developer ?? ""} className="input w-[calc(50%-0.25rem)] sm:w-40" aria-label="Developer"><option value="">All developers</option>{developers.map((d) => <option key={d}>{d}</option>)}</select>
-          <select name="area" defaultValue={sp.area ?? ""} className="input w-[calc(50%-0.25rem)] sm:w-40" aria-label="Area"><option value="">All areas</option>{areas.map((a) => <option key={a}>{a}</option>)}</select>
-          <select name="project" defaultValue={sp.project ?? ""} className="input w-[calc(50%-0.25rem)] sm:w-40" aria-label="Project">
-            <option value="">All projects</option>
-            {projects.filter((p) => !sp.developer || p.developer === sp.developer).filter((p) => !sp.area || p.location === sp.area).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <select name="type" defaultValue={sp.type ?? ""} className="input w-[calc(50%-0.25rem)] sm:w-32" aria-label="Type"><option value="">Any type</option>{UNIT_TYPES.map((t) => <option key={t}>{t}</option>)}</select>
-          {listers.length > 1 && <select name="owner" defaultValue={sp.owner ?? ""} className="input w-[calc(50%-0.25rem)] sm:w-40" aria-label="Listed by"><option value="">Listed by anyone</option>{listers.map((l) => <option key={l.id} value={l.id}>{l.name} ({l.n})</option>)}</select>}
-          </div>
-        </div>
-        <details className="group rounded-lg" open={extraOn > 0}>
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted hover:bg-canvas hover:text-ink">
-            <SlidersHorizontal className="size-4" /> More filters{extraOn ? ` (${extraOn})` : ""}
-          </summary>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <select name="kind" defaultValue={sp.kind ?? ""} className="input w-36" aria-label="Type"><option value="">All types</option>{kinds.map((k) => <option key={k} value={k}>{k}</option>)}</select>
-            {sp.listing && <input type="hidden" name="listing" value={sp.listing} />}
-            <select name="purpose" defaultValue={sp.purpose ?? ""} className="input w-28" aria-label="Sale or rent"><option value="">Sale & rent</option><option value="sale">For sale</option><option value="rent">For rent</option></select>
-            <select name="beds" defaultValue={sp.beds ?? ""} className="input w-28" aria-label="Bedrooms"><option value="">Any beds</option>{[1, 2, 3, 4].map((b) => <option key={b} value={b}>{b} bed</option>)}<option value="5">5+ bed</option></select>
-            <input name="min" defaultValue={sp.min} placeholder="Min price" aria-label="Min price" className="input w-28" />
-            <input name="max" defaultValue={sp.max} placeholder="Max price" aria-label="Max price" className="input w-28" />
-            <select name="feat" defaultValue={sp.feat ?? ""} className="input w-36" aria-label="Feature"><option value="">Any feature</option>{FEATURES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-            {sp.stale && <input type="hidden" name="stale" value="1" />}
-            <select name="src" defaultValue={sp.src ?? ""} className="input w-40" aria-label="Source"><option value="">Any source</option><option value="zameen">From Zameen</option><option value="offportal">Gone from Zameen</option><option value="manual">Added in AMS</option></select>
-            <select name="sort" defaultValue={sp.sort ?? ""} className="input w-44" aria-label="Sort">{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-            {Object.values(keep).some((v, i) => v && !["tab", "view"].includes(Object.keys(keep)[i]!)) && <Link href={hrefWith("/inventory", { view: sp.view }, {})} className="px-2 text-sm text-muted hover:text-ink hover:underline">Clear all</Link>}
-          </div>
-        </details>
-      </AutoFilterForm>
 
-      <div className="mb-4 flex flex-wrap items-center gap-1.5">
-        <Link href={hrefWith("/inventory", keep, { status: undefined, page: undefined })} className={cn("rounded-full border px-3 py-1 text-sm", !sp.status ? "border-navy-900 bg-navy-900 text-white" : "border-line hover:bg-canvas")}>All <span className="tabular-nums opacity-70">{allCount}</span></Link>
-        {UNIT_STATUSES.map((s) => {
-          const n = statusCounts.find((r) => r.status === s.value)?._count ?? 0;
-          if (!n && sp.status !== s.value) return null;
-          return (
-            <Link key={s.value} href={hrefWith("/inventory", keep, { status: sp.status === s.value ? undefined : s.value, page: undefined })}
-              className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm", sp.status === s.value ? "border-navy-900 bg-navy-900 text-white" : "border-line hover:bg-canvas")}>
-              <span className={cn("size-2 rounded-full", color(s.color).bar)} />{s.label} <span className="tabular-nums opacity-70">{n}</span>
-            </Link>
-          );
-        })}
-        {(freeValue._sum.price ?? 0) > 0 && <span className="ml-auto text-sm text-muted">Available stock: <b className="text-ink">PKR {short(freeValue._sum.price!)}</b></span>}
+      {/* Search and filters: one bar that stays at the top while scrolling. */}
+      <div className="sticky top-0 z-20 -mx-3 mb-4 border-b border-line/70 bg-canvas/85 px-3 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:bg-surface/90 sm:px-4">
+        <AutoFilterForm className="space-y-2.5">
+          {sp.view && <input type="hidden" name="view" value={sp.view} />}
+          {sp.listing && <input type="hidden" name="listing" value={sp.listing} />}
+          {sp.status && <input type="hidden" name="status" value={sp.status} />}
+          {sp.stale && <input type="hidden" name="stale" value="1" />}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-60 flex-1">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+              <input name="q" defaultValue={q} aria-label="Search" placeholder="Search title, area, project, unit no., owner, Zameen ID…" className="input h-10 rounded-full pl-9" />
+            </div>
+            <div className="flex rounded-full bg-black/5 p-0.5 text-sm" role="tablist" aria-label="Sale, Rental or Off-plan">
+              {[{ value: "", label: "All" }, ...LISTING_TYPES].map((l) => {
+                const on = (sp.listing ?? "") === l.value;
+                return <Link key={l.value || "all"} href={hrefWith("/inventory", keep, { listing: l.value || undefined, page: undefined })} role="tab" aria-selected={on} className={cn("whitespace-nowrap rounded-full px-3 py-1.5", on ? "bg-surface font-medium shadow-xs" : "text-muted hover:text-ink")}>{l.label} <span className="text-xs tabular-nums opacity-60">{l.value ? typeN(l.value) : typeCounts.reduce((a, r) => a + r._count, 0)}</span></Link>;
+              })}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select name="type" defaultValue={sp.type ?? ""} className="input h-9 w-auto rounded-full text-sm" aria-label="Type"><option value="">Any type</option>{UNIT_TYPES.map((t) => <option key={t}>{t}</option>)}</select>
+            <select name="area" defaultValue={sp.area ?? ""} className="input h-9 w-auto max-w-44 rounded-full text-sm" aria-label="Area"><option value="">Any area</option>{areas.map((a) => <option key={a}>{a}</option>)}</select>
+            <select name="beds" defaultValue={sp.beds ?? ""} className="input h-9 w-auto rounded-full text-sm" aria-label="Bedrooms"><option value="">Any beds</option>{[1, 2, 3, 4].map((b) => <option key={b} value={b}>{b} bed</option>)}<option value="5">5+ bed</option></select>
+            <div className="flex items-center gap-1"><input name="min" defaultValue={sp.min} placeholder="Min price" aria-label="Min price" className="input h-9 w-28 rounded-full text-sm" /><span className="text-muted">–</span><input name="max" defaultValue={sp.max} placeholder="Max price" aria-label="Max price" className="input h-9 w-28 rounded-full text-sm" /></div>
+            {listers.length > 1 && <select name="owner" defaultValue={sp.owner ?? ""} className="input h-9 w-auto max-w-44 rounded-full text-sm" aria-label="Listed by"><option value="">Anyone&apos;s listings</option>{listers.map((l) => <option key={l.id} value={l.id}>{l.name} ({l.n})</option>)}</select>}
+            <select name="sort" defaultValue={sp.sort ?? ""} className="input h-9 w-auto rounded-full text-sm" aria-label="Sort">{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            <details className="group relative" open={extraOn > 0 && !!(sp.developer || sp.project || sp.feat || sp.src || sp.kind || sp.purpose)}>
+              <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-sm text-muted hover:text-ink"><SlidersHorizontal className="size-4" /> More{[sp.developer, sp.project, sp.feat, sp.src, sp.kind, sp.purpose].filter(Boolean).length ? ` (${[sp.developer, sp.project, sp.feat, sp.src, sp.kind, sp.purpose].filter(Boolean).length})` : ""}</summary>
+              <div className="mt-2 flex flex-wrap gap-2 sm:absolute sm:left-0 sm:z-30 sm:w-[min(40rem,90vw)] sm:rounded-xl sm:border sm:border-line sm:bg-surface sm:p-3 sm:shadow-lg">
+                <select name="developer" defaultValue={sp.developer ?? ""} className="input h-9 w-44 text-sm" aria-label="Developer"><option value="">All developers</option>{developers.map((d) => <option key={d}>{d}</option>)}</select>
+                <select name="project" defaultValue={sp.project ?? ""} className="input h-9 w-44 text-sm" aria-label="Project"><option value="">All projects</option>{projects.filter((p) => !sp.developer || p.developer === sp.developer).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                <select name="feat" defaultValue={sp.feat ?? ""} className="input h-9 w-36 text-sm" aria-label="Feature"><option value="">Any feature</option>{FEATURES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                <select name="src" defaultValue={sp.src ?? ""} className="input h-9 w-40 text-sm" aria-label="Source"><option value="">Any source</option><option value="zameen">From Zameen</option><option value="offportal">Gone from Zameen</option><option value="manual">Added in AMS</option></select>
+                <select name="kind" defaultValue={sp.kind ?? ""} className="input h-9 w-36 text-sm" aria-label="Deal type"><option value="">All deal types</option>{kinds.map((k) => <option key={k} value={k}>{k}</option>)}</select>
+                <select name="purpose" defaultValue={sp.purpose ?? ""} className="input h-9 w-32 text-sm" aria-label="Sale or rent"><option value="">Sale & rent</option><option value="sale">For sale</option><option value="rent">For rent</option></select>
+              </div>
+            </details>
+            {Object.entries(keep).some(([k, v]) => v && !["tab", "view"].includes(k)) && <Link href={hrefWith("/inventory", { view: sp.view }, {})} className="px-1 text-sm text-muted hover:text-ink hover:underline">Clear</Link>}
+          </div>
+        </AutoFilterForm>
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          <Link href={hrefWith("/inventory", keep, { status: undefined, page: undefined })} className={cn("rounded-full px-2.5 py-0.5 text-xs", !sp.status ? "bg-navy-900 font-medium text-white" : "text-muted hover:bg-canvas hover:text-ink")}>All {allCount}</Link>
+          {UNIT_STATUSES.map((st) => {
+            const n = statusCounts.find((r) => r.status === st.value)?._count ?? 0;
+            if (!n && sp.status !== st.value) return null;
+            return <Link key={st.value} href={hrefWith("/inventory", keep, { status: sp.status === st.value ? undefined : st.value, page: undefined })} className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs", sp.status === st.value ? "bg-navy-900 font-medium text-white" : "text-muted hover:bg-canvas hover:text-ink")}><span className={cn("size-1.5 rounded-full", color(st.color).bar)} />{st.label} {n}</Link>;
+          })}
+          <span className="ml-auto text-xs text-muted">{total.toLocaleString()} result{total === 1 ? "" : "s"}</span>
+        </div>
       </div>
 
       {units.length === 0 ? (
-        <Card><EmptyState title="No units match" description="Try clearing filters." /></Card>
+        <Card><EmptyState title="No listings match" description="Try fewer filters, or Clear." /></Card>
       ) : view === "grid" ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {units.map((u) => {
             const st = unitStatus(u.status);
             const area = areaOf(u);
-            const tags = [u.corner && "Corner", u.parkFacing && "Park facing", u.mainRoad && "Main road"].filter(Boolean) as string[];
             const name = u.title || (u.project ? `${u.project.name} · ${u.unitNo}` : `${u.type}${area ? ` in ${area}` : ""}`);
             const stale = u.status === "available" && +u.updatedAt < Date.now() - 30 * 86_400_000;
             return (
-              <Card key={u.id} className="group relative flex h-full flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-lg">
-                <Link href={`/inventory/units/${u.id}`} className="flex flex-1 flex-col">
-                  <div className="relative aspect-[16/11] bg-canvas">
+              <div key={u.id} className="group relative">
+                <Link href={`/inventory/units/${u.id}`} className="block">
+                  <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-gradient-to-br from-slate-100 to-slate-200">
                     {u.images[0] ? (
                       <SafeImg src={fileUrl(u.images[0].path, 800)} alt="" className="size-full object-cover transition duration-300 group-hover:scale-[1.03]" loading="lazy" />
                     ) : (
-                      <div className="flex size-full items-center justify-center text-muted/40">{u.listingType === "project" ? <Building2 className="size-10" /> : <ImageOff className="size-10" />}</div>
+                      <div className="flex size-full flex-col items-center justify-center gap-1 text-slate-400">{u.listingType === "project" ? <Building2 className="size-8" /> : <ImageOff className="size-8" />}<span className="text-[11px]">{u.externalSource === "zameen" ? "Photos coming" : "No photo"}</span></div>
                     )}
-                    <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/70 to-transparent" />
-                    <span className="absolute left-2.5 top-2.5 flex gap-1"><StatusPill name={st.label} colorName={st.color} />{u.externalSource === "zameen" && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">Zameen{u.offPortalAt ? " · removed" : ""}</span>}</span>
-                    {u._count.images > 1 && <span className="absolute right-2.5 top-2.5 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] text-white"><Camera className="size-3" />{u._count.images}</span>}
-                    <span className="absolute bottom-2 left-3 text-lg font-semibold text-white drop-shadow">{u.price ? `PKR ${short(u.price)}` : "Price on call"}{u.purpose === "rent" ? <span className="text-xs font-normal"> /month</span> : null}</span>
+                    <span className="absolute left-2 top-2 flex gap-1">
+                      {u.status !== "available" && <StatusPill name={st.label} colorName={st.color} />}
+                      {u.externalSource === "zameen" && <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 shadow-sm">Zameen{u.offPortalAt ? " · removed" : ""}</span>}
+                    </span>
+                    {u._count.images > 1 && <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] text-white"><Camera className="size-3" />{u._count.images}</span>}
                   </div>
-                  <div className="flex flex-1 flex-col p-3.5">
-                    <p className="line-clamp-1 font-semibold">{name}</p>
-                    {(area || u.project?.developer) && <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted"><MapPin className="size-3 shrink-0" />{[area, u.project?.developer].filter(Boolean).join(" · ")}</p>}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/80">
-                      {u.bedrooms ? <span className="flex items-center gap-1"><BedDouble className="size-3.5 text-muted" />{u.bedrooms} bed</span> : null}
-                      {u.bathrooms ? <span className="flex items-center gap-1"><Bath className="size-3.5 text-muted" />{u.bathrooms} bath</span> : null}
-                      {u.size ? <span className="flex items-center gap-1"><Maximize2 className="size-3.5 text-muted" />{sizeLabel(u.size, u.sizeUnit)}</span> : null}
-                      <span className="text-muted">{u.type}</span>
+                  <div className="px-0.5 pt-2.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-[17px] font-semibold tabular-nums text-ink">{u.price ? `PKR ${short(u.price)}` : "Price on call"}{u.purpose === "rent" && <span className="text-xs font-normal text-muted"> /month</span>}</p>
+                      <span className={cn("shrink-0 text-[11px]", stale ? "font-medium text-amber-700" : "text-muted")}>{stale ? "Update?" : ago(u.updatedAt)}</span>
                     </div>
-                    {tags.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{tags.map((t) => <span key={t} className="rounded bg-canvas px-1.5 py-0.5 text-[10px] font-medium text-ink/70">{t}</span>)}</div>}
-                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-2.5 text-xs text-muted" style={{ marginTop: "auto" }}>
-                      <span className="truncate">{u.owner?.name ?? unitTypeOf(u)}</span>
-                      <span className={cn("flex shrink-0 items-center gap-1", stale && "font-medium text-amber-700")}><Clock className="size-3" />{stale ? "Update?" : ago(u.updatedAt)}</span>
-                    </div>
+                    <p className="mt-0.5 line-clamp-1 text-sm text-ink/90">{name}</p>
+                    <p className="mt-0.5 line-clamp-1 text-xs text-muted">{[u.bedrooms && `${u.bedrooms} bed`, u.bathrooms && `${u.bathrooms} bath`, u.size && sizeLabel(u.size, u.sizeUnit), u.type].filter(Boolean).join(" · ")}{area ? ` · ${area}` : ""}</p>
+                    {u.owner && <p className="mt-1 text-[11px] text-muted">{u.owner.name}</p>}
                   </div>
                 </Link>
-                <Link href={hrefWith("/inventory", keep, { preview: u.id, page: sp.page })} scroll={false} aria-label="Quick look" className="absolute right-2.5 top-10 hidden rounded-full bg-white/95 p-2 text-navy-900 shadow group-hover:block max-sm:hidden"><Eye className="size-4" /></Link>
-              </Card>
+                <Link href={hrefWith("/inventory", keep, { preview: u.id, page: sp.page })} scroll={false} aria-label="Quick look" className="absolute right-2 top-2 hidden rounded-full bg-white/95 p-1.5 text-navy-900 shadow group-hover:block max-sm:hidden"><Eye className="size-4" /></Link>
+              </div>
             );
           })}
         </div>

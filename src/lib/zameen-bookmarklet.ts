@@ -60,7 +60,8 @@ const READ_SRC = String.raw`async function (DEEP) {
       var card = a.closest('li,article') || a.parentElement; if (!card) return;
       seen[m[1]] = 1;
       var t = card.textContent || '';
-      var img = card.querySelector('img'); var src = img && (img.getAttribute('src') || img.getAttribute('data-src'));
+      var shots = (card.innerHTML.match(/https:\/\/media\.zameen\.com\/thumbnails\/\d+-\d+x\d+\.(?:jpe?g|webp)/g) || []).map(function (u) { return u.replace(/-\d+x\d+\.\w+$/, '-800x600.jpeg'); });
+      var src = shots[0];
       var beds = card.querySelector('[aria-label*="Bed"]'), baths = card.querySelector('[aria-label*="Bath"]');
       out.push({
         id: m[1], url: links[m[1]] || location.origin + a.getAttribute('href'),
@@ -69,7 +70,7 @@ const READ_SRC = String.raw`async function (DEEP) {
         sizeText: (t.match(/[\d.,]+\s*(Marla|Kanal|Sq\.?\s*Yd\.?|Sq\.?\s*Ft\.?)/i) || [])[0],
         beds: beds && beds.textContent, baths: baths && baths.textContent,
         locs: [((card.querySelector('[aria-label*="Location"]') || {}).textContent || '').trim()],
-        photos: src && /^https:\/\/media\.zameen\.com\//.test(src) ? [src.replace(/-\d+x\d+\./, '-800x600.')] : [],
+        photos: shots.filter(function (u, i) { return shots.indexOf(u) === i; }).slice(0, 12),
         purpose: /Rentals/i.test(location.pathname) ? 'for-rent' : 'for-sale'
       });
     });
@@ -99,7 +100,7 @@ const READ_SRC = String.raw`async function (DEEP) {
     }
   }
   var purpose = /Rentals/i.test(location.pathname) ? 'rent' : 'sale';
-  var deep = DEEP === 'ask' ? order.length && confirm('Found ' + order.length + ' listings.\n\nAlso read each listing’s full description and all its photos? (slower: about ' + Math.ceil(order.length * 1.1 / 60) + ' min, keep this tab open)\n\nOK = full details, Cancel = quick (cover photo only)') : !!DEEP;
+  var deep = DEEP === 'ask' ? order.length && confirm('Found ' + order.length + ' listings.\n\nAlso read each listing’s full description and all its photos? (slower: about ' + Math.ceil(order.length * 1.1 / 60) + ' min, keep this tab open)\n\nOK = full details and ALL photos (recommended)\nCancel = quick, cover photo only') : !!DEEP;
   if (deep) {
     for (var i = 0; i < order.length; i++) {
       var l = all[order[i]]; if (!l.url) continue;

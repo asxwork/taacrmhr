@@ -32,6 +32,21 @@ export async function saveDefaultOwner(fd: FormData) {
   revalidatePath("/inventory/zameen");
 }
 
+/** Listings with no photos yet: download them again from their saved photo links (in the background). */
+export async function getMissingPhotos(_: FormState, _fd: FormData): Promise<FormState> {
+  void _fd;
+  const user = await manager();
+  if (!user) return { error: "Not allowed." };
+  const { db } = await import("@/lib/db");
+  const left = await db.unit.count({ where: { externalPhotos: { not: null }, images: { none: {} } } });
+  const none = await db.unit.count({ where: { externalSource: "zameen", externalPhotos: null, images: { none: {} } } });
+  if (!left) return { ok: true, message: none ? `${none} Zameen listing(s) have no photo links saved yet: run Send to AMS once more (choose full details) and their photos come in.` : "Every Zameen listing has its photos." };
+  const { inBackground } = await import("@/lib/notify");
+  inBackground(async () => { const { retryMissingPhotos } = await import("@/lib/listing-import"); await retryMissingPhotos(300); });
+  revalidatePath("/inventory");
+  return { ok: true, message: `Downloading photos for ${Math.min(left, 300)} listing(s) in the background. Refresh Inventory in a few minutes.${none ? ` ${none} more need one more Send to AMS (full details).` : ""}` };
+}
+
 /** The file the bookmark saves when Zameen blocks it from reaching AMS. */
 export async function uploadZameenFile(_: FormState, fd: FormData): Promise<FormState> {
   const user = await manager();

@@ -9,7 +9,7 @@ import { zameenConfig } from "@/lib/zameen";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, PageHeader } from "@/components/ui";
 import { BookmarkMaker, OwnersForm } from "./zameen-client";
-import { saveDefaultOwner, uploadZameenFile } from "./actions";
+import { getMissingPhotos, saveDefaultOwner, uploadZameenFile } from "./actions";
 
 export const metadata = { title: "Zameen sync · Inventory" };
 
@@ -32,6 +32,7 @@ export default async function ZameenSyncPage() {
     db.unit.groupBy({ by: ["purpose"], where: { externalSource: "zameen", offPortalAt: null }, _count: true }),
   ]);
   const gone = await db.unit.count({ where: { externalSource: "zameen", offPortalAt: { not: null } } });
+  const noPhoto = await db.unit.count({ where: { externalSource: "zameen", images: { none: {} } } });
   const n = (p: string) => counts.find((c) => c.purpose === p)?._count ?? 0;
 
   return (
@@ -44,6 +45,12 @@ export default async function ZameenSyncPage() {
         })}
       </div>
       <div className="space-y-4">
+        {noPhoto > 0 && (
+          <Card className="flex flex-wrap items-center gap-3 border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <span className="flex-1"><b>{noPhoto} Zameen listing{noPhoto === 1 ? "" : "s"}</b> {noPhoto === 1 ? "has" : "have"} no photo yet. AMS tries again every morning; you can start it now.</span>
+            <ActionForm action={getMissingPhotos}><SubmitButton variant="secondary" className="h-9 px-3 text-xs" pendingText="Starting…">Get missing photos</SubmitButton></ActionForm>
+          </Card>
+        )}
         <Step n={1} title="Make the “Send to AMS” bookmark (once)"><BookmarkMaker hasKey={!!cfg} /></Step>
         <Step n={2} title="By hand: on Zameen, open your agency listings and click the bookmark">
           <ol className="list-decimal space-y-1 pl-5 text-sm text-ink/85">

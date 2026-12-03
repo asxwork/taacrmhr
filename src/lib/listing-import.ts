@@ -51,25 +51,60 @@ export function portalType(v: string | null | undefined, title = ""): (typeof UN
 
 const intOf = (v: string | number | null | undefined) => { const n = typeof v === "number" ? v : parseInt(String(v ?? "").replace(/\D/g, ""), 10); return Number.isFinite(n) && n > 0 && n < 100 ? n : null; };
 
-/** Downloads up to 15 photos into the listing (images already there are kept). */
-async function addPhotosFromUrls(unitId: string, urls: string[]) {
-  let order = await db.unitImage.count({ where: { unitId } });
-  if (order) return 0;
-  let n = 0;
-  for (const url of [...new Set(urls)].slice(0, 15)) {
+/** One photo, tried twice (a slow or busy portal server often answers the second time). */
+async function fetchPhoto(url: string) {
+  for (let i = 0; i < 2; i++) {
     try {
-      if (!/^https:\/\//i.test(url)) continue;
-      const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (AMS listing sync)" }, signal: AbortSignal.timeout(15_000) });
-      if (!r.ok) continue;
-      const buf = Buffer.from(await r.arrayBuffer());
-      if (buf.length < 2000 || buf.length > 8_000_000) continue;
-      const saved = await saveUpload(new File([buf], "photo.jpg"), `units/${unitId}`, { maxBytes: 8_000_000 });
-      if ("error" in saved) continue;
-      await db.unitImage.create({ data: { unitId, path: saved.path, sortOrder: order++ } });
-      n++;
-    } catch { /* skip this photo */ }
+      const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (AMS listing sync)", Accept: "image/*" }, signal: AbortSignal.timeout(20_000) });
+      if (r.ok) { const buf = Buffer.from(await r.arrayBuffer()); if (buf.length >= 2000 && buf.length <= 8_000_000) return buf; }
+    } catch { /* try again */ }
   }
-  return n;
+  return null;
+}
+
+/**
+ * Downloads up to 12 photos into a listing, 4 at a time. A listing with photos is left alone, except a portal
+ * listing with only its cover photo when the full set is now known: the cover is replaced by all its photos.
+ */
+async function addPhotosFromUrls(unitId: string, urls: string[]) {
+  const list = [...new Set(urls)].filter((u) => /^https:\/\//i.test(u)).slice(0, 12);
+  const have = await db.unitImage.findMany({ where: { unitId }, select: { id: true, path: true } });
+  if (have.length) {
+    const unit = await db.unit.findUnique({ where: { id: unitId }, select: { externalSource: true } });
+    if (!(unit?.externalSource && have.length === 1 && list.length > 1)) return 0;
+  }
+  const got: { i: number; path: string }[] = [];
+  for (let s = 0; s < list.length; s += 4) {
+    await Promise.all(list.slice(s, s + 4).map(async (url, k) => {
+      const buf = await fetchPhoto(url);
+      if (!buf) return;
+      const saved = await saveUpload(new File([new Uint8Array(buf)], "photo.jpg"), `units/${unitId}`, { maxBytes: 8_000_000 });
+      if (!("error" in saved)) got.push({ i: s + k, path: saved.path });
+    }));
+  }
+  got.sort((a, b) => a.i - b.i);
+  if (have.length && got.length > have.length) {
+    await db.unitImage.deleteMany({ where: { id: { in: have.map((h) => h.id) } } });
+    const { deleteUpload } = await import("./files");
+    for (const h of have) await deleteUpload(h.path).catch(() => {});
+  } else if (have.length) {
+    const { deleteUpload } = await import("./files");
+    for (const g of got) await deleteUpload(g.path).catch(() => {});
+    return 0;
+  }
+  for (const [order, g] of got.entries()) await db.unitImage.create({ data: { unitId, path: g.path, sortOrder: order } });
+  return got.length;
+}
+
+/** Listings from a portal that still have no photos: tried again from their saved photo links (button + daily job). */
+export async function retryMissingPhotos(limit = 60) {
+  const units = (await db.unit.findMany({ where: { externalPhotos: { not: null } }, select: { id: true, externalPhotos: true, _count: { select: { images: true } } }, take: 2000 }))
+    .filter((u) => { try { const n = (JSON.parse(u.externalPhotos ?? "[]") as string[]).length; return u._count.images === 0 || (u._count.images === 1 && n > 1); } catch { return false; } }).slice(0, limit);
+  let fixed = 0;
+  for (const u of units) {
+    try { const urls = JSON.parse(u.externalPhotos ?? "[]") as string[]; if (urls.length && (await addPhotosFromUrls(u.id, urls))) fixed++; } catch { /* next */ }
+  }
+  return { tried: units.length, fixed, left: await db.unit.count({ where: { externalPhotos: { not: null }, images: { none: {} } } }) };
 }
 
 /**
@@ -92,6 +127,7 @@ export async function upsertListing(src: "excel" | "zameen", l: ListingIn, opts:
     title, purpose, listingType: purpose === "rent" ? "rental" : "resale", type, price, size, sizeUnit,
     bedrooms: intOf(l.beds), bathrooms: intOf(l.baths), area, address: (l.address ?? "").trim().slice(0, 300) || null,
     externalSource: src, externalId, externalUrl: l.externalUrl ?? null, syncedAt: new Date(), offPortalAt: null,
+    ...(l.images?.length && { externalPhotos: JSON.stringify([...new Set(l.images)].slice(0, 12)) }),
     ...(l.lat != null && l.lng != null && { lat: l.lat, lng: l.lng }),
     ...(l.ownerName && { propertyOwner: l.ownerName.slice(0, 120) }), ...(l.ownerPhone && { propertyOwnerPhone: l.ownerPhone.slice(0, 40) }),
   };

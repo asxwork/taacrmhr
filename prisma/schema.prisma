@@ -575,6 +575,8 @@ model Unit {
   offPortalAt        DateTime?
   /// "Still available?" asked to the agent (stale listing reminder).
   staleAskedAt       DateTime?
+  /// Photo links from the portal (JSON list): photos that couldn't be downloaded yet are tried again from these.
+  externalPhotos     String? // @text
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
   images             UnitImage[]
