@@ -15,6 +15,8 @@ import { ProofInputs } from "../../proof-inputs";
 import { addProof, decideEntry, deleteProof, makeBill, rereadBills, verifyEntry } from "../../actions";
 import { CopyButton } from "@/components/copy-button";
 import { disabledFeatures } from "@/lib/features";
+import { EntryQuestions } from "@/components/finance/entry-questions";
+import { canAsk } from "../../query-actions";
 
 export const metadata = { title: "Entry · Finance" };
 const isImage = (p: string) => /\.(jpe?g|png|webp|gif|heic)$/i.test(p);
@@ -177,6 +179,8 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
               </ActionForm>
             )}
           </Card>
+
+          {!(await disabledFeatures()).has("fin-queries") && <EntryQuestions entryId={e.id} userId={user.id} canAsk={await canAsk(user)} />}
 
           {e.proofs.length > 0 && !(await disabledFeatures()).has("fin-billtext") && (
             <Card className="p-5">

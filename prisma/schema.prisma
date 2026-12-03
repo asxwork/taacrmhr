@@ -3129,3 +3129,31 @@ model DealDocument {
 
   @@index([dealId])
 }
+
+/// The boss (or an approver) asks about an expense — when, why, the bill — and the person who entered it answers.
+model FinQuery {
+  id          String         @id @default(cuid())
+  entryId     String
+  askedById   String
+  /// The person asked (usually who entered the expense).
+  askedToId   String?
+  question    String // @text
+  status      String         @default("open") // open | answered | closed
+  createdAt   DateTime       @default(now())
+  closedAt    DateTime?
+  replies     FinQueryReply[]
+
+  @@index([entryId])
+  @@index([status])
+}
+
+model FinQueryReply {
+  id        String   @id @default(cuid())
+  queryId   String
+  query     FinQuery @relation(fields: [queryId], references: [id], onDelete: Cascade)
+  userId    String
+  body      String // @text
+  createdAt DateTime @default(now())
+
+  @@index([queryId])
+}

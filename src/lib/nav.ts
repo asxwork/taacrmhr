@@ -424,6 +424,8 @@ export const APPS: AppDef[] = [
         label: "Home", icon: "chart",
         items: [
           { href: "/finance", label: "Dashboard", icon: "chart", module: "finance" },
+          { href: "/finance/report", label: "Detailed report", icon: "pie", module: "finance" },
+          { href: "/finance/questions", label: "Questions", icon: "chatplus", module: "finance" },
           { href: "/finance/quick", label: "Add expense (phone)", icon: "plus", module: "finance", action: "create" },
           { href: "/finance/entries", label: "Entries", icon: "receipt", module: "finance" },
           { href: "/finance/approvals", label: "Approvals", icon: "check", module: "finance", action: "approve" },
@@ -528,6 +530,7 @@ export const APPS: AppDef[] = [
       ] },
       { label: "Finance", items: [
         { href: "/finance", label: "Finance dashboard", icon: "wallet", module: "finance" },
+        { href: "/finance/report", label: "Finance report", icon: "pie", module: "finance" },
         { href: "/finance/boss", label: "Boss view", icon: "crown", module: "finance.boss" },
         { href: "/finance/pnl", label: "Profit & loss", icon: "scale", module: "finance.pnl" },
         { href: "/finance/forecast", label: "Cash forecast", icon: "timer", module: "finance.forecast" },

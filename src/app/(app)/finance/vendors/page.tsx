@@ -27,7 +27,7 @@ export default async function Vendors({ searchParams }: { searchParams: Promise<
   const owed = await db.finPayable.groupBy({ by: ["party"], where: { status: "open" }, _sum: { amount: true }, _count: true, orderBy: { _sum: { amount: "desc" } } });
   const statement = sp.party ? await Promise.all([
     db.finPayable.findMany({ where: { party: sp.party, status: { not: "cancelled" } }, orderBy: { billDate: "desc" } }),
-    db.finEntry.findMany({ where: { party: sp.party, kind: "expense", status: "approved" }, orderBy: { date: "desc" }, take: 50 }),
+    db.finEntry.findMany({ where: { party: sp.party, kind: "expense", status: "approved" }, orderBy: { date: "asc" }, take: 200 }),
   ]) : null;
   const today = startOfDay(new Date());
   const canAdd = can(user, "finance.vendors", "create");

@@ -3,8 +3,9 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 
 export const SORTS: Record<string, [string, Prisma.FinEntryOrderByWithRelationInput[]]> = {
-  "": ["Newest first", [{ date: "desc" }, { createdAt: "desc" }]],
-  oldest: ["Oldest first", [{ date: "asc" }, { createdAt: "asc" }]],
+  // Oldest first by default (owner's request); a saved "oldest" view falls back to this too.
+  "": ["Oldest first", [{ date: "asc" }, { createdAt: "asc" }]],
+  newest: ["Newest first", [{ date: "desc" }, { createdAt: "desc" }]],
   amount_desc: ["Amount: high to low", [{ amount: "desc" }]],
   amount_asc: ["Amount: low to high", [{ amount: "asc" }]],
   added: ["Recently added", [{ createdAt: "desc" }]],

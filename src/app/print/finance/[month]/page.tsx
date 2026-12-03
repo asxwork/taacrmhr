@@ -29,7 +29,7 @@ export default async function FinanceReport({ params, searchParams }: { params: 
     db.finEntry.groupBy({ by: ["categoryId"], where: companyExpense({ date: { gte: yFrom, lte: mTo } }), _sum: { amount: true } }),
     db.finEntry.aggregate({ where: companyExpense({ date: { gte: pFrom, lte: pTo } }), _sum: { amount: true } }),
     // Each expense listed (private holders' lines only for boss view; the category totals above still count them).
-    db.finEntry.findMany({ where: { AND: [companyExpense({ date: { gte: mFrom, lte: mTo } }), ...(privateHidden(user) ? [privateHidden(user)!] : [])] }, include: { account: true, proofs: { take: 1 } }, orderBy: { amount: "desc" } }),
+    db.finEntry.findMany({ where: { AND: [companyExpense({ date: { gte: mFrom, lte: mTo } }), ...(privateHidden(user) ? [privateHidden(user)!] : [])] }, include: { account: true, proofs: { take: 1 } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] }),
     seePersonal ? db.finEntry.findMany({ where: { status: "approved", kind: "expense", personal: true, date: { gte: mFrom, lte: mTo } }, orderBy: { date: "asc" } }) : [],
     balances(mTo),
     db.setting.findUnique({ where: { key: "company.name" } }),

@@ -50,6 +50,7 @@ export default async function FinanceDashboard({ searchParams }: { searchParams:
     return r;
   }),
   ]);
+  const myQuestions = await db.finQuery.count({ where: { askedToId: user.id, status: "open" } });
   const sumFor = (rows: { categoryId: string | null; _sum: { amount: number | null } }[], ids: string[]) => rows.filter((r) => r.categoryId && ids.includes(r.categoryId)).reduce((s, r) => s + (r._sum.amount ?? 0), 0);
   const spentMonth = monthByCat.reduce((s, r) => s + (r._sum.amount ?? 0), 0);
   const spentYear = yearByCat.reduce((s, r) => s + (r._sum.amount ?? 0), 0);
@@ -63,7 +64,7 @@ export default async function FinanceDashboard({ searchParams }: { searchParams:
   return (
     <>
       <PageHeader title="Finance" description="Where the money went, who spent it, and who holds what."
-        actions={<div className="flex flex-wrap items-center gap-2">{offices.length > 0 && !financeLimit(user) && <OfficeSwitch offices={offices} value={sp.office} base={`/finance?month=${mk(month)}`} />}{!financeLimit(user) && <ReportButtons month={mk(month)} />}<div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1">
+        actions={<div className="flex flex-wrap items-center gap-2">{offices.length > 0 && !financeLimit(user) && <OfficeSwitch offices={offices} value={sp.office} base={`/finance?month=${mk(month)}`} />}<Link href={`/finance/report?month=${mk(month)}`} className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Detailed report</Link>{!financeLimit(user) && <ReportButtons month={mk(month)} />}<div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1">
           <Link href={nav(subMonths(month, 1))} aria-label="Previous month" className="rounded-md p-1.5 text-muted hover:bg-canvas"><ChevronLeft className="size-4" /></Link>
           <span className="min-w-28 text-center text-sm font-medium">{format(month, "MMMM yyyy")}</span>
           <Link href={nav(addMonths(month, 1))} aria-label="Next month" className="rounded-md p-1.5 text-muted hover:bg-canvas"><ChevronRight className="size-4" /></Link>
@@ -90,6 +91,11 @@ export default async function FinanceDashboard({ searchParams }: { searchParams:
           <Wallet className="size-5 shrink-0" /><span className="flex-1"><b>{h.name} is low on cash: {pkr(h.balance)}</b> (alert below {pkr(h.lowAlert!)}). Request or approve a top-up.</span><ChevronRight className="size-4" />
         </Link>
       ))}
+      {myQuestions > 0 && (
+        <Link href="/finance/questions" className="mb-3 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100">
+          <Clock className="size-5 shrink-0" /><span className="flex-1"><b>{myQuestions} question{myQuestions === 1 ? "" : "s"} about expenses you entered</b> {myQuestions === 1 ? "is" : "are"} waiting for your answer.</span><ChevronRight className="size-4" />
+        </Link>
+      )}
       {pendingApproval._count > 0 && (
         <Link href="/finance/approvals" className="mb-3 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100">
           <Clock className="size-5 shrink-0" /><span className="flex-1"><b>{pendingApproval._count} expense{pendingApproval._count === 1 ? "" : "s"} ({pkr(pendingApproval._sum.amount ?? 0)}) waiting for approval.</b> They don&apos;t count until approved.</span><ChevronRight className="size-4" />
