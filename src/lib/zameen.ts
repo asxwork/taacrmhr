@@ -75,7 +75,7 @@ export function toListing(z: ZListing): ListingIn {
     externalId: z.id ?? null, externalUrl: z.url ?? null, title: z.title ?? null, price: z.price ?? null,
     purpose: /rent/i.test(z.purpose ?? "") ? "rent" : "sale", type: z.type ?? null, size: sizeText, beds: z.beds ?? null, baths: z.baths ?? null,
     area: specific.at(-1) ?? null, address: [...locs].reverse().join(", ") || null, description: z.description ?? null,
-    images: (z.photos ?? []).filter((u) => /^https:\/\/media\.zameen\.com\//.test(u)).slice(0, 12), lat: z.lat ?? null, lng: z.lng ?? null,
+    images: (z.photos ?? []).filter((u) => /^https:\/\/media\.zameen\.com\//.test(u)).slice(0, 30), lat: z.lat ?? null, lng: z.lng ?? null,
   };
 }
 

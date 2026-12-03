@@ -42,7 +42,7 @@ const READ_SRC = String.raw`async function (DEEP) {
   }
   function fromHit(h, links) {
     var id = String(h.externalID);
-    var photos = (h.photoIDs || []).map(photo);
+    var photos = (h.photoIDs || (h.photos || []).map(function (x) { return x.id; })).filter(Boolean).map(photo);
     if (!photos.length && h.coverPhoto && h.coverPhoto.id) photos = [photo(h.coverPhoto.id)];
     return {
       id: id, url: links[id], title: h.title, price: h.price, purpose: h.purpose,
@@ -70,7 +70,7 @@ const READ_SRC = String.raw`async function (DEEP) {
         sizeText: (t.match(/[\d.,]+\s*(Marla|Kanal|Sq\.?\s*Yd\.?|Sq\.?\s*Ft\.?)/i) || [])[0],
         beds: beds && beds.textContent, baths: baths && baths.textContent,
         locs: [((card.querySelector('[aria-label*="Location"]') || {}).textContent || '').trim()],
-        photos: shots.filter(function (u, i) { return shots.indexOf(u) === i; }).slice(0, 12),
+        photos: shots.filter(function (u, i) { return shots.indexOf(u) === i; }).slice(0, 30),
         purpose: /Rentals/i.test(location.pathname) ? 'for-rent' : 'for-sale'
       });
     });
@@ -110,7 +110,7 @@ const READ_SRC = String.raw`async function (DEEP) {
         var d = findById(grab(h2, 'window.state'), l.id, 0);
         if (d) {
           if (d.description) l.description = d.description;
-          if (d.photos && d.photos.length) l.photos = d.photos.map(function (x) { return photo(x.externalID || x.id); });
+          if (d.photos && d.photos.length) l.photos = d.photos.map(function (x) { return photo(x.id || x.externalID); }).filter(function (u) { return !/undefined/.test(u); });
         }
       } catch (e) {}
       await sleep(700);

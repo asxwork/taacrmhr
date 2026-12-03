@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { can, scopeFor } from "@/lib/permissions";
 import { assignableUsers } from "@/lib/crm";
+import { listingsMissingPhotos } from "@/lib/listing-import";
 import { zameenConfig } from "@/lib/zameen";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, PageHeader } from "@/components/ui";
@@ -33,6 +34,7 @@ export default async function ZameenSyncPage() {
   ]);
   const gone = await db.unit.count({ where: { externalSource: "zameen", offPortalAt: { not: null } } });
   const noPhoto = await db.unit.count({ where: { externalSource: "zameen", images: { none: {} } } });
+  const partPhotos = (await listingsMissingPhotos()).length;
   const n = (p: string) => counts.find((c) => c.purpose === p)?._count ?? 0;
 
   return (
@@ -45,9 +47,9 @@ export default async function ZameenSyncPage() {
         })}
       </div>
       <div className="space-y-4">
-        {noPhoto > 0 && (
+        {(noPhoto > 0 || partPhotos > 0) && (
           <Card className="flex flex-wrap items-center gap-3 border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            <span className="flex-1"><b>{noPhoto} Zameen listing{noPhoto === 1 ? "" : "s"}</b> {noPhoto === 1 ? "has" : "have"} no photo yet. AMS tries again every morning; you can start it now.</span>
+            <span className="flex-1"><b>{Math.max(noPhoto, partPhotos)} Zameen listing{Math.max(noPhoto, partPhotos) === 1 ? "" : "s"}</b> {Math.max(noPhoto, partPhotos) === 1 ? "is" : "are"} missing photos ({noPhoto} with none yet). AMS tries again every morning; you can start it now.</span>
             <ActionForm action={getMissingPhotos}><SubmitButton variant="secondary" className="h-9 px-3 text-xs" pendingText="Starting…">Get missing photos</SubmitButton></ActionForm>
           </Card>
         )}

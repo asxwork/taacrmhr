@@ -62,49 +62,73 @@ async function fetchPhoto(url: string) {
   return null;
 }
 
+export const MAX_LISTING_PHOTOS = 30;
+
 /**
- * Downloads up to 12 photos into a listing, 4 at a time. A listing with photos is left alone, except a portal
- * listing with only its cover photo when the full set is now known: the cover is replaced by all its photos.
+ * Brings a listing's photos up to date with the portal: every portal photo not downloaded yet is added (up to 30,
+ * 4 at a time), photos added in AMS are kept. Older copies saved before AMS remembered each photo's link are replaced
+ * once the full set has downloaded. Returns how many photos were added.
  */
 async function addPhotosFromUrls(unitId: string, urls: string[]) {
-  const list = [...new Set(urls)].filter((u) => /^https:\/\//i.test(u)).slice(0, 12);
-  const have = await db.unitImage.findMany({ where: { unitId }, select: { id: true, path: true } });
-  if (have.length) {
-    const unit = await db.unit.findUnique({ where: { id: unitId }, select: { externalSource: true } });
-    if (!(unit?.externalSource && have.length === 1 && list.length > 1)) return 0;
-  }
-  const got: { i: number; path: string }[] = [];
-  for (let s = 0; s < list.length; s += 4) {
-    await Promise.all(list.slice(s, s + 4).map(async (url, k) => {
+  const list = [...new Set(urls)].filter((u) => /^https:\/\//i.test(u)).slice(0, MAX_LISTING_PHOTOS);
+  if (!list.length) return 0;
+  const [have, unit] = await Promise.all([
+    db.unitImage.findMany({ where: { unitId }, select: { id: true, path: true, sourceUrl: true, sortOrder: true } }),
+    db.unit.findUnique({ where: { id: unitId }, select: { externalSource: true } }),
+  ]);
+  const known = new Set(have.map((h) => h.sourceUrl).filter(Boolean));
+  // Copies from before each photo's link was kept (portal listings only): replaced by the full set.
+  const legacy = unit?.externalSource && !known.size ? have.filter((h) => !h.sourceUrl) : [];
+  if (!unit?.externalSource && have.length) return 0; // a listing typed in AMS keeps its own photos
+  const todo = list.map((url, i) => ({ url, i })).filter((x) => !known.has(x.url));
+  if (!todo.length || (legacy.length && legacy.length >= list.length)) return 0;
+  const got: { i: number; url: string; path: string }[] = [];
+  for (let s = 0; s < todo.length; s += 4) {
+    await Promise.all(todo.slice(s, s + 4).map(async ({ url, i }) => {
       const buf = await fetchPhoto(url);
       if (!buf) return;
       const saved = await saveUpload(new File([new Uint8Array(buf)], "photo.jpg"), `units/${unitId}`, { maxBytes: 8_000_000 });
-      if (!("error" in saved)) got.push({ i: s + k, path: saved.path });
+      if (!("error" in saved)) got.push({ i, url, path: saved.path });
     }));
   }
-  got.sort((a, b) => a.i - b.i);
-  if (have.length && got.length > have.length) {
-    await db.unitImage.deleteMany({ where: { id: { in: have.map((h) => h.id) } } });
+  if (!got.length) return 0;
+  if (legacy.length) {
+    if (got.length <= legacy.length) { const { deleteUpload } = await import("./files"); for (const g of got) await deleteUpload(g.path).catch(() => {}); return 0; }
+    await db.unitImage.deleteMany({ where: { id: { in: legacy.map((h) => h.id) } } });
     const { deleteUpload } = await import("./files");
-    for (const h of have) await deleteUpload(h.path).catch(() => {});
-  } else if (have.length) {
-    const { deleteUpload } = await import("./files");
-    for (const g of got) await deleteUpload(g.path).catch(() => {});
-    return 0;
+    for (const h of legacy) await deleteUpload(h.path).catch(() => {});
   }
-  for (const [order, g] of got.entries()) await db.unitImage.create({ data: { unitId, path: g.path, sortOrder: order } });
+  // Portal order first (cover = first photo), then photos added in AMS.
+  for (const g of got) await db.unitImage.create({ data: { unitId, path: g.path, sourceUrl: g.url, sortOrder: g.i } });
+  const own = have.filter((h) => !h.sourceUrl && !legacy.includes(h));
+  for (const [k, h] of own.entries()) await db.unitImage.update({ where: { id: h.id }, data: { sortOrder: MAX_LISTING_PHOTOS + k } });
   return got.length;
 }
 
-/** Listings from a portal that still have no photos: tried again from their saved photo links (button + daily job). */
+/** Portal listings missing some of their portal photos (none, or only some of them downloaded). */
+export async function listingsMissingPhotos() {
+  return (await db.unit.findMany({ where: { externalPhotos: { not: null } }, select: { id: true, externalPhotos: true, images: { select: { sourceUrl: true } } }, take: 5000 }))
+    .flatMap((u) => {
+      try {
+        const urls = (JSON.parse(u.externalPhotos ?? "[]") as string[]).slice(0, MAX_LISTING_PHOTOS);
+        const got = new Set(u.images.map((i) => i.sourceUrl).filter(Boolean));
+        // Older copies without links count as done only when there are as many as the portal has.
+        const missing = got.size ? urls.some((x) => !got.has(x)) : u.images.length < urls.length;
+        return missing ? [{ id: u.id, urls, empty: !u.images.length }] : [];
+      } catch { return []; }
+    });
+}
+
+/** Downloads the photos portal listings are still missing (button, System health + daily job). Empty ones first. */
 export async function retryMissingPhotos(limit = 60) {
-  const units = (await db.unit.findMany({ where: { externalPhotos: { not: null } }, select: { id: true, externalPhotos: true, _count: { select: { images: true } } }, take: 2000 }))
-    .filter((u) => { try { const n = (JSON.parse(u.externalPhotos ?? "[]") as string[]).length; return u._count.images === 0 || (u._count.images === 1 && n > 1); } catch { return false; } }).slice(0, limit);
+  const all = await listingsMissingPhotos();
+  // Empty listings first, the rest in random order so a photo Zameen removed doesn't hold up the others.
+  const units = [...all.filter((u) => u.empty), ...all.filter((u) => !u.empty).sort(() => Math.random() - 0.5)].slice(0, limit);
   let fixed = 0;
   for (const u of units) {
-    try { const urls = JSON.parse(u.externalPhotos ?? "[]") as string[]; if (urls.length && (await addPhotosFromUrls(u.id, urls))) fixed++; } catch { /* next */ }
+    try { if (await addPhotosFromUrls(u.id, u.urls)) fixed++; } catch { /* next */ }
   }
-  return { tried: units.length, fixed, left: await db.unit.count({ where: { externalPhotos: { not: null }, images: { none: {} } } }) };
+  return { tried: units.length, fixed, left: (await listingsMissingPhotos()).length };
 }
 
 /**
@@ -127,7 +151,7 @@ export async function upsertListing(src: "excel" | "zameen", l: ListingIn, opts:
     title, purpose, listingType: purpose === "rent" ? "rental" : "resale", type, price, size, sizeUnit,
     bedrooms: intOf(l.beds), bathrooms: intOf(l.baths), area, address: (l.address ?? "").trim().slice(0, 300) || null,
     externalSource: src, externalId, externalUrl: l.externalUrl ?? null, syncedAt: new Date(), offPortalAt: null,
-    ...(l.images?.length && { externalPhotos: JSON.stringify([...new Set(l.images)].slice(0, 12)) }),
+    ...(l.images?.length && { externalPhotos: JSON.stringify([...new Set(l.images)].slice(0, MAX_LISTING_PHOTOS)) }),
     ...(l.lat != null && l.lng != null && { lat: l.lat, lng: l.lng }),
     ...(l.ownerName && { propertyOwner: l.ownerName.slice(0, 120) }), ...(l.ownerPhone && { propertyOwnerPhone: l.ownerPhone.slice(0, 40) }),
   };

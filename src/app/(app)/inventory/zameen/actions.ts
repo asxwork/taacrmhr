@@ -32,15 +32,15 @@ export async function saveDefaultOwner(fd: FormData) {
   revalidatePath("/inventory/zameen");
 }
 
-/** Listings with no photos yet: download them again from their saved photo links (in the background). */
+/** Listings missing some or all of their photos: downloaded again from their saved photo links (in the background). */
 export async function getMissingPhotos(_: FormState, _fd: FormData): Promise<FormState> {
   void _fd;
   const user = await manager();
   if (!user) return { error: "Not allowed." };
   const { db } = await import("@/lib/db");
-  const left = await db.unit.count({ where: { externalPhotos: { not: null }, images: { none: {} } } });
+  const left = (await (await import("@/lib/listing-import")).listingsMissingPhotos()).length;
   const none = await db.unit.count({ where: { externalSource: "zameen", externalPhotos: null, images: { none: {} } } });
-  if (!left) return { ok: true, message: none ? `${none} Zameen listing(s) have no photo links saved yet: run Send to AMS once more (choose full details) and their photos come in.` : "Every Zameen listing has its photos." };
+  if (!left) return { ok: true, message: none ? `${none} Zameen listing(s) have no photo links saved yet: run Send to AMS once more (choose full details) and their photos come in.` : "Every Zameen listing has all its photos." };
   const { inBackground } = await import("@/lib/notify");
   inBackground(async () => { const { retryMissingPhotos } = await import("@/lib/listing-import"); await retryMissingPhotos(300); });
   revalidatePath("/inventory");

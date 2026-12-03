@@ -6,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -81,10 +81,10 @@ model User {
   @@index([managerId])
   permissionOverrides UserPermission[]
   /// Two-step login: authenticator key (encrypted) and whether it's switched on.
-  totpSecret  String? // @text
+  totpSecret  String? @db.Text // @text
   totpEnabled Boolean @default(false)
   /// One-time backup codes for a lost phone (encrypted, comma-separated; each works once).
-  totpRecovery String? // @text
+  totpRecovery String? @db.Text // @text
 }
 
 model Role {
@@ -148,7 +148,7 @@ model AuditLog {
   action    String
   entity    String
   entityId  String?
-  summary   String // @text
+  summary   String @db.Text // @text
   createdAt DateTime @default(now())
 
   @@index([entity, entityId])
@@ -160,7 +160,7 @@ model Notification {
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   title     String
-  body      String? // @text
+  body      String? @db.Text // @text
   link      String?
   /// crm | hr | finance | system (worked out from the link when not given)
   category  String    @default("system")
@@ -178,7 +178,7 @@ model Notification {
 
 model Setting {
   key   String @id
-  value String // @text
+  value String @db.Text // @text
 }
 
 // ─── CRM config ──────────────────────────────────────────────
@@ -241,7 +241,7 @@ model Stage {
 model Lead {
   id              String      @id @default(cuid())
   /// Values of the company's own lead fields (Settings → CRM → Lead fields), JSON { fieldId: value }.
-  customData      String? // @text
+  customData      String? @db.Text // @text
   /// Permanent, ever-increasing number shown as the lead ID. Never reused, even after deletes.
   number          Int?
   name            String
@@ -253,7 +253,7 @@ model Lead {
   source          LeadSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
   campaign        String?
   /// Where exactly the lead came from, e.g. the Zameen ad title or the Facebook form.
-  sourceInfo      String? // @text
+  sourceInfo      String? @db.Text // @text
   projectId       String?
   /// A project typed in (or imported) that is not in the Inventory list; projectId wins when both are set.
   projectName     String?
@@ -262,8 +262,8 @@ model Lead {
   unitId          String?
   unit            Unit?       @relation("LeadUnit", fields: [unitId], references: [id], onDelete: SetNull)
   /// All phone numbers / emails as JSON [{type, value}]; phone/phone2/email hold the first ones for search and duplicates.
-  phones          String? // @text
-  emails          String? // @text
+  phones          String? @db.Text // @text
+  emails          String? @db.Text // @text
   /// Set by the Reshuffle automation (fresh start with a new agent).
   reshuffledAt    DateTime?
   reshuffleCount  Int         @default(0)
@@ -272,7 +272,7 @@ model Lead {
   location        String?
   budgetMin       Float?
   budgetMax       Float?
-  notes           String? // @text
+  notes           String? @db.Text // @text
   statusId        String
   status          LeadStatus  @relation(fields: [statusId], references: [id])
   ownerId         String?
@@ -316,7 +316,7 @@ model Company {
   email      String?
   industry   String?
   address    String?
-  notes      String? // @text
+  notes      String? @db.Text // @text
   ownerId    String?
   owner      User?      @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   branchId   String?
@@ -343,7 +343,7 @@ model Contact {
   company    Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
   sourceId   String?
   source     LeadSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
-  notes      String? // @text
+  notes      String? @db.Text // @text
   ownerId    String?
   owner      User?       @relation("ContactOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   branchId   String?
@@ -388,7 +388,7 @@ model Deal {
   agentSharePct    Float?
   companySharePct  Float?
   /// Other agents sharing the commission, e.g. "Ali 10%, Sara 5%".
-  otherAgents      String? // @text
+  otherAgents      String? @db.Text // @text
   downPaymentPct   Float?
   /// e.g. "60 monthly installments" or "4 yearly".
   installmentPlan  String?
@@ -400,7 +400,7 @@ model Deal {
   /// The Finance expense recorded when the commission was released to the agent.
   commissionEntryId    String?
   lostReason     String?
-  notes          String? // @text
+  notes          String? @db.Text // @text
   ownerId        String?
   owner          User?        @relation("DealOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   branchId       String?
@@ -439,7 +439,7 @@ model Activity {
   id          String    @id @default(cuid())
   type        String
   subject     String
-  body        String? // @text
+  body        String? @db.Text // @text
   dueAt       DateTime?
   doneAt      DateTime?
   leadId      String?
@@ -482,7 +482,7 @@ model Project {
   city              String         @default("Karachi")
   kind              String         @default("residential") // residential | commercial | mixed
   status            String         @default("active") // upcoming | active | completed
-  description       String? // @text
+  description       String? @db.Text // @text
   /// Default payment plan offered for this project
   planDownPct       Float?
   planInstallments  Int?
@@ -551,7 +551,7 @@ model Unit {
   lng                Float?
   propertyOwner      String?
   propertyOwnerPhone String?
-  notes              String? // @text
+  notes              String? @db.Text // @text
   ownerId            String?
   owner              User?       @relation("UnitOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   branchId           String?
@@ -569,14 +569,14 @@ model Unit {
   /// Imported listings: zameen | excel; their id and link on the portal (re-syncs update instead of duplicating).
   externalSource     String?
   externalId         String?
-  externalUrl        String? // @text
+  externalUrl        String? @db.Text // @text
   syncedAt           DateTime?
   /// Not seen in the last portal sync (removed or sold there).
   offPortalAt        DateTime?
   /// "Still available?" asked to the agent (stale listing reminder).
   staleAskedAt       DateTime?
   /// Photo links from the portal (JSON list): photos that couldn't be downloaded yet are tried again from these.
-  externalPhotos     String? // @text
+  externalPhotos     String? @db.Text // @text
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
   images             UnitImage[]
@@ -600,6 +600,8 @@ model UnitImage {
   unit      Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
   path      String
   sortOrder Int      @default(0)
+  /// The portal photo this is a copy of (Zameen); empty for photos added in AMS.
+  sourceUrl String? @db.Text // @text
   createdAt DateTime @default(now())
 }
 
@@ -651,7 +653,7 @@ model EmailLog {
   id        String   @id @default(cuid())
   to        String
   subject   String
-  body      String // @text
+  body      String @db.Text // @text
   status    String
   error     String?
   userId    String?
@@ -674,7 +676,7 @@ model ApiConnection {
   /// Source given to its leads when the payload names none.
   sourceId    String?
   /// Round-robin pool (comma-separated user ids); empty = the main rotation in Settings → Integrations.
-  assigneeIds String? // @text
+  assigneeIds String? @db.Text // @text
   active      Boolean   @default(true)
   leadCount   Int       @default(0)
   lastUsedAt  DateTime?
@@ -685,7 +687,7 @@ model WebhookLog {
   id        String   @id @default(cuid())
   source    String
   status    String
-  summary   String // @text
+  summary   String @db.Text // @text
   leadId    String?
   createdAt DateTime @default(now())
 
@@ -753,7 +755,7 @@ model Employee {
   accountTitle      String?
   accountNumber     String?
   /// Values of HR-defined custom fields (System Settings → Custom Fields), JSON { fieldId: value }.
-  customData        String? // @text
+  customData        String? @db.Text // @text
   ntn               String?
   photo             String?
   grade             String?
@@ -769,7 +771,7 @@ model Employee {
   isFinalAuthority  Boolean                 @default(false)
   isLineManager     Boolean                 @default(false)
   /// Comma-separated group names (e.g. "Sales team, Marketing").
-  groups            String? // @text
+  groups            String? @db.Text // @text
   /// Final approver for this employee's requests, when not the line manager.
   finalAuthorityId  String?
   joiningDate       DateTime
@@ -863,7 +865,7 @@ model EmployeeQualification {
   from        DateTime?
   to          DateTime?
   grade       String?
-  notes       String? // @text
+  notes       String? @db.Text // @text
   createdAt   DateTime  @default(now())
 
   @@index([employeeId, kind])
@@ -891,12 +893,12 @@ model Policy {
   id          String      @id @default(cuid())
   title       String
   category    String      @default("General")
-  body        String? // @text
+  body        String? @db.Text // @text
   filePath    String?
   version     Int         @default(1)
   status      String      @default("draft")
   audience    String      @default("all")
-  audienceIds String? // @text
+  audienceIds String? @db.Text // @text
   requireAck  Boolean     @default(true)
   publishedAt DateTime?
   createdById String?
@@ -925,7 +927,7 @@ model LetterTemplate {
   id        String           @id @default(cuid())
   name      String
   category  String           @default("other")
-  body      String // @text
+  body      String @db.Text // @text
   active    Boolean          @default(true)
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
@@ -940,7 +942,7 @@ model EmployeeLetter {
   templateId String?
   template   LetterTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   title      String
-  body       String // @text
+  body       String @db.Text // @text
   issuedById String?
   issuedAt   DateTime        @default(now())
   /// E-signature: HR asks the employee to sign; they read it in My Space → Documents and sign (drawn signature,
@@ -965,13 +967,13 @@ model LeadField {
   id         String   @id @default(cuid())
   label      String
   kind       String   @default("text")
-  options    String? // @text
+  options    String? @db.Text // @text
   section    String   @default("more")
   hint       String?
   required   Boolean  @default(false)
   showInList Boolean  @default(false)
-  viewRoles  String? // @text
-  editRoles  String? // @text
+  viewRoles  String? @db.Text // @text
+  editRoles  String? @db.Text // @text
   active     Boolean  @default(true)
   sortOrder  Int      @default(0)
   createdAt  DateTime @default(now())
@@ -1003,8 +1005,8 @@ model EmailToken {
 model EngagementSurvey {
   id          String               @id @default(cuid())
   title       String
-  description String? // @text
-  questions   String // @text
+  description String? @db.Text // @text
+  questions   String @db.Text // @text
   anonymous   Boolean              @default(true)
   status      String               @default("open")
   closesAt    DateTime?
@@ -1020,7 +1022,7 @@ model EngagementResponse {
   survey        EngagementSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
   employeeId    String?
   respondentKey String
-  answers       String // @text
+  answers       String @db.Text // @text
   createdAt     DateTime         @default(now())
 
   @@unique([surveyId, respondentKey])
@@ -1036,8 +1038,8 @@ model LayoutProfile {
   roleId    String?
   appKey    String
   style     String?
-  hidden    String? // @text
-  order     String? // @text
+  hidden    String? @db.Text // @text
+  order     String? @db.Text // @text
   landing   String?
   apps      String?
   sortOrder Int      @default(0)
@@ -1056,8 +1058,8 @@ model CallCampaign {
   id          String       @id @default(cuid())
   name        String
   description String?
-  script      String? // @text
-  waMessage   String? // @text
+  script      String? @db.Text // @text
+  waMessage   String? @db.Text // @text
   maxAttempts Int          @default(3)
   /// Lead source for numbers converted to leads.
   sourceName  String?
@@ -1067,7 +1069,7 @@ model CallCampaign {
   /// (an interested caller becomes their own lead). Batches go only to agents of the matching kind.
   kind        String       @default("csr")
   /// Sheet columns kept for the record but not shown to agents (JSON list of names).
-  hiddenFields String? // @text
+  hiddenFields String? @db.Text // @text
   /// Which numbers are called first: top (file order), bottom (last row first), random, column (by orderField).
   /// Where the numbers came from / who provided them (shown to agents), e.g. "Emaar buyers list from Ahmed".
   numbersFrom String?
@@ -1116,13 +1118,13 @@ model CallTarget {
   name         String?
   phone        String
   phoneKey     String
-  extra        String? // @text
+  extra        String? @db.Text // @text
   status       String       @default("new")
   outcome      String?
   attempts     Int          @default(0)
   lastCalledAt DateTime?
   callbackAt   DateTime?
-  notes        String? // @text
+  notes        String? @db.Text // @text
   leadId       String?
   /// Row in the imported file (1, 2, 3…) and the place in the campaign's call order (see CallCampaign.callOrder).
   /// 1 = first round; 2 = given back to the CSR agent after they completed (not answered / switched off / wrong). No round after 2.
@@ -1156,7 +1158,7 @@ model CallLog {
   channel       String      @default("phone")
   outcome       String
   durationSec   Int?
-  notes         String? // @text
+  notes         String? @db.Text // @text
   startedAt     DateTime    @default(now())
   recordingPath String?
   pbxCallId     String?
@@ -1182,7 +1184,7 @@ model HrPost {
   id          String   @id @default(cuid())
   kind        String
   title       String
-  body        String? // @text
+  body        String? @db.Text // @text
   employeeId  String?
   createdById String?
   createdAt   DateTime @default(now())
@@ -1198,7 +1200,7 @@ model EmployeeEvent {
   type       String
   date       DateTime
   title      String
-  details    String? // @text
+  details    String? @db.Text // @text
   byId       String?
   createdAt  DateTime @default(now())
 
@@ -1250,7 +1252,7 @@ model ApprovalFlow {
   id     String  @id @default(cuid())
   type   String  @unique
   name   String
-  steps  String // @text
+  steps  String @db.Text // @text
   active Boolean @default(true)
 }
 
@@ -1259,8 +1261,8 @@ model ApprovalRequest {
   id          String           @id @default(cuid())
   type        String
   title       String
-  summary     String? // @text
-  payload     String // @text
+  summary     String? @db.Text // @text
+  payload     String @db.Text // @text
   status      String           @default("pending")
   step        Int              @default(0)
   employeeId  String
@@ -1407,9 +1409,9 @@ model AttendanceLog {
   date       DateTime
   kind       String // checkin | import | hr_edit | correction | delete
   source     String? // web | device | manual
-  summary    String // @text
-  before     String? // @text
-  after      String? // @text
+  summary    String @db.Text // @text
+  before     String? @db.Text // @text
+  after      String? @db.Text // @text
   byId       String?
   byName     String?
   createdAt  DateTime  @default(now())
@@ -1523,7 +1525,7 @@ model SalaryProfile {
   /// This person's commission % on deals (used when a deal has no % of its own).
   commissionPct   Float?
   currency        String    @default("PKR")
-  description     String? // @text
+  description     String? @db.Text // @text
   updatedAt       DateTime  @updatedAt
 }
 
@@ -1537,7 +1539,7 @@ model SalaryRevision {
   oldGross      Float
   newGross      Float
   effectiveFrom DateTime
-  reason        String? // @text
+  reason        String? @db.Text // @text
   status        String    @default("pending")
   approvalId    String?
   createdById   String?
@@ -1705,7 +1707,7 @@ model FinalSettlement {
   employeeId     String
   employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   lastWorkingDay DateTime
-  lines          String // @text
+  lines          String @db.Text // @text
   net            Float
   status         String    @default("approved")
   note           String?
@@ -1776,7 +1778,7 @@ model JobOpening {
   positions    Int         @default(1)
   status       String      @default("open")
   salaryRange  String?
-  description  String? // @text
+  description  String? @db.Text // @text
   createdById  String?
   createdAt    DateTime    @default(now())
   candidates   Candidate[]
@@ -1795,7 +1797,7 @@ model Candidate {
   expectedSalary  Float?
   stage           String      @default("applied")
   rating          Int?
-  notes           String? // @text
+  notes           String? @db.Text // @text
   hiredEmployeeId String?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
@@ -1813,16 +1815,16 @@ model Interview {
   mode          String    @default("onsite")
   interviewerId String?
   outcome       String?
-  feedback      String? // @text
+  feedback      String? @db.Text // @text
   /// Scheduler: length, where (office address / room) or the video link, status, when the candidate was invited,
   /// and the scorecard (JSON {criterion: 1–5}) with the interviewer's recommendation (hire | maybe | no).
   /// status: scheduled | done | cancelled | no_show
   durationMin    Int       @default(30)
   location       String?
-  meetingLink    String? // @text
+  meetingLink    String? @db.Text // @text
   status         String    @default("scheduled")
   invitedAt      DateTime?
-  scorecard      String? // @text
+  scorecard      String? @db.Text // @text
   recommendation String?
   createdAt     DateTime  @default(now())
 
@@ -1849,11 +1851,11 @@ model ProbationReview {
   employeeId     String
   employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   reviewerId     String?
-  ratings        String // @text
+  ratings        String @db.Text // @text
   overall        Float
   recommendation String
   extendMonths   Int?
-  comments       String? // @text
+  comments       String? @db.Text // @text
   status         String    @default("submitted")
   decision       String?
   decidedById    String?
@@ -1871,11 +1873,11 @@ model Appraisal {
   employeeId      String
   employee        Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   reviewerId      String?
-  goals           String? // @text
+  goals           String? @db.Text // @text
   selfRating      Int?
-  selfComments    String? // @text
+  selfComments    String? @db.Text // @text
   managerRating   Int?
-  managerComments String? // @text
+  managerComments String? @db.Text // @text
   recommendation  String? // e.g. increment %, promotion
   status          String         @default("self")
   submittedAt     DateTime?
@@ -1902,7 +1904,7 @@ model Asset {
   assignedToId String?
   assignedTo   Employee?  @relation("AssetHolder", fields: [assignedToId], references: [id], onDelete: SetNull)
   assignedAt   DateTime?
-  notes        String? // @text
+  notes        String? @db.Text // @text
   createdAt    DateTime   @default(now())
   logs         AssetLog[]
 
@@ -1935,7 +1937,7 @@ model SavedFilter {
   userId    String
   module    String
   name      String
-  query     String // @text
+  query     String @db.Text // @text
   /// Folder it's listed under in the filter menu (e.g. "Projects", "Reports"); empty = My filters.
   folder    String?
   /// Shared with everyone (made by a Super Admin / manager); otherwise only its owner sees it.
@@ -1950,7 +1952,7 @@ model Automation {
   id        String    @id @default(cuid())
   name      String
   entity    String    @default("lead")
-  config    String // @text
+  config    String @db.Text // @text
   active    Boolean   @default(true)
   runs      Int       @default(0)
   lastRunAt DateTime?
@@ -1965,7 +1967,7 @@ model SipAccount {
   id           String    @id @default(cuid())
   userId       String    @unique
   extension    String
-  secretEnc    String? // @text
+  secretEnc    String? @db.Text // @text
   enabled      Boolean   @default(true)
   presence     String? // offline | ready | ringing | talking
   presencePeer String?
@@ -2008,16 +2010,16 @@ model AttendanceMachine {
   name        String?
   status      String    @default("pending") // pending | approved | blocked
   ip          String?
-  info        String? // @text
-  unknownIds  String? // @text
+  info        String? @db.Text // @text
+  unknownIds  String? @db.Text // @text
   punches     Int       @default(0)
   /// push: the machine calls /iclock (Cloud Server). pull: AMS connects to host:port (ZK protocol, usually 4370).
   mode        String    @default("push")
   host        String?
   port        Int?
-  lastError   String? // @text
+  lastError   String? @db.Text // @text
   /// Machine Comm Key (password), encrypted like SIP secrets; blank = 0.
-  commKeyEnc  String? // @text
+  commKeyEnc  String? @db.Text // @text
   lastSyncAt  DateTime?
   lastSeenAt  DateTime?
   lastPunchAt DateTime?
@@ -2094,7 +2096,7 @@ model MessageTemplate {
   name      String
   channel   String   @default("whatsapp") // whatsapp | email
   subject   String?
-  body      String // @text
+  body      String @db.Text // @text
   active    Boolean  @default(true)
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
@@ -2115,7 +2117,7 @@ model OnboardingInvite {
   /// open (waiting for the new hire) | submitted (waiting for HR) | approved | rejected (sent back to fix)
   status      String    @default("open")
   /// What the new hire sent (JSON, files as stored paths). Applied to the employee only when HR approves.
-  payload     String? // @text
+  payload     String? @db.Text // @text
   /// Fields HR marked as wrong when sending it back (comma-separated), and HR's note.
   wrongFields String?
   reviewNote  String?
@@ -2162,10 +2164,10 @@ model CheckIn {
   employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   month        String
   mood         Int?
-  wins         String? // @text
-  blockers     String? // @text
-  goals        String? // @text
-  managerNotes String? // @text
+  wins         String? @db.Text // @text
+  blockers     String? @db.Text // @text
+  goals        String? @db.Text // @text
+  managerNotes String? @db.Text // @text
   managerId    String?
   updatedAt    DateTime @updatedAt
   createdAt    DateTime @default(now())
@@ -2181,7 +2183,7 @@ model FeedPost {
   employeeId String?
   employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   title      String?
-  body       String // @text
+  body       String @db.Text // @text
   pinned     Boolean   @default(false)
   /// Who sees it: "all", "dept:<id>", "branch:<id>" or "people:<employeeId,employeeId>". The author always sees it.
   audience   String    @default("all")
@@ -2227,9 +2229,9 @@ model ExitInterview {
   employeeId  String    @unique
   employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   reasons     String?
-  ratings     String? // @text
-  liked       String? // @text
-  improve     String? // @text
+  ratings     String? @db.Text // @text
+  liked       String? @db.Text // @text
+  improve     String? @db.Text // @text
   wouldRejoin Boolean?
   submittedAt DateTime?
   createdAt   DateTime  @default(now())
@@ -2241,7 +2243,7 @@ model PushSubscription {
   userId    String
   /// sha256 of the endpoint (endpoints can be longer than a MySQL unique index allows).
   key       String   @unique
-  endpoint  String // @text
+  endpoint  String @db.Text // @text
   p256dh    String
   auth      String
   userAgent String?
@@ -2258,7 +2260,7 @@ model BackupRun {
   fileName    String?
   sizeBytes   Int?
   driveFileId String?
-  error       String? // @text
+  error       String? @db.Text // @text
   startedAt   DateTime  @default(now())
   finishedAt  DateTime?
 
@@ -2282,8 +2284,8 @@ model ErrorLog {
   id      String   @id @default(cuid())
   key     String   @unique
   source  String // server | browser
-  message String // @text
-  stack   String? // @text
+  message String @db.Text // @text
+  stack   String? @db.Text // @text
   path    String?
   userId  String?
   count   Int      @default(1)
@@ -2378,7 +2380,7 @@ model FinEntry {
   party       String?
   personal    Boolean      @default(false)
   receipt     String?
-  notes       String? // @text
+  notes       String? @db.Text // @text
   importKey   String?      @unique
   /// approved (counts) | pending (waiting for the boss, above the approval limit) | rejected
   status      String       @default("approved")
@@ -2401,9 +2403,9 @@ model FinEntry {
   vendorNtn   String?
   vendorPhone String?
   taxAmount   Float?
-  billDetails String? // @text
+  billDetails String? @db.Text // @text
   /// Everything written on the attached bills, read by AMS (OCR) when they're attached. Searchable.
-  ocrText     String? // @text
+  ocrText     String? @db.Text // @text
   proofs      FinProof[]
   createdById String?
   createdAt   DateTime     @default(now())
@@ -2424,7 +2426,7 @@ model FinProof {
   name        String
   size        Int      @default(0)
   /// The text read from this bill (OCR).
-  ocrText     String? // @text
+  ocrText     String? @db.Text // @text
   createdById String?
   createdAt   DateTime @default(now())
 
@@ -2578,7 +2580,7 @@ model ChatMessage {
   threadId   String
   thread     ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
   userId     String
-  body       String // @text
+  body       String @db.Text // @text
   file       String?
   fileName   String?
   createdAt  DateTime   @default(now())
@@ -2597,7 +2599,7 @@ model Invoice {
   clientName       String
   clientEmail      String?
   clientPhone      String?
-  clientAddress    String? // @text
+  clientAddress    String? @db.Text // @text
   contactId        String?
   dealId           String?
   installmentId    String?
@@ -2609,8 +2611,8 @@ model Invoice {
   taxAmount        Float            @default(0)
   total            Float            @default(0)
   paidAmount       Float            @default(0)
-  notes            String? // @text
-  terms            String? // @text
+  notes            String? @db.Text // @text
+  terms            String? @db.Text // @text
   ownerId          String?
   branchId         String?
   /// The person asked to approve (e.g. Samad or the boss).
@@ -2688,9 +2690,9 @@ model LeadRule {
   /// created | stage | uncontacted | idle
   trigger    String
   /// JSON: { sourceIds, stageIds, words, interests, minutes, hours }
-  conditions String // @text
+  conditions String @db.Text // @text
   /// JSON: { assign, userIds, stageId, task, taskMinutes, notifyOwner, notifyUserIds, note, emailSubject, emailBody }
-  actions    String // @text
+  actions    String @db.Text // @text
   sortOrder  Int       @default(0)
   runs       Int       @default(0)
   lastRunAt  DateTime?
@@ -2711,7 +2713,7 @@ model LeadRuleHit {
 model OutgoingHook {
   id         String    @id @default(cuid())
   name       String
-  url        String // @text
+  url        String @db.Text // @text
   /// comma separated: lead.created, lead.stage, lead.assigned, lead.converted, invoice.paid
   events     String
   secret     String
@@ -2729,7 +2731,7 @@ model CallDailyReport {
   /// yyyy-MM-dd (Karachi)
   date      String
   /// JSON summary (calls, reached, talk time, outcomes, hours, first/last call…)
-  data      String // @text
+  data      String @db.Text // @text
   sentAt    DateTime @default(now())
 
   @@index([agentId, date])
@@ -2742,12 +2744,12 @@ model AttReportPreset {
   name        String
   template    String
   /// JSON filters { location, branchIds, departmentIds, employeeIds, period, from, to }
-  filters     String // @text
+  filters     String @db.Text // @text
   createdById String
   shared      Boolean   @default(false)
   schedule    String?
   /// Comma-separated user ids who get the scheduled email
-  recipients  String? // @text
+  recipients  String? @db.Text // @text
   lastSentAt  DateTime?
   createdAt   DateTime  @default(now())
 
@@ -2806,7 +2808,7 @@ model MachineFetch {
   read      Int      @default(0)
   saved     Int      @default(0)
   added     Int      @default(0)
-  error     String? // @text
+  error     String? @db.Text // @text
 
   @@index([machineId, startedAt])
 }
@@ -2819,7 +2821,7 @@ model Developer {
   phone       String?
   email       String?
   website     String?
-  notes       String? // @text
+  notes       String? @db.Text // @text
   createdAt   DateTime @default(now())
 }
 
@@ -2828,7 +2830,7 @@ model InventoryArea {
   id        String   @id @default(cuid())
   name      String   @unique
   city      String   @default("Karachi")
-  notes     String? // @text
+  notes     String? @db.Text // @text
   createdAt DateTime @default(now())
 }
 
@@ -2838,11 +2840,11 @@ model CallDayNote {
   agentId   String
   /// yyyy-MM-dd (Karachi)
   date      String
-  feedback  String // @text
+  feedback  String @db.Text // @text
   /// End of the calling day (pressed by the agent), with the reason when no lead was made or a target was missed.
   endedAt   DateTime?
   endReason String?
-  endNote   String? // @text
+  endNote   String? @db.Text // @text
   updatedAt DateTime @updatedAt
 
   @@unique([agentId, date])
@@ -2861,10 +2863,10 @@ model DevHook {
   tokenHint  String?
   /// Comma separated: crm, users, hr, mcp
   scopes     String    @default("crm")
-  url        String? // @text
+  url        String? @db.Text // @text
   /// Comma separated, e.g. lead.created,lead.updated
-  events     String? // @text
-  secretSealed String? // @text
+  events     String? @db.Text // @text
+  secretSealed String? @db.Text // @text
   active     Boolean   @default(true)
   calls      Int       @default(0)
   lastUsedAt DateTime?
@@ -2884,7 +2886,7 @@ model LeadTrash {
   ownerName     String?
   bitrixId      Int?
   activities    Int      @default(0)
-  data          String // @longtext
+  data          String @db.LongText // @longtext
   deletedById   String?
   deletedByName String?
   deletedAt     DateTime @default(now())
@@ -2898,7 +2900,7 @@ model LeadTrash {
 model CallTemplate {
   id        String   @id @default(cuid())
   name      String
-  body      String // @text
+  body      String @db.Text // @text
   ownerId   String?
   shared    Boolean  @default(false)
   /// The campaign it's for (offered first in that campaign's dialer); empty = every campaign.
@@ -2979,8 +2981,8 @@ model EmployeeCredential {
   title       String
   username    String?
   url         String?
-  secret      String // @text
-  notes       String? // @text
+  secret      String @db.Text // @text
+  notes       String? @db.Text // @text
   createdById String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -3031,9 +3033,9 @@ model MktTopUp {
   reference   String?
   invoiceNo   String?
   receipt     String?
-  bankLineIds String? // @text
+  bankLineIds String? @db.Text // @text
   finEntryId  String?
-  notes       String? // @text
+  notes       String? @db.Text // @text
   createdById String?
   createdAt   DateTime @default(now())
 
@@ -3055,7 +3057,7 @@ model MktCampaign {
   budget     Float?
   status     String    @default("active")
   ownerId    String?
-  notes      String? // @text
+  notes      String? @db.Text // @text
   createdAt  DateTime  @default(now())
 
   @@index([startDate])
@@ -3076,10 +3078,10 @@ model MktSpend {
 /// "We just posted": a post from the company's pages that everyone is asked to like, share or repost.
 model MktPost {
   id          String   @id @default(cuid())
-  url         String // @text
+  url         String @db.Text // @text
   platform    String   @default("facebook")
   title       String
-  note        String? // @text
+  note        String? @db.Text // @text
   image       String?
   until       DateTime?
   createdById String?
@@ -3110,7 +3112,7 @@ model MktCreative {
   kind        String   @default("graphic")
   projectId   String?
   file        String?
-  link        String? // @text
+  link        String? @db.Text // @text
   tags        String?
   size        Int?
   archived    Boolean  @default(false)
@@ -3142,7 +3144,7 @@ model FinQuery {
   askedById   String
   /// The person asked (usually who entered the expense).
   askedToId   String?
-  question    String // @text
+  question    String @db.Text // @text
   status      String         @default("open") // open | answered | closed
   createdAt   DateTime       @default(now())
   closedAt    DateTime?
@@ -3157,7 +3159,7 @@ model FinQueryReply {
   queryId   String
   query     FinQuery @relation(fields: [queryId], references: [id], onDelete: Cascade)
   userId    String
-  body      String // @text
+  body      String @db.Text // @text
   createdAt DateTime @default(now())
 
   @@index([queryId])
@@ -3187,7 +3189,7 @@ model ReportSchedule {
   /// daily | weekly (Mondays) | monthly (the 1st)
   frequency   String    @default("weekly")
   /// JSON list of user ids.
-  recipients  String // @text
+  recipients  String @db.Text // @text
   active      Boolean   @default(true)
   lastSentAt  DateTime?
   createdById String?
