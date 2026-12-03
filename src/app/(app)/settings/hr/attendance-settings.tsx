@@ -2,7 +2,8 @@ import { UseLocationButton } from "@/components/use-location-button";
 import { format } from "date-fns";
 import { Trash2 } from "lucide-react";
 import { db } from "@/lib/db";
-import { WEEKDAYS, geofenceMode, selfieMode } from "@/lib/attendance";
+import { WEEKDAYS, geofenceMode, ipRule, selfieMode } from "@/lib/attendance";
+import { headers } from "next/headers";
 import { COLOR_NAMES } from "@/lib/crm-shared";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Card, Field } from "@/components/ui";
@@ -12,12 +13,15 @@ import { deleteHoliday, saveGeofence, saveHoliday, saveLeaveType, saveShift } fr
 /** show = which blocks this HR Settings tab shows (shifts, geofence, holidays, leave-types). */
 export async function AttendanceSettings({ show }: { show: string[] }) {
   const year = new Date().getFullYear();
-  const [shifts, holidays, branches, mode, selfie, types] = await Promise.all([
+  const hd = await headers();
+  const myIp = (hd.get("x-forwarded-for")?.split(",")[0] ?? hd.get("x-real-ip") ?? "").trim();
+  const [shifts, holidays, branches, mode, selfie, types, rule] = await Promise.all([
     db.shift.findMany({ include: { _count: { select: { employees: true } } }, orderBy: { name: "asc" } }),
     db.holiday.findMany({ where: { date: { gte: new Date(year, 0, 1) } }, orderBy: { date: "asc" } }),
     db.branch.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     geofenceMode(), selfieMode(),
     db.leaveType.findMany({ orderBy: { sortOrder: "asc" } }),
+    ipRule(),
   ]);
 
   return (
@@ -89,6 +93,17 @@ export async function AttendanceSettings({ show }: { show: string[] }) {
                 <option value="required">Required — no check-in without a selfie</option>
               </select>
             </Field>
+            <div className="space-y-3 rounded-xl border border-line p-4">
+              <input type="hidden" name="ipShown" value="1" />
+              <Field label="Office internet only" hint="Web check-in works only from the office internet (its public IP address). Phones on mobile data are refused." className="max-w-sm">
+                <select name="ipMode" defaultValue={rule.mode} className="input"><option value="off">Off</option><option value="enforce">On — only from the addresses below</option></select>
+              </Field>
+              <Field label="Office internet addresses" hint={`One per line or comma separated. A range: 39.45.12. (ends with a dot) or 39.45.12.0/24.${myIp ? ` Your address right now: ${myIp}` : ""}`}>
+                <textarea name="ips" rows={2} defaultValue={rule.ips.join("\n")} placeholder={myIp || "39.45.12.7"} className="input h-auto py-2 font-mono text-sm" />
+              </Field>
+              <div><p className="mb-1 text-[13px] font-medium text-ink/85">Not required on</p><div className="flex flex-wrap gap-3">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => <label key={d} className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="ipExempt" value={i} defaultChecked={rule.exemptDays.includes(i)} className="accent-navy-900" /> {d}</label>)}</div></div>
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="oneUserPerDevice" defaultChecked={rule.oneUserPerDevice} className="mt-1 accent-navy-900" /><span>One person per phone: once someone checks in from a phone or browser, nobody else can check in from it that day (stops checking in for a colleague).</span></label>
+            </div>
             <div className="space-y-2">
               {branches.map((b) => (
                 <div key={b.id} className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[140px_1fr_1fr_120px_auto]">

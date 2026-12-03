@@ -206,6 +206,7 @@ export const APPS: AppDef[] = [
             { href: "/hr/payroll/items/late-sittings", label: "No. Of Late Sittings", icon: "plus", module: "hr.payroll" },
           ], "sliders"),
           { href: "/hr/expenses", label: "Balances", icon: "scale", module: "hr.expenses" },
+          { href: "/hr/payroll/accounts", label: "Employee accounts", icon: "wallet", module: "hr.payroll" },
           { href: "/hr/payroll/reports", label: "Reports", icon: "pie", module: "hr.payroll" },
           sub("Settings", [
             { href: "/hr/payroll?tab=settings", label: "General", icon: "sliders", module: "hr.payroll" },
@@ -369,6 +370,7 @@ export const APPS: AppDef[] = [
           { href: "/hr/settings/email-verification", label: "Email Verification", icon: "mail", module: "settings.company" },
           { href: "/hr/attendance/machines", label: "Machine", icon: "fingerprint", module: "hr.attendance" },
           { href: "/settings/integrations#email", label: "Mail Logs", icon: "mail", module: "settings.company" },
+          { href: "/settings/scheduled-reports", label: "Scheduled reports", icon: "alarm", module: "settings.company" },
           { href: "/settings/integrations", label: "Integrations", icon: "plug", module: "settings.company" },
           sub("Customization", [
             { href: "/hr/settings/custom-fields", label: "Custom Fields", icon: "list", module: "settings.company" },
@@ -576,6 +578,7 @@ export const APPS: AppDef[] = [
         label: "Company", icon: "landmark",
         items: [
           { href: "/settings/company", label: "Company & Branches", icon: "landmark", module: "settings.company" },
+          { href: "/settings/scheduled-reports", label: "Scheduled reports", icon: "alarm", module: "settings.company" },
           { href: "/settings/features", label: "Apps & features", icon: "sliders", module: "settings.company" },
           sub("Integrations", [
             { href: "/settings/integrations", label: "Overview", icon: "plug", module: "settings.company" },

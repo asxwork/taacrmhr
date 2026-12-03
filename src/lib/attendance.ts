@@ -246,6 +246,23 @@ export async function selfieMode(): Promise<"off" | "optional" | "required"> {
   return v === "optional" || v === "required" ? v : "off";
 }
 
+/** Office internet rule (HR Settings → Shifts): web check-in only from these addresses, except on exempt days. */
+export type IpRule = { mode: "off" | "enforce"; ips: string[]; exemptDays: number[]; oneUserPerDevice: boolean };
+export async function ipRule(): Promise<IpRule> {
+  const v = (await db.setting.findUnique({ where: { key: "attendance.ipRule" } }))?.value;
+  try { const j = JSON.parse(v ?? "{}"); return { mode: j.mode === "enforce" ? "enforce" : "off", ips: Array.isArray(j.ips) ? j.ips.map(String) : [], exemptDays: Array.isArray(j.exemptDays) ? j.exemptDays.map(Number) : [], oneUserPerDevice: !!j.oneUserPerDevice }; } catch { return { mode: "off", ips: [], exemptDays: [], oneUserPerDevice: false }; }
+}
+/** "39.45.12.7" matches "39.45.12.7", "39.45.12." (a range by prefix) or "39.45.12.0/24". */
+export function ipAllowed(ip: string, list: string[]) {
+  const toNum = (a: string) => a.split(".").reduce((n, p) => n * 256 + Number(p), 0);
+  return list.some((rule) => {
+    const r = rule.trim();
+    if (!r) return false;
+    if (r.includes("/")) { const [base, bits] = r.split("/"); const b = Number(bits); if (!/^\d+\.\d+\.\d+\.\d+$/.test(base!) || !/^\d+\.\d+\.\d+\.\d+$/.test(ip)) return false; const mask = b === 0 ? 0 : (~0 << (32 - b)) >>> 0; return ((toNum(base!) & mask) >>> 0) === ((toNum(ip) & mask) >>> 0); }
+    return r.endsWith(".") || r.endsWith(":") ? ip.startsWith(r) : ip === r;
+  });
+}
+
 export async function geofenceMode(): Promise<"off" | "warn" | "enforce"> {
   const v = (await db.setting.findUnique({ where: { key: "attendance.geofence" } }))?.value;
   return v === "enforce" || v === "off" ? v : "warn";

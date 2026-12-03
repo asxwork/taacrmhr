@@ -154,6 +154,12 @@ export async function saveGeofence(_: FormState, fd: FormData): Promise<FormStat
     const valid = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
     await db.branch.update({ where: { id: b.id }, data: valid ? { lat, lng, radiusM: Math.max(30, Math.min(5000, radiusM)) } : { lat: null, lng: null } });
   }
+  if (fd.has("ipShown")) {
+    const ips = str(fd, "ips").split(/[\s,]+/).map((x) => x.trim()).filter(Boolean).slice(0, 50);
+    const rule = { mode: str(fd, "ipMode") === "enforce" ? "enforce" : "off", ips, exemptDays: fd.getAll("ipExempt").map(Number).filter((n) => n >= 0 && n <= 6), oneUserPerDevice: fd.get("oneUserPerDevice") === "on" };
+    if (rule.mode === "enforce" && !ips.length) return { error: "Add the office internet address before turning the office internet rule on." };
+    await db.setting.upsert({ where: { key: "attendance.ipRule" }, update: { value: JSON.stringify(rule) }, create: { key: "attendance.ipRule", value: JSON.stringify(rule) } });
+  }
   await audit(user.id, "update", "setting", "attendance.geofence", `Geo-fence ${mode}`);
   return done("Saved.");
 }

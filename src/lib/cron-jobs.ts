@@ -34,6 +34,8 @@ export async function runDaily(forceWeekly = false) {
   })().catch((e) => console.error("Daily leads report failed:", e));
   // Deals: down payments and instalments due; inventory: listings not updated in 30 days.
   await (await import("./deal-reminders")).runDealReminders().catch((e) => console.error("Deal reminders failed:", e));
+  // Scheduled reports (Settings → Scheduled reports): daily ones, Mondays the weekly ones, the 1st the monthly ones.
+  await (await import("./scheduled-reports")).runScheduledReports().catch((e) => console.error("Scheduled reports failed:", e));
   // Zameen: the saved owners sheet applied again; a heads-up when nothing synced for 36 hours.
   await (await import("./zameen")).zameenDaily().catch((e) => console.error("Zameen daily failed:", e));
   // Deleted leads older than 30 days leave the Trash for good.

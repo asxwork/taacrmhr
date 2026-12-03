@@ -1367,6 +1367,9 @@ model AttendancePunch {
   outside     Boolean  @default(false)
   /// Selfie taken at web check-in (when HR Settings → Shifts → Selfie at check-in is on).
   photo       String?
+  /// Web check-ins: the internet address and the browser (device cookie) used.
+  ip          String?
+  deviceKey   String?
   createdById String?
   createdAt   DateTime @default(now())
 
@@ -3156,4 +3159,35 @@ model FinQueryReply {
   createdAt DateTime @default(now())
 
   @@index([queryId])
+}
+
+/// Employee account: opening balances and manual adjustments. The statement adds advances / loans given (owed by the
+/// employee) and repayments taken through payroll or by hand (lib/employee-accounts.ts).
+model EmployeeAccountEntry {
+  id          String   @id @default(cuid())
+  employeeId  String
+  date        DateTime
+  /// opening | adjustment
+  kind        String   @default("adjustment")
+  /// + the employee owes the company more; − the company owes the employee (or a repayment / write-off).
+  amount      Float
+  note        String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([employeeId, date])
+}
+
+/// A report emailed automatically (Settings → Scheduled reports): which report, how often, to whom.
+model ReportSchedule {
+  id          String    @id @default(cuid())
+  report      String
+  /// daily | weekly (Mondays) | monthly (the 1st)
+  frequency   String    @default("weekly")
+  /// JSON list of user ids.
+  recipients  String // @text
+  active      Boolean   @default(true)
+  lastSentAt  DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
 }

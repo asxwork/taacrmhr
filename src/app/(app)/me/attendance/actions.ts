@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { format, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { distanceMeters, geofenceMode, logAttendance, selfieMode } from "@/lib/attendance";
+import { distanceMeters, geofenceMode, ipAllowed, ipRule, logAttendance, selfieMode } from "@/lib/attendance";
+import { cookies, headers } from "next/headers";
+import { randomBytes } from "node:crypto";
+import { DEVICE_COOKIE } from "@/lib/devices";
 import { saveUpload } from "@/lib/files";
 import { submitRequest } from "@/lib/approvals";
 import { checkDevice } from "@/lib/devices";
@@ -19,6 +22,21 @@ export async function punchNow(_: FormState, fd: FormData): Promise<FormState> {
 
   const blocked = await checkDevice(emp, user.id);
   if (blocked) return { error: blocked };
+
+  // Office internet only (with exempt days), and one person per phone / browser a day (HR Settings → Shifts).
+  const rule = await ipRule();
+  const hd = await headers();
+  const ip = (hd.get("x-forwarded-for")?.split(",")[0] ?? hd.get("x-real-ip") ?? "").trim();
+  if (rule.mode === "enforce" && rule.ips.length && !rule.exemptDays.includes(new Date().getDay()) && !ipAllowed(ip, rule.ips)) {
+    return { error: "Check-in only works on the office internet (Wi-Fi). Connect to the office Wi-Fi and try again." };
+  }
+  const jar = await cookies();
+  let deviceKey = jar.get(DEVICE_COOKIE)?.value ?? null;
+  if (!deviceKey) { deviceKey = randomBytes(18).toString("base64url"); jar.set(DEVICE_COOKIE, deviceKey, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24 * 365 * 5, path: "/" }); }
+  if (rule.oneUserPerDevice) {
+    const other = await db.attendancePunch.findFirst({ where: { deviceKey, employeeId: { not: emp.id }, at: { gte: startOfDay(new Date()) } }, select: { employee: { select: { fullName: true } } } });
+    if (other) return { error: `${other.employee.fullName} already checked in from this phone today. Each person must check in from their own phone.` };
+  }
 
   const now = new Date();
   const last = await db.attendancePunch.findFirst({ where: { employeeId: emp.id, at: { lte: now } }, orderBy: { at: "desc" } });
@@ -51,7 +69,7 @@ export async function punchNow(_: FormState, fd: FormData): Promise<FormState> {
   const today = await db.attendancePunch.count({ where: { employeeId: emp.id, at: { gte: startOfDay(now), lte: now } } });
   if (sMode === "required" && !photo && today % 2 === 0) return { error: "Take a selfie to check in." };
   await db.attendancePunch.create({
-    data: { employeeId: emp.id, at: now, source: "web", lat: hasFix ? lat : null, lng: hasFix ? lng : null, accuracy: Number.isFinite(accuracy) ? accuracy : null, distanceM: distance, outside: mode !== "off" && outside, photo, createdById: user.id },
+    data: { employeeId: emp.id, at: now, source: "web", ip: ip || null, deviceKey, lat: hasFix ? lat : null, lng: hasFix ? lng : null, accuracy: Number.isFinite(accuracy) ? accuracy : null, distanceM: distance, outside: mode !== "off" && outside, photo, createdById: user.id },
   });
   const verb = today % 2 === 0 ? "Checked in" : "Checked out";
   // Checking out ends a break that's still open.
