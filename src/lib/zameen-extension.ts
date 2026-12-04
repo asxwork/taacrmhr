@@ -16,7 +16,7 @@ const CFG = __CONFIG__;
 const PAGE_READER = async function (DEEP2) {
   var READ = __READER__;
   var r = await READ(DEEP2);
-  return { blocked: !!r.blocked, list: r.list || [], full: !!r.full, purpose: r.purpose || '' };
+  return { blocked: !!r.blocked, list: r.list || [], full: !!r.full, purpose: r.purpose || '', stats: r.stats || null };
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
@@ -53,7 +53,9 @@ async function read(tabId, deep) {
 async function runOne(url, s) {
   const kind = /Rentals/i.test(url) ? 'rentals' : 'homes for sale';
   await setStatus('Syncing ' + kind + '…', null);
-  const tab = await chrome.tabs.create({ url: url, active: false });
+  // A pinned tab of its own: Chrome slows hidden tabs, so it is muted, pinned and kept loaded until the sync ends.
+  const tab = await chrome.tabs.create({ url: url, active: false, pinned: true });
+  chrome.tabs.update(tab.id, { autoDiscardable: false, muted: true }).catch(() => {});
   try {
     await waitLoaded(tab.id, 90000); await sleep(3000);
     const deep = s.deep === 'always' || (s.deep === 'weekly' && new Date().getDay() === 0);
@@ -74,7 +76,9 @@ async function runOne(url, s) {
       tot.added += j.added || 0; tot.updated += j.updated || 0;
     }
     const f = await post({ done: true, full: got.full, purpose: got.purpose, seen: got.list.map((l) => l.id), totals: tot });
-    await setStatus('Synced ' + kind + ': ' + got.list.length + ' listings, ' + tot.added + ' new, ' + tot.updated + ' updated' + (f.gone ? ', ' + f.gone + ' gone from Zameen' : '') + '.', true);
+    const st = got.stats;
+    const photoNote = st && st.deep ? ' All photos read for ' + st.read + (st.failed ? ', ' + st.failed + ' listing pages could not be opened' + (st.blocked ? ' (Zameen asked for a check)' : '') : '') + '.' : ' Cover photos only (Full details is off).';
+    await setStatus('Synced ' + kind + ': ' + got.list.length + ' listings, ' + tot.added + ' new, ' + tot.updated + ' updated' + (f.gone ? ', ' + f.gone + ' gone from Zameen' : '') + '.' + photoNote, !(st && st.deep && st.failed > got.list.length / 2));
   } finally {
     chrome.tabs.remove(tab.id).catch(() => {});
   }
@@ -165,7 +169,7 @@ export async function buildExtensionZip(amsUrl: string, key: string) {
   const origin = new URL(amsUrl).origin;
   const cfg = JSON.stringify({ ams: origin, key, hour: 9, deep: "always", saleUrl: DEFAULT_SALE_URL, rentUrl: DEFAULT_RENT_URL });
   const manifest = {
-    manifest_version: 3, name: "AMS Zameen Sync", version: "1.0.0",
+    manifest_version: 3, name: "AMS Zameen Sync", version: "1.1.0",
     description: "Sends the agency's Zameen listings to AMS every day by itself.",
     permissions: ["alarms", "storage", "scripting", "tabs", "notifications"],
     host_permissions: ["https://www.zameen.com/*", "https://zameen.com/*", `${origin}/*`],

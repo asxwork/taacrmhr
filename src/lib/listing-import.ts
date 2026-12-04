@@ -135,6 +135,19 @@ export async function retryMissingPhotos(limit = 60) {
  * Saves one listing. Returns "added" | "updated" | "skipped". With `photos: "background"` the photo downloads run
  * after the reply (big Zameen syncs), else they're awaited.
  */
+/**
+ * A sync that only read cover photos (quick mode, or a listing page Zameen wouldn't open) mustn't forget the full
+ * photo list an earlier full sync saved: the new list comes first, then any saved photos it doesn't have.
+ */
+function mergePhotoLists(fresh: string[], saved: string | null | undefined) {
+  let old: string[] = [];
+  try { old = saved ? (JSON.parse(saved) as string[]) : []; } catch { /* none */ }
+  const freshSet = new Set(fresh);
+  // A full new list replaces the old one; a shorter one (cover only) keeps the old photos after it.
+  const keep = fresh.length >= old.length ? [] : old.filter((u) => !freshSet.has(u));
+  return [...new Set([...fresh, ...keep])].slice(0, MAX_LISTING_PHOTOS);
+}
+
 export async function upsertListing(src: "excel" | "zameen", l: ListingIn, opts: { ownerId?: string | null; userId: string; photoQueue?: { unitId: string; urls: string[] }[] }): Promise<{ status: "added" | "updated" | "skipped"; unitId?: string; priceChanged?: boolean }> {
   const title = (l.title ?? "").trim().slice(0, 200) || null;
   const price = portalPrice(l.price);
@@ -147,11 +160,12 @@ export async function upsertListing(src: "excel" | "zameen", l: ListingIn, opts:
   const existing = externalId
     ? await db.unit.findFirst({ where: { externalSource: src, externalId } })
     : title ? await db.unit.findFirst({ where: { title, price, size, externalSource: src } }) : null;
+  const photos = l.images?.length ? mergePhotoLists(l.images, existing?.externalPhotos) : [];
   const data = {
     title, purpose, listingType: purpose === "rent" ? "rental" : "resale", type, price, size, sizeUnit,
     bedrooms: intOf(l.beds), bathrooms: intOf(l.baths), area, address: (l.address ?? "").trim().slice(0, 300) || null,
     externalSource: src, externalId, externalUrl: l.externalUrl ?? null, syncedAt: new Date(), offPortalAt: null,
-    ...(l.images?.length && { externalPhotos: JSON.stringify([...new Set(l.images)].slice(0, MAX_LISTING_PHOTOS)) }),
+    ...(photos.length && { externalPhotos: JSON.stringify(photos) }),
     ...(l.lat != null && l.lng != null && { lat: l.lat, lng: l.lng }),
     ...(l.ownerName && { propertyOwner: l.ownerName.slice(0, 120) }), ...(l.ownerPhone && { propertyOwnerPhone: l.ownerPhone.slice(0, 40) }),
   };
@@ -171,9 +185,9 @@ export async function upsertListing(src: "excel" | "zameen", l: ListingIn, opts:
     unitId = u.id; status = "added";
     if (price != null) await (await import("./unit-public")).recordPriceChange(u.id, null, price, opts.userId).catch(() => {});
   }
-  if (l.images?.length) {
-    if (opts.photoQueue) opts.photoQueue.push({ unitId, urls: l.images });
-    else await addPhotosFromUrls(unitId, l.images);
+  if (photos.length) {
+    if (opts.photoQueue) opts.photoQueue.push({ unitId, urls: photos });
+    else await addPhotosFromUrls(unitId, photos);
   }
   return { status, unitId, priceChanged };
 }
