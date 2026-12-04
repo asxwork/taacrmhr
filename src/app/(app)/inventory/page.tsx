@@ -31,7 +31,8 @@ type SP = {
   developer?: string; area?: string; beds?: string; feat?: string; sort?: string; add?: string;
   owner?: string; stale?: string; src?: string; preview?: string;
 };
-const TABS = [["units", "Units"], ["projects", "Projects"], ["developers", "Developers"], ["areas", "Areas"]] as const;
+// Listings = properties for sale / rent (Zameen and agents' own); project units = off-plan units inside a project.
+const TABS = [["listings", "Listings"], ["units", "Project units"], ["projects", "Projects"], ["developers", "Developers"], ["areas", "Areas"]] as const;
 const SORTS = [["", "Project & unit"], ["price", "Price: low to high"], ["-price", "Price: high to low"], ["new", "Newest first"], ["size", "Size: large first"]] as const;
 const FEATURES = [["corner", "Corner"], ["park", "Park facing"], ["road", "Main road"]] as const;
 const ago = (d: Date) => { const days = Math.floor((Date.now() - +d) / 86_400_000); return days < 1 ? "today" : days === 1 ? "yesterday" : days < 30 ? `${days}d ago` : days < 365 ? `${Math.floor(days / 30)}mo ago` : `${Math.floor(days / 365)}y ago`; };
@@ -50,7 +51,10 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     developerNames(), areaNames(), dealTypes(),
   ]);
   if (!visible && !canProjects) redirect("/no-access");
-  const tab = (TABS.some(([t]) => t === sp.tab) ? sp.tab : "units") as (typeof TABS)[number][0];
+  if (sp.listing === "project" && sp.tab !== "units") redirect(hrefWith("/inventory", { ...sp, listing: undefined }, { tab: "units" })); // old links
+  const tab = (TABS.some(([t]) => t === sp.tab) ? sp.tab : "listings") as (typeof TABS)[number][0];
+  const stock = tab === "listings" || tab === "units";
+  const word = tab === "units" ? "unit" : "listing";
   if (tab === "projects" && !canProjects) redirect("/inventory");
   const view = sp.view === "table" ? "table" : "grid";
   const page = Math.max(1, Number(sp.page) || 1);
@@ -70,10 +74,11 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     <>
       {addDrawer}
       <PageHeader
-        title="Inventory"
+        title={tab === "units" ? "Project units" : tab === "listings" ? "Listings" : "Inventory"}
+        eyebrow={stock ? "Inventory" : undefined}
         actions={
           <>
-            {tab === "units" && (
+            {stock && (
               <div className="flex max-w-full overflow-x-auto rounded-lg bg-black/5 p-0.5">
                 {([["grid", LayoutGrid, "Cards"], ["table", List, "Table"]] as const).map(([v, Icon, label]) => (
                   <Link key={v} href={hrefWith("/inventory", keep, { view: v === "grid" ? undefined : v, page: undefined })} className={cn("flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm", view === v ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-ink")}>
@@ -85,15 +90,15 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             {(tab === "developers" || tab === "areas") && canCatalog && (
               <Link href={`/inventory?tab=${tab}&add=1`} scroll={false} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas"><Plus className="size-4" /> {tab === "developers" ? "Add developer" : "Add area"}</Link>
             )}
-            {tab === "units" && (user.isSuperAdmin || (can(user, "inventory.units", "create") && scopeFor(user, "inventory.units", "edit") === "all")) && (
+            {tab === "listings" && (user.isSuperAdmin || (can(user, "inventory.units", "create") && scopeFor(user, "inventory.units", "edit") === "all")) && (
               <LinkButton href="/inventory/zameen" variant="secondary"><Globe className="size-4" /> Zameen sync</LinkButton>
             )}
-            {tab === "units" && allowedTypes.length > 0 && (
+            {tab === "listings" && allowedTypes.some((t) => t !== "project") && (
               <LinkButton href="/inventory/import" variant="secondary"><Upload className="size-4" /> Import</LinkButton>
             )}
-            {(tab === "projects" || tab === "developers" ? can(user, "inventory.projects", "create") : allowedTypes.length > 0) && (
-              <LinkButton href={hrefWith("/inventory/new", { tab: tab === "developers" ? "projects" : sp.tab }, {})} prefetch>
-                <Plus className="size-4" /> {tab === "projects" || tab === "developers" ? "New project" : "Add unit"}
+            {(tab === "projects" || tab === "developers" || tab === "units" ? can(user, "inventory.projects", "create") : tab === "listings" ? allowedTypes.some((t) => t !== "project") : false) && (
+              <LinkButton href={hrefWith("/inventory/new", { tab: tab === "developers" ? "projects" : tab === "listings" ? undefined : tab }, {})} prefetch>
+                <Plus className="size-4" /> {tab === "projects" || tab === "developers" ? "New project" : tab === "units" ? "Add unit" : "Add listing"}
               </LinkButton>
             )}
           </>
@@ -276,9 +281,10 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const max = sp.max ? parseAmount(sp.max) : null;
   const feats = (sp.feat ?? "").split(",").filter(Boolean);
   const beds = Number(sp.beds) || 0;
-  const listingClause: Prisma.UnitWhereInput[] = sp.listing ? [{ listingType: sp.listing }] : [];
+  const listingClause: Prisma.UnitWhereInput[] = sp.listing && tab === "listings" ? [{ listingType: sp.listing }] : [];
+  const scope: Prisma.UnitWhereInput = tab === "units" ? { listingType: "project" } : { listingType: { not: "project" } };
   const base: Prisma.UnitWhereInput[] = [
-    visible ?? { id: "" },
+    visible ?? { id: "" }, scope,
     ...(q ? [{ OR: [{ unitNo: { contains: q } }, { title: { contains: q } }, { externalId: { contains: q } }, { address: { contains: q } }, { area: { contains: q } }, { project: { name: { contains: q } } }, { project: { developer: { contains: q } } }, { propertyOwner: { contains: q } }] }] : []),
     ...(sp.project ? [{ projectId: sp.project }] : []),
     ...(sp.developer ? [{ project: { developer: sp.developer } }] : []),
@@ -299,7 +305,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   ];
   const where: Prisma.UnitWhereInput = { AND: [...base, ...(sp.status ? [{ status: sp.status }] : [])] };
   const orderBy: Prisma.UnitOrderByWithRelationInput[] =
-    sp.sort === "price" ? [{ price: "asc" }] : sp.sort === "-price" ? [{ price: "desc" }] : sp.sort === "new" ? [{ createdAt: "desc" }] : sp.sort === "size" ? [{ size: "desc" }] : [{ project: { name: "asc" } }, { unitNo: "asc" }];
+    sp.sort === "price" ? [{ price: "asc" }] : sp.sort === "-price" ? [{ price: "desc" }] : sp.sort === "new" ? [{ createdAt: "desc" }] : sp.sort === "size" ? [{ size: "desc" }] : tab === "listings" ? [{ createdAt: "desc" }] : [{ project: { name: "asc" } }, { unitNo: "asc" }];
   const [units, total, statusCounts, freeValue] = await Promise.all([
     db.unit.findMany({
       where, orderBy, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
@@ -310,7 +316,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     db.unit.aggregate({ where: { AND: [...base, { status: "available" }] }, _sum: { price: true } }),
   ]);
   const extraOn = [sp.listing, sp.kind, sp.purpose, sp.beds, sp.feat, sp.min, sp.max, sp.sort, sp.src].filter(Boolean).length;
-  const visibleW = visible ?? { id: "" };
+  const visibleW: Prisma.UnitWhereInput = { AND: [visible ?? { id: "" }, scope] };
   const [staleN, newMonth, listers, zameenN, preview] = await Promise.all([
     db.unit.count({ where: { AND: [visibleW, { status: "available", updatedAt: { lt: subDays(new Date(), 30) } }] } }),
     db.unit.count({ where: { AND: [visibleW, { createdAt: { gte: subDays(new Date(), 30) } }] } }),
@@ -326,6 +332,14 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   // Sale / Rental / Off-plan tabs, with how many units each has (within the other filters).
   const typeCounts = await db.unit.groupBy({ by: ["listingType"], where: { AND: [...base.filter((w) => !listingClause.includes(w)), ...(sp.status ? [{ status: sp.status }] : [])] }, _count: true }).catch(() => []);
   const typeN = (v: string) => typeCounts.find((r) => r.listingType === v)?._count ?? 0;
+  // Project units: each project's stock, as quick links above the units.
+  const projectStock = new Map<string, { total: number; free: number }>();
+  if (tab === "units") for (const g of await db.unit.groupBy({ by: ["projectId", "status"], where: { AND: [visible ?? { id: "" }, scope] }, _count: true })) {
+    if (!g.projectId) continue;
+    const c = projectStock.get(g.projectId) ?? { total: 0, free: 0 };
+    c.total += g._count; if (g.status === "available") c.free += g._count;
+    projectStock.set(g.projectId, c);
+  }
 
   return (
     <>
@@ -339,24 +353,40 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         {staleN > 0 && <Link href={hrefWith("/inventory", keep, { stale: sp.stale ? undefined : "1", page: undefined })} className={cn("hover:text-ink", sp.stale && "font-medium text-amber-700")}><b className="text-amber-700 tabular-nums">{staleN}</b> need an update</Link>}
       </div>
 
+      {tab === "units" && projectStock.size > 0 && (
+        <div className="mb-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
+          {projects.filter((p) => projectStock.has(p.id)).map((p) => {
+            const c = projectStock.get(p.id)!, on = sp.project === p.id;
+            return (
+              <Link key={p.id} href={hrefWith("/inventory", keep, { project: on ? undefined : p.id, page: undefined })} className={cn("flex min-w-44 shrink-0 items-center gap-2.5 rounded-xl border bg-surface p-2 pr-3 transition", on ? "border-navy-900 ring-1 ring-navy-900" : "border-line hover:border-navy-900/30")}>
+                <div className="size-10 shrink-0 overflow-hidden rounded-lg bg-canvas">{p.images[0] && <SafeImg src={fileUrl(p.images[0].path, 120)} alt="" className="size-full object-cover" />}</div>
+                <div className="min-w-0"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-muted"><b className="text-emerald-700">{c.free}</b> of {c.total} available</p></div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
       {/* Search and filters: one bar that stays at the top while scrolling. */}
       <div className="sticky top-0 z-20 -mx-3 mb-4 border-b border-line/70 bg-canvas/85 px-3 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:bg-surface/90 sm:px-4">
         <AutoFilterForm className="space-y-2.5">
           {sp.view && <input type="hidden" name="view" value={sp.view} />}
+          {tab === "units" && <input type="hidden" name="tab" value="units" />}
           {sp.listing && <input type="hidden" name="listing" value={sp.listing} />}
           {sp.status && <input type="hidden" name="status" value={sp.status} />}
           {sp.stale && <input type="hidden" name="stale" value="1" />}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-60 flex-1">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-              <input name="q" defaultValue={q} aria-label="Search" placeholder="Search title, area, project, unit no., owner, Zameen ID…" className="input h-10 rounded-full pl-9" />
+              <input name="q" defaultValue={q} aria-label="Search" placeholder={tab === "units" ? "Search unit no., project, block, developer…" : "Search title, area, owner, Zameen ID…"} className="input h-10 rounded-full pl-9" />
             </div>
-            <div className="flex rounded-full bg-black/5 p-0.5 text-sm" role="tablist" aria-label="Sale, Rental or Off-plan">
-              {[{ value: "", label: "All" }, ...LISTING_TYPES].map((l) => {
+            {tab === "listings" && <div className="flex rounded-full bg-black/5 p-0.5 text-sm" role="tablist" aria-label="For sale or for rent">
+              {[{ value: "", label: "All" }, ...LISTING_TYPES.filter((l) => l.value !== "project")].map((l) => {
                 const on = (sp.listing ?? "") === l.value;
-                return <Link key={l.value || "all"} href={hrefWith("/inventory", keep, { listing: l.value || undefined, page: undefined })} role="tab" aria-selected={on} className={cn("whitespace-nowrap rounded-full px-3 py-1.5", on ? "bg-surface font-medium shadow-xs" : "text-muted hover:text-ink")}>{l.label} <span className="text-xs tabular-nums opacity-60">{l.value ? typeN(l.value) : typeCounts.reduce((a, r) => a + r._count, 0)}</span></Link>;
+                return <Link key={l.value || "all"} href={hrefWith("/inventory", keep, { listing: l.value || undefined, page: undefined })} role="tab" aria-selected={on} className={cn("whitespace-nowrap rounded-full px-3 py-1.5", on ? "bg-surface font-medium shadow-xs" : "text-muted hover:text-ink")}>{l.value === "resale" ? "For sale" : l.value === "rental" ? "For rent" : l.label} <span className="text-xs tabular-nums opacity-60">{l.value ? typeN(l.value) : typeCounts.reduce((a, r) => a + r._count, 0)}</span></Link>;
               })}
-            </div>
+            </div>}
+            {tab === "units" && <select name="project" defaultValue={sp.project ?? ""} className="input h-10 w-auto max-w-60 rounded-full text-sm" aria-label="Project"><option value="">All projects</option>{projects.filter((p) => p.blocks.length || projectStock.has(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select name="type" defaultValue={sp.type ?? ""} className="input h-9 w-auto rounded-full text-sm" aria-label="Type"><option value="">Any type</option>{UNIT_TYPES.map((t) => <option key={t}>{t}</option>)}</select>
@@ -364,19 +394,19 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             <select name="beds" defaultValue={sp.beds ?? ""} className="input h-9 w-auto rounded-full text-sm" aria-label="Bedrooms"><option value="">Any beds</option>{[1, 2, 3, 4].map((b) => <option key={b} value={b}>{b} bed</option>)}<option value="5">5+ bed</option></select>
             <div className="flex items-center gap-1"><input name="min" defaultValue={sp.min} placeholder="Min price" aria-label="Min price" className="input h-9 w-28 rounded-full text-sm" /><span className="text-muted">–</span><input name="max" defaultValue={sp.max} placeholder="Max price" aria-label="Max price" className="input h-9 w-28 rounded-full text-sm" /></div>
             {listers.length > 1 && <select name="owner" defaultValue={sp.owner ?? ""} className="input h-9 w-auto max-w-44 rounded-full text-sm" aria-label="Listed by"><option value="">Anyone&apos;s listings</option>{listers.map((l) => <option key={l.id} value={l.id}>{l.name} ({l.n})</option>)}</select>}
-            <select name="sort" defaultValue={sp.sort ?? ""} className="input h-9 w-auto rounded-full text-sm" aria-label="Sort">{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            <select name="sort" defaultValue={sp.sort ?? ""} className="input h-9 w-auto rounded-full text-sm" aria-label="Sort">{SORTS.filter(([k]) => !(tab === "listings" && k === "new")).map(([k, l]) => <option key={k} value={k}>{k === "" && tab === "listings" ? "Newest first" : l}</option>)}</select>
             <details className="group relative" open={extraOn > 0 && !!(sp.developer || sp.project || sp.feat || sp.src || sp.kind || sp.purpose)}>
               <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-sm text-muted hover:text-ink"><SlidersHorizontal className="size-4" /> More{[sp.developer, sp.project, sp.feat, sp.src, sp.kind, sp.purpose].filter(Boolean).length ? ` (${[sp.developer, sp.project, sp.feat, sp.src, sp.kind, sp.purpose].filter(Boolean).length})` : ""}</summary>
               <div className="mt-2 flex flex-wrap gap-2 sm:absolute sm:left-0 sm:z-30 sm:w-[min(40rem,90vw)] sm:rounded-xl sm:border sm:border-line sm:bg-surface sm:p-3 sm:shadow-lg">
                 <select name="developer" defaultValue={sp.developer ?? ""} className="input h-9 w-44 text-sm" aria-label="Developer"><option value="">All developers</option>{developers.map((d) => <option key={d}>{d}</option>)}</select>
-                <select name="project" defaultValue={sp.project ?? ""} className="input h-9 w-44 text-sm" aria-label="Project"><option value="">All projects</option>{projects.filter((p) => !sp.developer || p.developer === sp.developer).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                {tab === "listings" && <select name="project" defaultValue={sp.project ?? ""} className="input h-9 w-44 text-sm" aria-label="Project"><option value="">All projects</option>{projects.filter((p) => !sp.developer || p.developer === sp.developer).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
                 <select name="feat" defaultValue={sp.feat ?? ""} className="input h-9 w-36 text-sm" aria-label="Feature"><option value="">Any feature</option>{FEATURES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
                 <select name="src" defaultValue={sp.src ?? ""} className="input h-9 w-40 text-sm" aria-label="Source"><option value="">Any source</option><option value="zameen">From Zameen</option><option value="offportal">Gone from Zameen</option><option value="manual">Added in AMS</option></select>
                 <select name="kind" defaultValue={sp.kind ?? ""} className="input h-9 w-36 text-sm" aria-label="Deal type"><option value="">All deal types</option>{kinds.map((k) => <option key={k} value={k}>{k}</option>)}</select>
                 <select name="purpose" defaultValue={sp.purpose ?? ""} className="input h-9 w-32 text-sm" aria-label="Sale or rent"><option value="">Sale & rent</option><option value="sale">For sale</option><option value="rent">For rent</option></select>
               </div>
             </details>
-            {Object.entries(keep).some(([k, v]) => v && !["tab", "view"].includes(k)) && <Link href={hrefWith("/inventory", { view: sp.view }, {})} className="px-1 text-sm text-muted hover:text-ink hover:underline">Clear</Link>}
+            {Object.entries(keep).some(([k, v]) => v && !["tab", "view"].includes(k)) && <Link href={hrefWith("/inventory", { view: sp.view, tab: sp.tab }, {})} className="px-1 text-sm text-muted hover:text-ink hover:underline">Clear</Link>}
           </div>
         </AutoFilterForm>
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -391,7 +421,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       </div>
 
       {units.length === 0 ? (
-        <Card><EmptyState title="No listings match" description="Try fewer filters, or Clear." /></Card>
+        <Card><EmptyState title={`No ${word}s match`} description={allCount ? "Try fewer filters, or Clear." : tab === "units" ? "Add units inside a project (Projects → a project → Add unit)." : "Add a listing, import from Excel, or bring them in with Zameen sync."} /></Card>
       ) : view === "grid" ? (
         <div className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {units.map((u) => {

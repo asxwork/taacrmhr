@@ -106,8 +106,8 @@ export const APPS: AppDef[] = [
       {
         label: "Inventory", icon: "building",
         items: [
-          { href: "/inventory", label: "Units", icon: "building", module: "inventory.units" },
-          { href: "/inventory?status=available", label: "Available units", icon: "check", module: "inventory.units" },
+          { href: "/inventory", label: "Listings", icon: "building", module: "inventory.units" },
+          { href: "/inventory?tab=units", label: "Project units", icon: "check", module: "inventory.units" },
           { href: "/inventory?tab=projects", label: "Projects", icon: "landmark", module: "inventory.projects" },
           { href: "/inventory?tab=developers", label: "Developers", icon: "building", module: "inventory.units" },
           { href: "/inventory?tab=areas", label: "Areas", icon: "map", module: "inventory.units" },

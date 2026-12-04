@@ -3,25 +3,29 @@ import { ListLink } from "@/components/list-memory";
 import Link from "@/components/link";
 import { unitTypeOf } from "@/lib/deal-types-shared";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Handshake, MapPin, Pencil, Phone, Trash2 } from "lucide-react";
+import { ArrowLeft, Bath, BedDouble, Building2, CalendarDays, Compass, ExternalLink, Eye, Handshake, Layers, MapPin, Pencil, Phone, Ruler, Sparkles, Tag, Trash2, TrendingDown, TrendingUp, UserRound } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { can, scopeWhere } from "@/lib/permissions";
 import { assignableUsers, fmtPKR } from "@/lib/crm";
 import { LISTING_TYPES, sizeLabel, unitAllows, unitStatus, unitWhere } from "@/lib/inventory";
 import { fmtDate } from "@/lib/utils";
-import { Button, Card, Drawer, LinkButton } from "@/components/ui";
-import { InfoList, StatusPill } from "@/components/crm/bits";
+import { Avatar, Button, Card, Drawer, LinkButton } from "@/components/ui";
+import { ListingGallery, ReadMore } from "@/components/inventory/listing-gallery";
+import { SafeImg } from "@/components/safe-img";
+import { fileUrl } from "@/lib/files";
+import { differenceInCalendarDays } from "date-fns";
+import { StatusPill } from "@/components/crm/bits";
 import { UnitForm } from "../../forms";
 import { deleteUnit, deleteUnitImage, setUnitCover, setUnitStatus, uploadUnitImages } from "../../actions";
 import { PhotoManager } from "@/components/photo-manager";
 import { CopyLink } from "@/components/copy-link";
 import { disabledFeatures } from "@/lib/features";
 import { APP_URL } from "@/lib/notify";
-import { pricePerSqft, unitToken } from "@/lib/unit-public";
+import { pricePerSqft, sqftOf, unitToken } from "@/lib/unit-public";
 import { MessageCircle } from "lucide-react";
 
-export const metadata = { title: "Unit" };
+export const metadata = { title: "Listing" };
 
 export default async function UnitPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; photo?: string }> }) {
   const user = await requireUser();
@@ -64,6 +68,53 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
   const ppsf = pricePerSqft(unit.price, unit.size, unit.sizeUnit);
   const shareText = publicUrl ? `${[unit.bedrooms ? `${unit.bedrooms} bed` : null, unit.type, unit.project?.name ?? unit.area].filter(Boolean).join(" · ")}\n${fmtPKR(unit.price)}${unit.purpose === "rent" ? " / month" : ""} · ${sizeLabel(unit.size, unit.sizeUnit)}\nPhotos and details: ${publicUrl}` : "";
 
+  // Similar listings and how the price compares with the area (same kind, same area or project).
+  const place = unit.area || unit.project?.location || null;
+  const similarOn = !off.has("inv-similar");
+  const near = [...(unit.projectId ? [{ projectId: unit.projectId }] : []), ...(place ? [{ area: place }] : [])];
+  const [similar, peers, matchCount] = await Promise.all([
+    similarOn && visible ? db.unit.findMany({
+      where: { ...visible, id: { not: unit.id }, status: "available", purpose: unit.purpose, type: unit.type,
+        OR: near.length ? near : [{ id: "-" }],
+        ...(unit.price && { price: { gte: unit.price * 0.65, lte: unit.price * 1.35 } }) },
+      select: { id: true, title: true, unitNo: true, price: true, size: true, sizeUnit: true, bedrooms: true, bathrooms: true, area: true, purpose: true, images: { orderBy: { sortOrder: "asc" }, take: 1, select: { path: true } } },
+      orderBy: { updatedAt: "desc" }, take: 4,
+    }) : [],
+    similarOn && place && unit.purpose !== "rent" ? db.unit.findMany({ where: { area: place, type: unit.type, purpose: unit.purpose, price: { not: null }, size: { not: null }, id: { not: unit.id } }, select: { price: true, size: true, sizeUnit: true }, take: 400 }) : [],
+    can(user, "crm.matches") ? db.propertyMatch.count({ where: { unitId: unit.id } }) : Promise.resolve(null),
+  ]);
+  const peerRates = peers.map((p) => pricePerSqft(p.price, p.size, p.sizeUnit)).filter((x): x is number => !!x);
+  const areaAvg = peerRates.length >= 3 ? peerRates.reduce((a, b) => a + b, 0) / peerRates.length : null;
+  const vsArea = areaAvg && ppsf ? Math.round(((ppsf - areaAvg) / areaAvg) * 100) : null;
+  const daysListed = differenceInCalendarDays(new Date(), unit.createdAt);
+  const sqft = sqftOf(unit.size, unit.sizeUnit);
+
+  // Everything that happened to this listing, newest first.
+  const timeline = [
+    { at: unit.createdAt, text: unit.externalSource === "zameen" ? "Added from Zameen" : "Listed in AMS", tone: "muted" },
+    ...prices.filter((p) => p.oldPrice).map((p) => ({ at: p.changedAt, text: `Price ${p.price! < p.oldPrice! ? "dropped" : "raised"}: ${fmtPKR(p.oldPrice)} → ${fmtPKR(p.price)}`, tone: p.price! < p.oldPrice! ? "good" : "bad" })),
+    ...enquiries.map((l) => ({ at: l.createdAt, text: `New lead: ${l.name}`, tone: "info", href: `/crm/leads/${l.id}` })),
+    ...unit.deals.filter(({ deal }) => visibleDealIds.has(deal.id)).map(({ deal }) => ({ at: deal.createdAt, text: `Deal: ${deal.title}`, tone: "info", href: `/crm/deals/${deal.id}` })),
+    ...(unit.offPortalAt ? [{ at: unit.offPortalAt, text: "Removed from Zameen", tone: "bad" }] : []),
+  ].sort((x, y) => +y.at - +x.at).slice(0, 12) as { at: Date; text: string; tone: string; href?: string }[];
+
+  const facts = [
+    unit.bedrooms ? { icon: BedDouble, label: `${unit.bedrooms} Bed${unit.bedrooms === 1 ? "" : "s"}` } : null,
+    unit.bathrooms ? { icon: Bath, label: `${unit.bathrooms} Bath${unit.bathrooms === 1 ? "" : "s"}` } : null,
+    unit.size ? { icon: Ruler, label: sizeLabel(unit.size, unit.sizeUnit) + (sqft && unit.sizeUnit !== "sqft" ? ` · ${Math.round(sqft).toLocaleString()} sq ft` : "") } : null,
+    { icon: Building2, label: unit.type },
+    unit.floor ? { icon: Layers, label: `Floor ${unit.floor}` } : null,
+    unit.facing ? { icon: Compass, label: `${unit.facing} facing` } : null,
+  ].filter(Boolean) as { icon: typeof Ruler; label: string }[];
+  const perks = [unit.corner && "Corner", unit.parkFacing && "Park facing", unit.mainRoad && "Main road"].filter(Boolean) as string[];
+  const mapQ = unit.lat && unit.lng ? `${unit.lat},${unit.lng}` : [unit.address, place].filter(Boolean).join(", ");
+  const details: [string, React.ReactNode][] = ([
+    ["Type", unitTypeOf(unit)], ["Listing", LISTING_TYPES.find((l) => l.value === unit.listingType)?.label], ["Purpose", unit.purpose === "rent" ? "For rent" : "For sale"],
+    ["Unit no.", unit.unitNo], ["Project", unit.project ? <Link href={`/inventory/projects/${unit.project.id}`} className="hover:underline">{unit.project.name}</Link> : null], ["Block", unit.block?.name],
+    ["Size", unit.size ? sizeLabel(unit.size, unit.sizeUnit) : null], ["Price / " + unit.sizeUnit, unit.price && unit.size ? fmtPKR(unit.price / unit.size) : null],
+    ["Floor", unit.floor], ["Facing", unit.facing], ["Branch", unit.branch?.name], ["Added", fmtDate(unit.createdAt)],
+  ] as [string, React.ReactNode][]).filter(([, v]) => v !== null && v !== undefined && v !== "");
+
   const editData = sp.edit && canEdit
     ? await Promise.all([
         db.project.findMany({ include: { blocks: { orderBy: { sortOrder: "asc" } } }, orderBy: { name: "asc" } }),
@@ -73,64 +124,192 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
 
   return (
     <>
-      <ListLink href={unit.projectId ? `/inventory/projects/${unit.projectId}` : "/inventory"} className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
-        <ArrowLeft className="size-4" /> {unit.project?.name ?? "Inventory"}
-      </ListLink>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-[28px]">{title}</h1>
-            <StatusPill name={st.label} colorName={st.color} />
-          </div>
-          <p className="mt-1 text-sm text-muted">
-            {unit.type} · {sizeLabel(unit.size, unit.sizeUnit)}{unit.bedrooms ? ` · ${unit.bedrooms} bed` : ""}{unit.bathrooms ? ` · ${unit.bathrooms} bath` : ""}
-            {unit.block ? ` · ${unit.block.name}` : ""}
-          </p>
-          <p className="mt-1 text-2xl font-semibold text-navy-900">{fmtPKR(unit.price)}{unit.purpose === "rent" && <span className="text-sm font-normal text-muted"> / month</span>}</p>
-          {ppsf && unit.purpose !== "rent" && !off.has("inv-prices") && <p className="text-sm text-muted">{fmtPKR(ppsf)} per sq ft</p>}
-          {unit.externalSource === "zameen" && (
-            <p className="mt-1 text-xs text-muted">From Zameen{unit.externalId ? ` #${unit.externalId}` : ""}{unit.syncedAt ? ` · synced ${unit.syncedAt.toLocaleDateString("en-GB")}` : ""}{unit.offPortalAt ? " · no longer on Zameen" : ""}
-              {unit.externalUrl && <> · <a href={unit.externalUrl} target="_blank" rel="noreferrer" className="font-medium text-navy-900 hover:underline">View on Zameen</a></>}</p>
-          )}
-        </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <ListLink href={unit.projectId ? `/inventory/projects/${unit.projectId}` : isListing ? "/inventory" : "/inventory?tab=units"} className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
+          <ArrowLeft className="size-4" /> {unit.project?.name ?? (isListing ? "Listings" : "Project units")}
+        </ListLink>
         <div className="flex flex-wrap gap-2">
-          {canCreateDeal && <LinkButton href={`/crm/deals/new?unit=${unit.id}${unit.purpose === "rent" ? "&pipeline=" + (rentalPipelineId ?? "") : ""}`} prefetch><Handshake className="size-4" /> Create deal</LinkButton>}
+          {unit.externalUrl && <a href={unit.externalUrl} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><ExternalLink className="size-4" /> Zameen</a>}
           {canEdit && <LinkButton href={`${path}?edit=1`} variant="secondary" scroll={false}><Pencil className="size-4" /> Edit</LinkButton>}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-4">
-          <PhotoManager
-            photos={unit.images}
-            title={title}
-            path={path}
-            selectedId={sp.photo}
-            canEdit={canEdit}
-            owner={{ name: "unitId", value: id }}
-            upload={uploadUnitImages}
-            setCover={setUnitCover}
-            remove={deleteUnitImage}
-          />
+      <ListingGallery
+        photos={unit.images}
+        title={title}
+        emptyText={unit.externalSource === "zameen" ? "Photos are on their way from Zameen" : canEdit ? "No photos yet — add them below" : "No photos yet"}
+        badges={<>
+          <span className="rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-900 shadow">{unit.purpose === "rent" ? "For rent" : "For sale"}</span>
+          {unit.status !== "available" && <span className="rounded-full bg-slate-900/85 px-2.5 py-1 text-xs font-semibold text-white shadow">{st.label}</span>}
+          {unit.externalSource === "zameen" && <span className="rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white shadow">Zameen</span>}
+          {prices[0]?.oldPrice && prices[0].price && prices[0].price < prices[0].oldPrice && <span className="rounded-full bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white shadow">Price dropped</span>}
+        </>}
+      />
 
-          {unit.notes && <Card className="whitespace-pre-line p-5 text-sm">{unit.notes}</Card>}
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_370px]">
+        <div className="min-w-0 space-y-8">
+          <section>
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill name={st.label} colorName={st.color} />
+              {perks.map((p) => <span key={p} className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200">{p}</span>)}
+            </div>
+            <h1 className="mt-2 font-display text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{title}</h1>
+            {(place || unit.address) && <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted"><MapPin className="size-4 shrink-0" /> {[unit.block?.name, unit.address || place].filter(Boolean).join(" · ")}</p>}
+            <div className="mt-5 flex flex-wrap gap-2">
+              {facts.map((f) => (
+                <span key={f.label} className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium"><f.icon className="size-4 text-navy-900/70" /> {f.label}</span>
+              ))}
+            </div>
+            {/* Phones: price and the main actions right under the title (the full card is further down). */}
+            <div className="mt-5 rounded-2xl border border-line bg-surface p-4 lg:hidden">
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="font-display text-2xl font-semibold text-navy-900">{fmtPKR(unit.price)}{unit.purpose === "rent" && <span className="text-sm font-normal text-muted"> / month</span>}</p>
+                  {ppsf && unit.purpose !== "rent" && !off.has("inv-prices") && <p className="text-xs text-muted">{fmtPKR(ppsf)} per sq ft</p>}
+                </div>
+                {vsArea !== null && Math.abs(vsArea) >= 1 && <span className={`rounded-lg px-2 py-1 text-xs font-medium ${vsArea < 0 ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{Math.abs(vsArea)}% {vsArea < 0 ? "below" : "above"} area avg</span>}
+              </div>
+              <div className="mt-3 flex gap-2">
+                {canCreateDeal && <LinkButton href={`/crm/deals/new?unit=${unit.id}${unit.purpose === "rent" ? "&pipeline=" + (rentalPipelineId ?? "") : ""}`} className="flex-1 justify-center"><Handshake className="size-4" /> Deal</LinkButton>}
+                {publicUrl && <a href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-medium text-white"><MessageCircle className="size-4" /> Share</a>}
+                {unit.propertyOwnerPhone && <a href={`tel:${unit.propertyOwnerPhone}`} aria-label="Call owner" className="inline-flex h-9 items-center justify-center rounded-lg border border-line px-3"><Phone className="size-4" /></a>}
+              </div>
+            </div>
+          </section>
+
+          {unit.notes && (
+            <section>
+              <h2 className="mb-3 text-lg font-semibold">About this property</h2>
+              <ReadMore text={unit.notes} />
+            </section>
+          )}
+
+          <section>
+            <h2 className="mb-3 text-lg font-semibold">Details</h2>
+            <dl className="grid grid-cols-2 overflow-hidden rounded-xl border border-line bg-surface sm:grid-cols-3">
+              {details.map(([k, v]) => (
+                <div key={k} className="-mb-px -mr-px border-b border-r border-line px-4 py-3">
+                  <dt className="text-xs text-muted">{k}</dt>
+                  <dd className="mt-0.5 truncate text-sm font-medium">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          {mapQ && (
+            <section>
+              <div className="mb-3 flex items-baseline justify-between gap-3">
+                <h2 className="text-lg font-semibold">Location</h2>
+                <a href={`https://www.google.com/maps?q=${encodeURIComponent(mapQ)}`} target="_blank" rel="noreferrer" className="text-sm font-medium text-navy-900 hover:underline">Open in Google Maps</a>
+              </div>
+              <div className="overflow-hidden rounded-xl border border-line">
+                <iframe title="Map" loading="lazy" referrerPolicy="no-referrer-when-downgrade" className="h-64 w-full sm:h-80" src={`https://maps.google.com/maps?q=${encodeURIComponent(mapQ)}&z=${unit.lat ? 15 : 13}&output=embed`} />
+              </div>
+              {(place || unit.project?.developer) && (
+                <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+                  {place && <Link href={`/inventory?area=${encodeURIComponent(place)}&status=available`} className="hover:text-ink hover:underline">More in {place} →</Link>}
+                  {unit.project?.developer && <Link href={`/inventory?developer=${encodeURIComponent(unit.project.developer)}&status=available`} className="hover:text-ink hover:underline">By {unit.project.developer} →</Link>}
+                </p>
+              )}
+            </section>
+          )}
+
+          {canEdit && (
+            <section>
+              <h2 className="mb-3 text-lg font-semibold">Photos <span className="text-sm font-normal text-muted">{unit.images.length}</span></h2>
+              <PhotoManager editOnly photos={unit.images} title={title} path={path} selectedId={sp.photo} canEdit={canEdit} owner={{ name: "unitId", value: id }} upload={uploadUnitImages} setCover={setUnitCover} remove={deleteUnitImage} />
+            </section>
+          )}
+
+          {similar.length > 0 && (
+            <section>
+              <div className="mb-3 flex items-baseline justify-between gap-3">
+                <h2 className="text-lg font-semibold">Similar listings</h2>
+                {place && <Link href={`/inventory?area=${encodeURIComponent(place)}&status=available`} className="text-sm font-medium text-navy-900 hover:underline">See all</Link>}
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {similar.map((u) => (
+                  <Link key={u.id} href={`/inventory/units/${u.id}`} className="group flex gap-3 rounded-xl border border-line bg-surface p-2.5 transition hover:border-navy-900/25 hover:shadow-sm">
+                    <div className="size-24 shrink-0 overflow-hidden rounded-lg bg-canvas">
+                      {u.images[0] && <SafeImg src={fileUrl(u.images[0].path, 300)} alt="" className="size-full object-cover transition group-hover:scale-105" />}
+                    </div>
+                    <div className="min-w-0 py-0.5">
+                      <p className="font-semibold text-navy-900">{fmtPKR(u.price)}{u.purpose === "rent" && <span className="text-xs font-normal text-muted"> /mo</span>}</p>
+                      <p className="truncate text-sm font-medium">{u.title || u.unitNo}</p>
+                      <p className="mt-0.5 text-xs text-muted">{[u.bedrooms && `${u.bedrooms} bed`, u.bathrooms && `${u.bathrooms} bath`, sizeLabel(u.size, u.sizeUnit)].filter(Boolean).join(" · ")}</p>
+                      {u.price && unit.price && <p className={`mt-1 text-xs font-medium ${u.price < unit.price ? "text-emerald-700" : "text-muted"}`}>{u.price === unit.price ? "Same price" : `${fmtPKR(Math.abs(u.price - unit.price))} ${u.price < unit.price ? "cheaper" : "more"}`}</p>}
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {timeline.length > 1 && (
+            <section>
+              <h2 className="mb-3 text-lg font-semibold">Activity</h2>
+              <ol className="relative space-y-4 border-l border-line pl-5">
+                {timeline.map((t, i) => (
+                  <li key={i} className="relative">
+                    <span className={`absolute -left-[25px] top-1 size-2.5 rounded-full ring-4 ring-canvas ${t.tone === "good" ? "bg-emerald-500" : t.tone === "bad" ? "bg-rose-500" : t.tone === "info" ? "bg-sky-500" : "bg-slate-400"}`} />
+                    <p className="text-sm">{t.href ? <Link href={t.href} className="font-medium hover:underline">{t.text}</Link> : t.text}</p>
+                    <p className="text-xs text-muted">{format(t.at, "d MMM yyyy")}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
         </div>
 
-        <div className="space-y-4">
+        <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+          <Card className="overflow-hidden p-0">
+            <div className="p-5">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted">{unit.purpose === "rent" ? "Monthly rent" : "Demand"}</p>
+              <p className="mt-1 font-display text-3xl font-semibold text-navy-900">{fmtPKR(unit.price)}{unit.purpose === "rent" && <span className="text-base font-normal text-muted"> / month</span>}</p>
+              {ppsf && unit.purpose !== "rent" && !off.has("inv-prices") && <p className="mt-0.5 text-sm text-muted">{fmtPKR(ppsf)} per sq ft</p>}
+              {vsArea !== null && Math.abs(vsArea) >= 1 && (
+                <p className={`mt-3 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ${vsArea < 0 ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>
+                  {vsArea < 0 ? <TrendingDown className="size-3.5" /> : <TrendingUp className="size-3.5" />}
+                  {Math.abs(vsArea)}% {vsArea < 0 ? "below" : "above"} the average {unit.type.toLowerCase()} in {place} ({fmtPKR(Math.round(areaAvg!))}/sq ft, {peerRates.length} listings)
+                </p>
+              )}
+              <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                <Stat icon={CalendarDays} n={daysListed} label={daysListed === 1 ? "day listed" : "days listed"} />
+                <Stat icon={Eye} n={unit.publicViews ?? 0} label="link views" />
+                <Stat icon={UserRound} n={enquiries.length} label={enquiries.length === 1 ? "lead" : "leads"} />
+              </div>
+              <div className="mt-4 grid gap-2">
+                {canCreateDeal && <LinkButton href={`/crm/deals/new?unit=${unit.id}${unit.purpose === "rent" ? "&pipeline=" + (rentalPipelineId ?? "") : ""}`} prefetch className="w-full justify-center"><Handshake className="size-4" /> Create deal</LinkButton>}
+                {publicUrl && (
+                  <div className="flex gap-2">
+                    <a href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-medium text-white hover:bg-emerald-700"><MessageCircle className="size-4" /> Share on WhatsApp</a>
+                    <CopyLink url={publicUrl} />
+                  </div>
+                )}
+              </div>
+              {publicUrl && <p className="mt-2 text-xs text-muted">Shares a page with the photos, price and your contact. Owner details and notes stay private. <a href={publicUrl} target="_blank" rel="noreferrer" className="font-medium text-navy-900 hover:underline">Preview</a></p>}
+            </div>
+            {matchCount !== null && matchCount > 0 && (
+              <Link href="/crm/matches" className="flex items-center gap-2 border-t border-line bg-violet-50 px-5 py-3 text-sm font-medium text-violet-900 hover:bg-violet-100">
+                <Sparkles className="size-4" /> {matchCount} matching buyer{matchCount === 1 ? "" : "s"} for this property →
+              </Link>
+            )}
+          </Card>
+
           {canEdit && (
             <Card className="p-5">
-              <h2 className="mb-2 text-sm font-medium">Status</h2>
+              <h2 className="mb-2 text-sm font-semibold">Status</h2>
               {unit.activeDealId ? (
                 <p className="text-sm text-muted">Managed by its deal. Change the deal stage to update it.</p>
               ) : (
                 <>
                   {/* One form per button: the clicked button's value isn't sent with a server-action form. */}
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-canvas p-1">
                     {(["available", "hold", "offmarket"] as const).map((s) => (
                       <form key={s} action={setUnitStatus}>
                         <input type="hidden" name="id" value={id} />
                         <input type="hidden" name="status" value={s} />
-                        <button disabled={unit.status === s} className="rounded-md border border-line px-3 py-1.5 text-sm enabled:hover:bg-canvas disabled:bg-navy-900 disabled:text-white">
+                        <button disabled={unit.status === s} className="w-full rounded-md px-2 py-1.5 text-sm text-muted enabled:hover:text-ink disabled:bg-surface disabled:font-medium disabled:text-ink disabled:shadow-sm">
                           {unitStatus(s).label}
                         </button>
                       </form>
@@ -143,63 +322,40 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               )}
             </Card>
           )}
-          <Card className="p-5">
-            <InfoList
-              rows={[
-                ["Type", unitTypeOf(unit)],
-                ["Listing", LISTING_TYPES.find((l) => l.value === unit.listingType)?.label],
-                ["Purpose", unit.purpose === "rent" ? "For rent" : "For sale"],
-                ["Floor", unit.floor],
-                ["Facing", unit.facing],
-                ["Features", [unit.corner && "Corner", unit.parkFacing && "Park facing", unit.mainRoad && "Main road"].filter(Boolean).join(", ")],
-                ["Price / unit", unit.price && unit.size ? `${fmtPKR(unit.price / unit.size)} per ${unit.sizeUnit}` : null],
-                ["Listing agent", unit.owner?.name],
-                ["Branch", unit.branch?.name],
-                ["Added", fmtDate(unit.createdAt)],
-              ]}
-            />
+
+          <Card className="divide-y divide-line p-0">
+            {unit.owner && (
+              <div className="flex items-center gap-3 p-4">
+                <Avatar name={unit.owner.name} className="size-10" />
+                <div className="min-w-0 flex-1"><p className="text-xs text-muted">Listing agent</p><p className="truncate text-sm font-medium">{unit.owner.name}</p></div>
+                {unit.owner.phone && <a href={`tel:${unit.owner.phone}`} aria-label="Call agent" className="rounded-full border border-line p-2 hover:bg-canvas"><Phone className="size-4" /></a>}
+              </div>
+            )}
+            {unit.propertyOwner && (
+              <div className="flex items-center gap-3 p-4">
+                <div className="flex size-10 items-center justify-center rounded-full bg-amber-50 text-amber-700"><Tag className="size-4" /></div>
+                <div className="min-w-0 flex-1"><p className="text-xs text-muted">Property owner</p><p className="truncate text-sm font-medium">{unit.propertyOwner}</p>{unit.propertyOwnerPhone && <p className="text-xs text-muted">{unit.propertyOwnerPhone}</p>}</div>
+                {unit.propertyOwnerPhone && <>
+                  <a href={`https://wa.me/${unit.propertyOwnerPhone.replace(/\D/g, "").replace(/^0/, "92")}`} target="_blank" rel="noreferrer" aria-label="WhatsApp owner" className="rounded-full border border-line p-2 hover:bg-canvas"><MessageCircle className="size-4 text-emerald-600" /></a>
+                  <a href={`tel:${unit.propertyOwnerPhone}`} aria-label="Call owner" className="rounded-full border border-line p-2 hover:bg-canvas"><Phone className="size-4" /></a>
+                </>}
+              </div>
+            )}
+            {ownerUrl && (
+              <div className="p-4">
+                <p className="text-sm font-medium">Owner link</p>
+                <p className="mb-2 text-xs text-muted">The owner sees views, enquiries, matching buyers, visits and price history (counts only).</p>
+                <div className="flex flex-wrap gap-2">
+                  {unit.propertyOwnerPhone && <a href={`https://wa.me/${unit.propertyOwnerPhone.replace(/\D/g, "").replace(/^0/, "92")}?text=${encodeURIComponent(`Assalam o Alaikum${unit.propertyOwner ? ` ${unit.propertyOwner}` : ""}, you can see how your property is doing here any time: ${ownerUrl}`)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm hover:bg-canvas"><MessageCircle className="size-4 text-emerald-600" /> Send to owner</a>}
+                  <CopyLink url={ownerUrl} />
+                </div>
+              </div>
+            )}
           </Card>
-          {(publicUrl || ownerUrl) && (
-            <Card className="space-y-3 p-5">
-              {publicUrl && (
-                <div>
-                  <h2 className="text-sm font-medium">Share this property</h2>
-                  <p className="mb-2 text-xs text-muted">A page with the photos, price and your contact. No login needed; the property owner&apos;s details and notes aren&apos;t shown. {unit.publicViews ? `Opened ${unit.publicViews} time${unit.publicViews === 1 ? "" : "s"}.` : ""}</p>
-                  <div className="flex flex-wrap gap-2">
-                    <a href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-medium text-white hover:bg-emerald-700"><MessageCircle className="size-4" /> WhatsApp</a>
-                    <CopyLink url={publicUrl} />
-                    <a href={publicUrl} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center px-2 text-sm text-navy-900 hover:underline">Open</a>
-                  </div>
-                </div>
-              )}
-              {ownerUrl && (
-                <div className="border-t border-line pt-3">
-                  <h2 className="text-sm font-medium">Owner link</h2>
-                  <p className="mb-2 text-xs text-muted">Send to the property owner: they see views, enquiries, matching buyers, site visits and price history (counts only, no client details).</p>
-                  <div className="flex flex-wrap gap-2">
-                    {unit.propertyOwnerPhone && <a href={`https://wa.me/${unit.propertyOwnerPhone.replace(/\D/g, "").replace(/^0/, "92")}?text=${encodeURIComponent(`Assalam o Alaikum${unit.propertyOwner ? ` ${unit.propertyOwner}` : ""}, you can see how your property is doing here any time: ${ownerUrl}`)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm hover:bg-canvas"><MessageCircle className="size-4 text-emerald-600" /> Send to owner</a>}
-                    <CopyLink url={ownerUrl} />
-                  </div>
-                </div>
-              )}
-            </Card>
-          )}
-          {prices.length > 0 && (
-            <Card className="p-5">
-              <h2 className="mb-2 text-sm font-medium">Price history</h2>
-              <ul className="divide-y divide-line text-sm">
-                {prices.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-2 py-1.5">
-                    <span className="text-xs text-muted">{format(p.changedAt, "d MMM yyyy")}</span>
-                    <span className={p.oldPrice && p.price && p.price < p.oldPrice ? "text-emerald-700" : p.oldPrice && p.price && p.price > p.oldPrice ? "text-red-700" : ""}>{p.oldPrice ? `${fmtPKR(p.oldPrice)} → ` : ""}<b className="font-medium">{fmtPKR(p.price)}</b></span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
+
           {enquiries.length > 0 && (
             <Card className="p-5">
-              <h2 className="mb-2 text-sm font-medium">Leads for this property <span className="text-muted">{enquiries.length}</span></h2>
+              <h2 className="mb-2 text-sm font-semibold">Leads for this property <span className="font-normal text-muted">{enquiries.length}</span></h2>
               <ul className="divide-y divide-line">
                 {enquiries.map((l) => (
                   <li key={l.id} className="flex items-center gap-2 py-2 text-sm">
@@ -210,33 +366,11 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               </ul>
             </Card>
           )}
-          {(unit.address || unit.lat || unit.area || unit.project?.location) && (
-            <Card className="p-5 text-sm">
-              {(unit.area || unit.project?.location) && (
-                <p className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
-                  <Link href={`/inventory?area=${encodeURIComponent((unit.area || unit.project?.location)!)}&status=available`} className="font-medium text-ink hover:underline">Area: {unit.area || unit.project?.location}</Link>
-                  {unit.project?.developer && <Link href={`/inventory?developer=${encodeURIComponent(unit.project.developer)}&status=available`} className="hover:underline">Developer: {unit.project.developer}</Link>}
-                </p>
-              )}
-              {(unit.address || unit.lat) && <p className="flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-muted" /> {unit.address ?? `${unit.lat}, ${unit.lng}`}</p>}
-              {unit.lat && unit.lng && (
-                <a href={`https://www.google.com/maps?q=${unit.lat},${unit.lng}`} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-navy-900 underline">Open in Google Maps</a>
-              )}
-            </Card>
-          )}
-          {unit.propertyOwner && (
-            <Card className="p-5 text-sm">
-              <p className="text-xs text-muted">Property owner</p>
-              <p className="font-medium">{unit.propertyOwner}</p>
-              {unit.propertyOwnerPhone && (
-                <a href={`tel:${unit.propertyOwnerPhone}`} className="mt-1 inline-flex items-center gap-1.5 text-muted hover:text-ink"><Phone className="size-3.5" /> {unit.propertyOwnerPhone}</a>
-              )}
-            </Card>
-          )}
+
           <Card className="p-5">
-            <h2 className="mb-2 text-sm font-medium">Deals ({unit.deals.length})</h2>
+            <h2 className="mb-2 text-sm font-semibold">Deals <span className="font-normal text-muted">{unit.deals.length}</span></h2>
             {unit.deals.length === 0 ? (
-              <p className="text-sm text-muted">Not linked to any deal.</p>
+              <p className="text-sm text-muted">Not linked to any deal yet.</p>
             ) : (
               <ul className="space-y-2.5 text-sm">
                 {unit.deals.map(({ deal }) => (
@@ -248,20 +382,48 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               </ul>
             )}
           </Card>
+
+          {prices.length > 0 && (
+            <Card className="p-5">
+              <h2 className="mb-2 text-sm font-semibold">Price history</h2>
+              <ul className="divide-y divide-line text-sm">
+                {prices.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-2 py-1.5">
+                    <span className="text-xs text-muted">{format(p.changedAt, "d MMM yyyy")}</span>
+                    <span className={p.oldPrice && p.price && p.price < p.oldPrice ? "text-emerald-700" : p.oldPrice && p.price && p.price > p.oldPrice ? "text-red-700" : ""}>{p.oldPrice ? `${fmtPKR(p.oldPrice)} → ` : ""}<b className="font-medium">{fmtPKR(p.price)}</b></span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          {unit.externalSource === "zameen" && (
+            <p className="px-1 text-xs text-muted">From Zameen{unit.externalId ? ` #${unit.externalId}` : ""}{unit.syncedAt ? ` · synced ${unit.syncedAt.toLocaleDateString("en-GB")}` : ""}{unit.offPortalAt ? " · no longer on Zameen" : ""}</p>
+          )}
           {canDelete && unit.deals.length === 0 && (
             <form action={deleteUnit}>
               <input type="hidden" name="id" value={id} />
-              <Button variant="ghost" className="text-muted hover:text-red-600"><Trash2 className="size-4" /> Delete unit</Button>
+              <Button variant="ghost" className="text-muted hover:text-red-600"><Trash2 className="size-4" /> {isListing ? "Delete listing" : "Delete unit"}</Button>
             </form>
           )}
-        </div>
+        </aside>
       </div>
 
       {editData && (
-        <Drawer title="Edit unit" closeHref={path}>
+        <Drawer title={isListing ? "Edit listing" : "Edit unit"} closeHref={path}>
           <UnitForm unit={unit} projects={editData[0]} owners={editData[1]} currentUserId={user.id} cancelHref={path} allowedTypes={[]} />
         </Drawer>
       )}
     </>
+  );
+}
+
+function Stat({ icon: Icon, n, label }: { icon: typeof Eye; n: number; label: string }) {
+  return (
+    <div className="rounded-lg bg-canvas px-2 py-2.5">
+      <Icon className="mx-auto size-4 text-muted" />
+      <p className="mt-1 text-base font-semibold tabular-nums">{n}</p>
+      <p className="text-[11px] leading-tight text-muted">{label}</p>
+    </div>
   );
 }

@@ -19,18 +19,20 @@ export default async function NewInventoryPage({ searchParams }: { searchParams:
       </FormPage>
     );
   }
-  const allowedTypes = [
-    ...(can(user, "inventory.projects", "create") ? ["project"] : []),
-    ...(can(user, "inventory.units", "create") ? ["resale", "rental"] : []),
-  ];
-  if (!allowedTypes.length) redirect("/inventory");
+  // Listings (sale / rent, Zameen or agents') and project units are added separately.
+  const isUnit = (await searchParams).tab === "units";
+  const allowedTypes = isUnit
+    ? (can(user, "inventory.projects", "create") ? ["project"] : [])
+    : (can(user, "inventory.units", "create") ? ["resale", "rental"] : []);
+  const back = isUnit ? "/inventory?tab=units" : "/inventory";
+  if (!allowedTypes.length) redirect(back);
   const [projects, owners] = await Promise.all([
     db.project.findMany({ include: { blocks: { orderBy: { sortOrder: "asc" } } }, orderBy: { name: "asc" } }),
     assignableUsers(user, "inventory.units"),
   ]);
   return (
-    <FormPage title="Add unit / listing" backHref="/inventory" backLabel="Inventory">
-      <UnitForm projects={projects} owners={owners} currentUserId={user.id} cancelHref="/inventory" allowedTypes={allowedTypes} />
+    <FormPage title={isUnit ? "Add project unit" : "Add listing"} backHref={back} backLabel={isUnit ? "Project units" : "Listings"}>
+      <UnitForm projects={projects} owners={owners} currentUserId={user.id} cancelHref={back} allowedTypes={allowedTypes} />
     </FormPage>
   );
 }

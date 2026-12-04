@@ -13,7 +13,7 @@ type Photo = { id: string; path: string };
  * Photo gallery for a unit or project: the big picture (?photo= picks one), thumbnails, and for editors an
  * uploader plus "make cover" / remove on each photo. The first photo is the cover used in lists and on deals.
  */
-export function PhotoManager({ photos, title, path, selectedId, canEdit, owner, upload, setCover, remove }: {
+export function PhotoManager({ photos, title, path, selectedId, canEdit, owner, upload, setCover, remove, editOnly }: {
   photos: Photo[];
   title: string;
   /** Page path, for the ?photo= thumbnail links. */
@@ -25,11 +25,13 @@ export function PhotoManager({ photos, title, path, selectedId, canEdit, owner, 
   upload: (state: FormState, fd: FormData) => Promise<FormState>;
   setCover: (fd: FormData) => Promise<void>;
   remove: (fd: FormData) => Promise<void>;
+  /** Only the uploader and cover / remove buttons (the page shows the photos itself). */
+  editOnly?: boolean;
 }) {
   const main = photos.find((p) => p.id === selectedId) ?? photos[0];
   return (
     <>
-      <Card className="overflow-hidden">
+      {!editOnly && <Card className="overflow-hidden">
         {main ? (
           <>
             { }
@@ -49,7 +51,7 @@ export function PhotoManager({ photos, title, path, selectedId, canEdit, owner, 
         ) : (
           <EmptyState title="No photos yet" description={canEdit ? "Add photos below. The first one becomes the cover." : undefined} />
         )}
-      </Card>
+      </Card>}
 
       {canEdit && (
         <Card className="p-4">
