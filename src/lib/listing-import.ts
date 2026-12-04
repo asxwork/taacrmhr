@@ -2,6 +2,7 @@
 // written on portals, the property type, and saving each one — a listing seen before (same source + id) is updated,
 // not duplicated. Photos are downloaded once into AMS. Server only.
 import { db } from "./db";
+import { plainText } from "./listing-text";
 import { UNIT_TYPES, guessArea } from "./inventory-shared";
 import { saveUpload } from "./files";
 import { ownerBranch } from "./crm";
@@ -172,7 +173,7 @@ export async function upsertListing(src: "excel" | "zameen", l: ListingIn, opts:
   let unitId: string, status: "added" | "updated", priceChanged = false;
   if (existing) {
     // Keep what the team changed in AMS: status, responsible agent, notes; refresh the portal details.
-    await db.unit.update({ where: { id: existing.id }, data: { ...data, notes: existing.notes ?? (l.description?.slice(0, 5000) || null) } });
+    await db.unit.update({ where: { id: existing.id }, data: { ...data, notes: existing.notes && !/<br|&(amp|nbsp);/i.test(existing.notes) ? existing.notes : (plainText(l.description || existing.notes).slice(0, 5000) || null) } });
     priceChanged = existing.price !== price && price != null;
     if (priceChanged) await (await import("./unit-public")).recordPriceChange(existing.id, existing.price, price, opts.userId).catch(() => {});
     unitId = existing.id; status = "updated";
@@ -180,7 +181,7 @@ export async function upsertListing(src: "excel" | "zameen", l: ListingIn, opts:
     const ownerId = opts.ownerId ?? null;
     const u = await db.unit.create({ data: {
       ...data, unitNo: (l.unitNo ?? "").trim().slice(0, 60) || (externalId ? `Z-${externalId}` : `L-${Date.now().toString(36).slice(-6)}`),
-      notes: l.description?.slice(0, 5000) || null, ownerId, branchId: await ownerBranch(ownerId), status: "available",
+      notes: plainText(l.description).slice(0, 5000) || null, ownerId, branchId: await ownerBranch(ownerId), status: "available",
     } });
     unitId = u.id; status = "added";
     if (price != null) await (await import("./unit-public")).recordPriceChange(u.id, null, price, opts.userId).catch(() => {});

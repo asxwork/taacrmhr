@@ -3,6 +3,9 @@ import { ListLink } from "@/components/list-memory";
 import Link from "@/components/link";
 import { unitTypeOf } from "@/lib/deal-types-shared";
 import { notFound } from "next/navigation";
+import { Check, ChevronLeft, ChevronRight, ImagePlus, Navigation } from "lucide-react";
+import { KeyNav } from "@/components/inventory/key-nav";
+import { amenitiesIn, factsIn, plainText } from "@/lib/listing-text";
 import { ArrowLeft, Bath, BedDouble, Building2, CalendarDays, Compass, ExternalLink, Eye, Handshake, Layers, MapPin, Pencil, Phone, Ruler, Sparkles, Tag, Trash2, TrendingDown, TrendingUp, UserRound } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -88,6 +91,19 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
   const vsArea = areaAvg && ppsf ? Math.round(((ppsf - areaAvg) / areaAvg) * 100) : null;
   const daysListed = differenceInCalendarDays(new Date(), unit.createdAt);
   const sqft = sqftOf(unit.size, unit.sizeUnit);
+  const about = plainText(unit.notes);
+  const amenities = [...new Set([...perks0(unit), ...amenitiesIn(`${title}\n${about}`)])];
+  const adFacts = factsIn(about);
+
+  // Previous / next listing (same list: listings or project units, newest first), for browsing without going back.
+  const sameList = { AND: [visible ?? { id: "" }, isListing ? { listingType: { not: "project" } } : { listingType: "project" }] };
+  const [newer, older, listTotal, listPos] = await Promise.all([
+    db.unit.findFirst({ where: { AND: [sameList, { OR: [{ createdAt: { gt: unit.createdAt } }, { createdAt: unit.createdAt, id: { gt: unit.id } }] }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } }),
+    db.unit.findFirst({ where: { AND: [sameList, { OR: [{ createdAt: { lt: unit.createdAt } }, { createdAt: unit.createdAt, id: { lt: unit.id } }] }] }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true } }),
+    db.unit.count({ where: sameList }),
+    db.unit.count({ where: { AND: [sameList, { OR: [{ createdAt: { gt: unit.createdAt } }, { createdAt: unit.createdAt, id: { gt: unit.id } }] }] } }),
+  ]);
+  const prevHref = newer ? `/inventory/units/${newer.id}` : null, nextHref = older ? `/inventory/units/${older.id}` : null;
 
   // Everything that happened to this listing, newest first.
   const timeline = [
@@ -106,7 +122,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
     unit.floor ? { icon: Layers, label: `Floor ${unit.floor}` } : null,
     unit.facing ? { icon: Compass, label: `${unit.facing} facing` } : null,
   ].filter(Boolean) as { icon: typeof Ruler; label: string }[];
-  const perks = [unit.corner && "Corner", unit.parkFacing && "Park facing", unit.mainRoad && "Main road"].filter(Boolean) as string[];
+  const perks = perks0(unit);
   const mapQ = unit.lat && unit.lng ? `${unit.lat},${unit.lng}` : [unit.address, place].filter(Boolean).join(", ");
   const details: [string, React.ReactNode][] = ([
     ["Type", unitTypeOf(unit)], ["Listing", LISTING_TYPES.find((l) => l.value === unit.listingType)?.label], ["Purpose", unit.purpose === "rent" ? "For rent" : "For sale"],
@@ -128,7 +144,13 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
         <ListLink href={unit.projectId ? `/inventory/projects/${unit.projectId}` : isListing ? "/inventory" : "/inventory?tab=units"} className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
           <ArrowLeft className="size-4" /> {unit.project?.name ?? (isListing ? "Listings" : "Project units")}
         </ListLink>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <KeyNav prev={prevHref} next={nextHref} />
+          <div className="flex items-center overflow-hidden rounded-lg border border-line bg-surface text-sm">
+            {prevHref ? <Link href={prevHref} title="Previous (←)" className="inline-flex h-9 items-center gap-1 px-2.5 hover:bg-canvas"><ChevronLeft className="size-4" /> <span className="max-sm:hidden">Previous</span></Link> : <span className="inline-flex h-9 items-center gap-1 px-2.5 text-muted/50"><ChevronLeft className="size-4" /> <span className="max-sm:hidden">Previous</span></span>}
+            <span className="border-x border-line px-2.5 text-xs tabular-nums text-muted">{listPos + 1} / {listTotal}</span>
+            {nextHref ? <Link href={nextHref} title="Next (→)" className="inline-flex h-9 items-center gap-1 px-2.5 hover:bg-canvas"><span className="max-sm:hidden">Next</span> <ChevronRight className="size-4" /></Link> : <span className="inline-flex h-9 items-center gap-1 px-2.5 text-muted/50"><span className="max-sm:hidden">Next</span> <ChevronRight className="size-4" /></span>}
+          </div>
           {unit.externalUrl && <a href={unit.externalUrl} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><ExternalLink className="size-4" /> Zameen</a>}
           {canEdit && <LinkButton href={`${path}?edit=1`} variant="secondary" scroll={false}><Pencil className="size-4" /> Edit</LinkButton>}
         </div>
@@ -155,9 +177,12 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
             </div>
             <h1 className="mt-2 font-display text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{title}</h1>
             {(place || unit.address) && <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted"><MapPin className="size-4 shrink-0" /> {[unit.block?.name, unit.address || place].filter(Boolean).join(" · ")}</p>}
-            <div className="mt-5 flex flex-wrap gap-2">
+            <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
               {facts.map((f) => (
-                <span key={f.label} className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium"><f.icon className="size-4 text-navy-900/70" /> {f.label}</span>
+                <div key={f.label} className="rounded-xl border border-line bg-surface px-3 py-3">
+                  <f.icon className="size-5 text-navy-900/60" />
+                  <p className="mt-1.5 text-sm font-semibold leading-tight">{f.label}</p>
+                </div>
               ))}
             </div>
             {/* Phones: price and the main actions right under the title (the full card is further down). */}
@@ -177,10 +202,20 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
             </div>
           </section>
 
-          {unit.notes && (
+          {about && (
             <section>
               <h2 className="mb-3 text-lg font-semibold">About this property</h2>
-              <ReadMore text={unit.notes} />
+              <ReadMore text={about} />
+            </section>
+          )}
+
+          {amenities.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-lg font-semibold">Features &amp; amenities</h2>
+              <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3">
+                {amenities.map((a) => <li key={a} className="flex items-center gap-2 text-sm"><span className="flex size-6 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"><Check className="size-3.5" /></span>{a}</li>)}
+              </ul>
+              {unit.externalSource && <p className="mt-2 text-xs text-muted">Picked out from the listing&apos;s description.</p>}
             </section>
           )}
 
@@ -193,6 +228,12 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                   <dd className="mt-0.5 truncate text-sm font-medium">{v}</dd>
                 </div>
               ))}
+              {adFacts.filter(([k]) => !details.some(([d]) => d.toLowerCase() === k.toLowerCase())).map(([k, v]) => (
+                <div key={"ad" + k} className="-mb-px -mr-px border-b border-r border-line px-4 py-3">
+                  <dt className="text-xs text-muted">{k}</dt>
+                  <dd className="mt-0.5 truncate text-sm font-medium" title={v}>{v}</dd>
+                </div>
+              ))}
             </dl>
           </section>
 
@@ -200,7 +241,10 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
             <section>
               <div className="mb-3 flex items-baseline justify-between gap-3">
                 <h2 className="text-lg font-semibold">Location</h2>
-                <a href={`https://www.google.com/maps?q=${encodeURIComponent(mapQ)}`} target="_blank" rel="noreferrer" className="text-sm font-medium text-navy-900 hover:underline">Open in Google Maps</a>
+                <span className="flex gap-2">
+                  <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(mapQ)}`} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy-900 px-3 text-xs font-medium text-white hover:bg-navy-800"><Navigation className="size-3.5" /> Directions</a>
+                  <a href={`https://www.google.com/maps?q=${encodeURIComponent(mapQ)}`} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium hover:bg-canvas">Google Maps</a>
+                </span>
               </div>
               <div className="overflow-hidden rounded-xl border border-line">
                 <iframe title="Map" loading="lazy" referrerPolicy="no-referrer-when-downgrade" className="h-64 w-full sm:h-80" src={`https://maps.google.com/maps?q=${encodeURIComponent(mapQ)}&z=${unit.lat ? 15 : 13}&output=embed`} />
@@ -215,10 +259,15 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
           )}
 
           {canEdit && (
-            <section>
-              <h2 className="mb-3 text-lg font-semibold">Photos <span className="text-sm font-normal text-muted">{unit.images.length}</span></h2>
-              <PhotoManager editOnly photos={unit.images} title={title} path={path} selectedId={sp.photo} canEdit={canEdit} owner={{ name: "unitId", value: id }} upload={uploadUnitImages} setCover={setUnitCover} remove={deleteUnitImage} />
-            </section>
+            <details className="group rounded-xl border border-line bg-surface" open={!unit.images.length}>
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium">
+                <span className="flex items-center gap-2"><ImagePlus className="size-4 text-muted" /> Manage photos <span className="font-normal text-muted">{unit.images.length}</span></span>
+                <ChevronRight className="size-4 text-muted transition group-open:rotate-90" />
+              </summary>
+              <div className="border-t border-line p-3">
+                <PhotoManager editOnly photos={unit.images} title={title} path={path} selectedId={sp.photo} canEdit={canEdit} owner={{ name: "unitId", value: id }} upload={uploadUnitImages} setCover={setUnitCover} remove={deleteUnitImage} />
+              </div>
+            </details>
           )}
 
           {similar.length > 0 && (
@@ -427,3 +476,5 @@ function Stat({ icon: Icon, n, label }: { icon: typeof Eye; n: number; label: st
     </div>
   );
 }
+
+const perks0 = (u: { corner: boolean; parkFacing: boolean; mainRoad: boolean }) => [u.corner && "Corner", u.parkFacing && "Park facing", u.mainRoad && "Main road"].filter(Boolean) as string[];

@@ -4,7 +4,7 @@ import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { subDays } from "date-fns";
-import { Building2, Camera, ExternalLink, Eye, Flame, Globe, ImageOff, LayoutGrid, List, MapPin, Pencil, Plus, Search, SlidersHorizontal, Upload } from "lucide-react";
+import { Bath, BedDouble, Building2, Camera, ExternalLink, Eye, Flame, Globe, ImageOff, LayoutGrid, List, MapPin, Pencil, Plus, Ruler, Search, SlidersHorizontal, Upload } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { can, scopeFor } from "@/lib/permissions";
@@ -17,6 +17,8 @@ import { Badge, Card, Drawer, EmptyState, LinkButton, PageHeader } from "@/compo
 import { Pagination, StatusPill, hrefWith } from "@/components/crm/bits";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { SafeImg } from "@/components/safe-img";
+import { CardPhotos } from "@/components/inventory/card-photos";
+import { plainText } from "@/lib/listing-text";
 
 // Units with no Type of their own get one from their listing type.
 const KIND_FROM_LISTING: Record<string, string> = { "Off-plan": "project", Sale: "resale", Rental: "rental" };
@@ -309,7 +311,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const [units, total, statusCounts, freeValue] = await Promise.all([
     db.unit.findMany({
       where, orderBy, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
-      include: { project: { select: { name: true, developer: true, location: true } }, block: true, owner: { select: { name: true } }, images: { orderBy: { sortOrder: "asc" }, take: 1 }, _count: { select: { images: true } } },
+      include: { project: { select: { name: true, developer: true, location: true } }, block: true, owner: { select: { name: true } }, images: { orderBy: { sortOrder: "asc" }, take: 8 }, _count: { select: { images: true } } },
     }),
     db.unit.count({ where }),
     db.unit.groupBy({ by: ["status"], where: { AND: base }, _count: true }),
@@ -434,7 +436,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                 <Link href={`/inventory/units/${u.id}`} className="block">
                   <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-gradient-to-br from-slate-100 to-slate-200">
                     {u.images[0] ? (
-                      <SafeImg src={fileUrl(u.images[0].path, 800)} alt="" className="size-full object-cover transition duration-300 group-hover:scale-[1.03]" loading="lazy" />
+                      <CardPhotos paths={u.images.map((im) => im.path)} total={u._count.images} />
                     ) : (
                       <div className="flex size-full flex-col items-center justify-center gap-1 text-slate-400">{u.listingType === "project" ? <Building2 className="size-8" /> : <ImageOff className="size-8" />}<span className="text-[11px]">{u.externalSource === "zameen" ? "Photos coming" : "No photo"}</span></div>
                     )}
@@ -442,7 +444,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                       {u.status !== "available" && <StatusPill name={st.label} colorName={st.color} />}
                       {u.externalSource === "zameen" && <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 shadow-sm">Zameen{u.offPortalAt ? " · removed" : ""}</span>}
                     </span>
-                    {u._count.images > 1 && <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] text-white"><Camera className="size-3" />{u._count.images}</span>}
+                    {u._count.images > 1 && <span className="pointer-events-none absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] text-white"><Camera className="size-3" />{u._count.images}</span>}
+                    <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white">{u.purpose === "rent" ? "For rent" : u.listingType === "project" ? "Off-plan" : "For sale"}</span>
                   </div>
                   <div className="px-0.5 pt-2.5">
                     <div className="flex items-baseline justify-between gap-2">
@@ -450,8 +453,14 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                       <span className={cn("shrink-0 text-[11px]", stale ? "font-medium text-amber-700" : "text-muted")}>{stale ? "Update?" : ago(u.updatedAt)}</span>
                     </div>
                     <p className="mt-0.5 line-clamp-1 text-sm text-ink/90">{name}</p>
-                    <p className="mt-0.5 line-clamp-1 text-xs text-muted">{[u.bedrooms && `${u.bedrooms} bed`, u.bathrooms && `${u.bathrooms} bath`, u.size && sizeLabel(u.size, u.sizeUnit), u.type].filter(Boolean).join(" · ")}{area ? ` · ${area}` : ""}</p>
-                    {u.owner && <p className="mt-1 text-[11px] text-muted">{u.owner.name}</p>}
+                    {area && <p className="mt-0.5 flex items-center gap-1 text-xs text-muted"><MapPin className="size-3 shrink-0" /><span className="truncate">{area}</span></p>}
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line/70 pt-2 text-xs text-ink/80">
+                      {u.bedrooms ? <span className="inline-flex items-center gap-1"><BedDouble className="size-3.5 text-muted" />{u.bedrooms}</span> : null}
+                      {u.bathrooms ? <span className="inline-flex items-center gap-1"><Bath className="size-3.5 text-muted" />{u.bathrooms}</span> : null}
+                      {u.size ? <span className="inline-flex items-center gap-1"><Ruler className="size-3.5 text-muted" />{sizeLabel(u.size, u.sizeUnit)}</span> : null}
+                      <span className="text-muted">{u.type}</span>
+                      {u.owner && <span className="ml-auto truncate text-[11px] text-muted">{u.owner.name}</span>}
+                    </div>
                   </div>
                 </Link>
                 <Link href={hrefWith("/inventory", keep, { preview: u.id, page: sp.page })} scroll={false} aria-label="Quick look" className="absolute right-2 top-2 hidden rounded-full bg-white/95 p-1.5 text-navy-900 shadow group-hover:block max-sm:hidden"><Eye className="size-4" /></Link>
@@ -518,7 +527,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                 <div key={k} className="rounded-lg bg-canvas px-3 py-2"><dt className="text-[11px] uppercase tracking-wide text-muted">{k}</dt><dd className="truncate text-sm font-medium">{v}</dd></div>
               ))}
             </dl>
-            {preview.notes && <p className="line-clamp-6 whitespace-pre-line text-sm text-ink/80">{preview.notes}</p>}
+            {preview.notes && <p className="line-clamp-6 whitespace-pre-line text-sm text-ink/80">{plainText(preview.notes)}</p>}
             <div className="flex flex-wrap gap-2">
               <LinkButton href={`/inventory/units/${preview.id}`}>Open listing</LinkButton>
               <LinkButton href={`/inventory/units/${preview.id}?edit=1`} variant="secondary"><Pencil className="size-4" /> Edit</LinkButton>
