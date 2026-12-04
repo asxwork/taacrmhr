@@ -13,7 +13,8 @@ import { can, requirePermission, scopeWhere } from "@/lib/permissions";
 import { TIMELINE_INCLUDE, assignableUsers, editableActivityIds, fmtPKR, INTERESTS } from "@/lib/crm";
 import { cn, fmtDate, fmtDateTime } from "@/lib/utils";
 import { fileUrl } from "@/lib/files";
-import { matchUnitsForLead, sizeLabel, unitLabel, unitOptions } from "@/lib/inventory";
+import { sizeLabel, unitLabel, unitOptions } from "@/lib/inventory";
+import { findLeadMatches, leadDefaults } from "@/lib/lead-matches";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Card, Drawer, EmptyState, Field, LinkButton } from "@/components/ui";
 import { CHEVRON_LAST, StageBar, hrefWith } from "@/components/crm/bits";
@@ -27,12 +28,13 @@ import { DealStageFields } from "@/components/crm/deal-stage-fields";
 import { OwnerPicker } from "@/components/crm/owner-picker";
 import { CommissionFields } from "@/components/crm/commission-fields";
 import { SafeImg } from "@/components/safe-img";
+import { MatchingUnits, type MatchSP } from "./matching-units";
 import { CopyIcon } from "@/components/copy-button";
 
 export const metadata = { title: "Lead" };
 const fmtAgo = (d: Date | null | undefined) => (d ? formatDistanceToNowStrict(d, { addSuffix: true }) : "—");
 
-export default async function LeadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; convert?: string; tab?: string }> }) {
+export default async function LeadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; convert?: string; tab?: string } & MatchSP> }) {
   const user = await requirePermission("crm.leads");
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const scope = (await scopeWhere(user, "crm.leads"))!;
@@ -70,7 +72,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   const { leadFields, canSeeField, readCustom, showValue, customInputs } = await import("@/lib/lead-fields");
   const [editableIds, matches, templates, customDefs, dupes] = await Promise.all([
     editableActivityIds(user, activities.map((a) => a.id)),
-    lead.convertedAt || lead.status.kind === "junk" ? [] : matchUnitsForLead(user, lead),
+    lead.convertedAt || lead.status.kind === "junk" ? { items: [], total: 0 } : findLeadMatches(user, lead, leadDefaults(lead), 25, false),
     can(user, "crm.templates") ? disabledFeatures().then((off) => (off.has("templates") ? [] : db.messageTemplate.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, channel: true } }))) : [],
     leadFields().then((fs) => fs.filter((f) => canSeeField(user, f))),
     // Other leads with the same phone (that this person can see): the same client asking again.
@@ -262,7 +264,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
 
       <nav className="mb-5 flex flex-wrap gap-1">
         {tabLink("general", "General")}
-        {tabLink("units", "Matching units", matches.length)}
+        {tabLink("units", "Matching units", matches.total)}
         {tabLink("deals", "Deals & contact", lead.deals.length + (lead.contact ? 1 : 0))}
       </nav>
 
@@ -332,27 +334,13 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
         </div>
       )}
 
-      {tab === "units" && (
-        <Card className="overflow-hidden">
-          {matches.length === 0 ? <EmptyState title="No matching units" description="Add a project, property type, location or budget to find available units for this client." /> : (
-            <ul className="divide-y divide-line">
-              {matches.map((u) => (
-                <li key={u.id} className="flex items-center gap-3 px-5 py-3 text-sm">
-                  <Link href={`/inventory/units/${u.id}`} className="size-12 shrink-0 overflow-hidden rounded-md bg-canvas" aria-hidden tabIndex={-1}>
-                    { }
-                    {u.images[0] && <SafeImg src={fileUrl(u.images[0].path, 400)} alt="" className="size-full object-cover" loading="lazy" />}
-                  </Link>
-                  <span className="flex-1">
-                    <Link href={`/inventory/units/${u.id}`} className="font-medium hover:underline">{unitLabel(u)}</Link>
-                    <span className="block text-xs text-muted">{u.type} · {sizeLabel(u.size, u.sizeUnit)}</span>
-                  </span>
-                  <span className="font-medium tabular-nums">{fmtPKR(u.price)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      )}
+      {tab === "units" && (lead.convertedAt || lead.status.kind === "junk" ? (
+        <Card><EmptyState title="Not looking any more" description="This lead is closed, so no matching units are shown." /></Card>
+      ) : (
+        <MatchingUnits user={user} path={path} budgetVisible={bm !== "hidden"} phone={pm === "full" ? lead.phone : null} canShare={!(await disabledFeatures()).has("inv-share")}
+          lead={{ name: lead.name, interest: lead.interest, propertyType: lead.propertyType, location: lead.location, budgetMin: lead.budgetMin, budgetMax: lead.budgetMax, projectId: lead.projectId }}
+          sp={{ mk: sp.mk, mp: sp.mp, mt: sp.mt, ma: sp.ma, mb: sp.mb, mmin: sp.mmin, mmax: sp.mmax, mnb: sp.mnb, mq: sp.mq, ms: sp.ms }} />
+      ))}
 
       {tab === "deals" && (
         <Card className="overflow-hidden">
@@ -398,7 +386,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               <select name="unitId" defaultValue={lead.unit && !lead.unit.activeDealId ? lead.unit.id : ""} className="input">
                 <option value="">Not in Inventory</option>
                 {lead.unit && !lead.unit.activeDealId && <option value={lead.unit.id}>{unitLabel(lead.unit)}{lead.unit.price ? ` · ${fmtPKR(lead.unit.price)}` : ""} (enquired about)</option>}
-                {matches.filter((u) => u.id !== lead.unitId && !u.activeDealId).slice(0, 25).map((u) => (
+                {matches.items.map((m) => m.unit).filter((u) => u.id !== lead.unitId && !u.activeDealId).slice(0, 25).map((u) => (
                   <option key={u.id} value={u.id}>{unitLabel(u)} · {u.type}{u.price ? ` · ${fmtPKR(u.price)}` : ""}</option>
                 ))}
               </select>
