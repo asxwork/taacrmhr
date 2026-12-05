@@ -22,7 +22,7 @@
     "@prisma/client": "^6.19.3",
     "@tesseract.js-data/eng": "^1.0.0",
     "@types/qrcode": "^1.5.5",
-    "archiver": "^5.3.2",
+    "archiver": "^7.0.1",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
@@ -34,7 +34,7 @@
     "lucide-react": "^1.61.0",
     "minimatch": "file:vendor/minimatch-compat",
     "next": "15.5.29",
-    "nodemailer": "^10.2.1",
+    "nodemailer": "^10.6.3",
     "papaparse": "^5.7.0",
     "pdfjs-dist": "^4.10.38",
     "prisma": "^6.19.3",
@@ -43,7 +43,7 @@
     "react-dom": "19.1.0",
     "tailwind-merge": "^3.7.0",
     "tesseract.js": "^5.1.1",
-    "unzipper": "^0.10.14",
+    "unzipper": "^0.12.3",
     "web-push": "^3.6.7",
     "zkteco-js": "^1.7.2",
     "zod": "^4.6.7"
@@ -83,6 +83,10 @@
     "minimatch": "$minimatch",
     "cross-spawn": "^7.1.0",
     "flatted": "^3.5.0",
-    "effect": "~3.22.4"
+    "effect": "~3.22.4",
+    "glob": "^14.0.6",
+    "exceljs": {
+      "unzipper": "^0.12.3"
+    }
   }
 }

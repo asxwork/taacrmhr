@@ -6,6 +6,11 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["tesseract.js", "pdfjs-dist"],
   // Tutorial videos, their previews and brand images change rarely: browsers keep them for a week instead of
   // downloading them again on every open (a new version gets a new deploy, and the week is short enough).
+  // unzipper (Excel reading) can open zips on Amazon S3 if that SDK is installed; we never do, so don't look for it.
+  webpack(config, { webpack }) {
+    config.plugins.push(new webpack.IgnorePlugin({ resourceRegExp: /^@aws-sdk\/client-s3$/, contextRegExp: /unzipper/ }));
+    return config;
+  },
   async headers() {
     return [
       { source: "/tutorials/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }] },
