@@ -31,6 +31,7 @@ const ALIASES: Record<keyof IncomingLead, string[]> = {
   email: ["email", "email_address", "e_mail", "mail"],
   source: ["source", "lead_source", "platform", "portal", "channel"],
   campaign: ["campaign", "campaign_name", "ad_name", "adset_name", "form_name", "utm_campaign"],
+  sourceInfo: ["source_info", "source_information", "source_details"],
   message: ["message", "comments", "comment", "notes", "note", "enquiry", "inquiry", "requirement", "details", "description"],
   interest: ["interest", "purpose", "intent", "type"],
   propertyType: ["property_type", "propertytype", "property", "category", "property_category", "listing_type"],
@@ -74,6 +75,8 @@ async function nextAssignee(via?: IntakeVia) {
 export type IncomingLead = {
   name?: string; phone?: string; email?: string; source?: string; campaign?: string; message?: string;
   interest?: string; propertyType?: string; location?: string; budget?: string;
+  /** Where the lead came from and what was said there (e.g. the calling team's remarks): saved as Source information, not notes. */
+  sourceInfo?: string;
 };
 
 const clip = (s: string | undefined, n = 190) => (s ?? "").trim().slice(0, n);
@@ -94,6 +97,7 @@ export async function ingestLead(input: IncomingLead, origin: "webform" | "faceb
   }
   const channel = via?.name ?? (origin === "facebook" ? "Facebook Lead Ads" : "website form");
   const details = [
+    input.sourceInfo && clip(input.sourceInfo, 2000),
     input.message && clip(input.message, 2000),
     input.campaign && `Campaign: ${clip(input.campaign)}`,
     input.location && `Location: ${clip(input.location)}`,
@@ -129,6 +133,7 @@ export async function ingestLead(input: IncomingLead, origin: "webform" | "faceb
       number: await nextNumber("lead"), name, phone: phone || null, phoneKey: key, email, sourceId: source?.id ?? null, campaign: clip(input.campaign) || null,
       interest, propertyType: clip(input.propertyType) || null, location: clip(input.location) || null,
       budgetMin: budget, budgetMax: budget, notes: input.message ? clip(input.message, 2000) : null,
+      sourceInfo: input.sourceInfo ? clip(input.sourceInfo, 2000) : null,
       statusId: status!.id, ownerId: owner?.id ?? null, branchId: owner?.branchId ?? null,
     },
   });

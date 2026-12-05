@@ -338,7 +338,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
         <Card><EmptyState title="Not looking any more" description="This lead is closed, so no matching units are shown." /></Card>
       ) : (
         <MatchingUnits user={user} path={path} budgetVisible={bm !== "hidden"} phone={pm === "full" ? lead.phone : null} canShare={!(await disabledFeatures()).has("inv-share")}
-          lead={{ name: lead.name, interest: lead.interest, propertyType: lead.propertyType, location: lead.location, budgetMin: lead.budgetMin, budgetMax: lead.budgetMax, projectId: lead.projectId }}
+          lead={{ name: lead.name, interest: lead.interest, propertyType: lead.propertyType, location: lead.location, budgetMin: lead.budgetMin, budgetMax: lead.budgetMax, projectId: lead.projectId, notes: lead.notes, sourceInfo: lead.sourceInfo }}
           sp={{ mk: sp.mk, mp: sp.mp, mt: sp.mt, ma: sp.ma, mb: sp.mb, mmin: sp.mmin, mmax: sp.mmax, mnb: sp.mnb, mq: sp.mq, ms: sp.ms }} />
       ))}
 

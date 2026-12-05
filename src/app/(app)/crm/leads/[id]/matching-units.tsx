@@ -7,7 +7,7 @@ import { hrefWith } from "@/components/crm/bits";
 import { fmtPKR, parseAmount } from "@/lib/crm-shared";
 import { UNIT_TYPES } from "@/lib/inventory-shared";
 import { areaNames, sizeLabel, unitLabel } from "@/lib/inventory";
-import { findLeadMatches, leadDefaults, type MatchFilters } from "@/lib/lead-matches";
+import { descriptionOf, findLeadMatches, leadDefaults, parseRequirement, type MatchFilters } from "@/lib/lead-matches";
 import { APP_URL } from "@/lib/notify";
 import { unitToken } from "@/lib/unit-public";
 import { cn } from "@/lib/utils";
@@ -20,7 +20,7 @@ const SORTS = [["best", "Best match"], ["price", "Price: low to high"], ["-price
 /** The lead's "Matching units" tab: filters (starting from the client's request), score and reasons, photo cards. */
 export async function MatchingUnits({ user, lead, sp, path, budgetVisible, phone, canShare }: {
   user: SessionUser; path: string; budgetVisible: boolean; phone: string | null; canShare: boolean;
-  lead: { name: string; interest: string | null; propertyType: string | null; location: string | null; budgetMin: number | null; budgetMax: number | null; projectId: string | null };
+  lead: { name: string; interest: string | null; propertyType: string | null; location: string | null; budgetMin: number | null; budgetMax: number | null; projectId: string | null; notes: string | null; sourceInfo: string | null };
   sp: MatchSP;
 }) {
   const d = leadDefaults(lead);
@@ -39,6 +39,8 @@ export async function MatchingUnits({ user, lead, sp, path, budgetVisible, phone
   const changed = Object.entries(sp).some(([, v]) => v);
   const request = [lead.interest === "rent" ? "Rent" : lead.interest === "invest" ? "Invest" : "Buy", lead.propertyType, lead.location,
     budgetVisible && (lead.budgetMin || lead.budgetMax) ? (lead.budgetMin && lead.budgetMax && lead.budgetMin !== lead.budgetMax ? `${fmtPKR(lead.budgetMin)} – ${fmtPKR(lead.budgetMax, { prefix: false })}` : fmtPKR(lead.budgetMax ?? lead.budgetMin)) : null].filter(Boolean);
+  const desc = parseRequirement(descriptionOf(lead));
+  const fromDesc = [desc.rent ? "Rent" : null, desc.type, desc.beds ? `${desc.beds} bed` : null, desc.size, budgetVisible && desc.max ? (desc.min && desc.min !== desc.max ? `${fmtPKR(desc.min)} – ${fmtPKR(desc.max, { prefix: false })}` : fmtPKR(desc.max)) : null, ...desc.words.slice(0, 4)].filter(Boolean) as string[];
   const wa = (phone ?? "").replace(/\D/g, "").replace(/^0/, "92");
   const first = lead.name.split(" ")[0];
 
@@ -51,6 +53,12 @@ export async function MatchingUnits({ user, lead, sp, path, budgetVisible, phone
           {request.length ? request.map((r) => <span key={String(r)} className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-900 ring-1 ring-violet-200">{r}</span>) : <span className="text-muted">— nothing filled in yet. Add type, location or budget on the lead for better matches.</span>}
           {changed && <Link href={hrefWith(path, {}, { tab: "units" })} scroll={false} className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-navy-900 hover:underline"><RotateCcw className="size-3.5" /> Back to {first}&apos;s request</Link>}
         </div>
+        {fromDesc.length > 0 && (
+          <div className="-mt-1 mb-3 flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-muted">Matched first by the description:</span>
+            {fromDesc.map((w) => <span key={w} className="rounded-md bg-sky-50 px-1.5 py-0.5 font-medium text-sky-900 ring-1 ring-sky-200">{w}</span>)}
+          </div>
+        )}
         <AutoFilterForm className="space-y-2.5">
           <input type="hidden" name="tab" value="units" />
           <div className="flex flex-wrap items-center gap-2">
