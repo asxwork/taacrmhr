@@ -63,42 +63,63 @@ export async function findLeadMatches(user: SessionUser, lead: LeadIn, f: MatchF
     where, take: 400,
     include: { project: { select: { id: true, name: true, location: true } }, block: { select: { name: true } }, owner: { select: { name: true } }, images: { orderBy: { sortOrder: "asc" }, take: photos ? 6 : 0, select: { path: true } }, _count: { select: { images: true } } },
   });
-  const req = parseRequirement(descriptionOf(lead));
-  const words = (lead.location ?? "").toLowerCase().split(/[\s,·/-]+/).filter((w) => w.length > 2 && !/^(phase|block|sector|karachi|lahore|islamabad|near)$/.test(w));
-  const lo = f.min, hi = f.max;
-  const scored = units.map((u) => {
-    const why: string[] = [];
-    let score = 0;
-    // The description comes first: its words (area, project, block, features…) found in the listing count the most.
-    if (req.words.length) {
-      const text = [u.title, u.area, u.address, u.project?.name, u.project?.location, u.block?.name, u.type, u.notes].join(" ").toLowerCase();
-      const hit = req.words.filter((w) => text.includes(w));
-      if (hit.length) { score += Math.min(30, 10 + hit.length * 7); why.push(`Description: ${hit.slice(0, 3).join(", ")}`); }
-    }
-    if (req.beds && u.bedrooms === req.beds) { score += 8; why.push(`${req.beds} bed`); }
-    let budgetNote: { text: string; tone: "good" | "warn" } | null = null;
-    if (u.price && (lo != null || hi != null)) {
-      if ((lo == null || u.price >= lo) && (hi == null || u.price <= hi)) { score += 35; why.push("In budget"); budgetNote = { text: "In budget", tone: "good" }; }
-      else {
-        score += 18;
-        const pct = hi != null && u.price > hi ? Math.round(((u.price - hi) / hi) * 100) : lo != null ? Math.round(((lo - u.price) / lo) * 100) : 0;
-        budgetNote = { text: hi != null && u.price > hi ? `${pct}% over budget` : `${pct}% under budget`, tone: hi != null && u.price > hi ? "warn" : "good" };
-      }
-    } else score += 12;
-    const wantType = req.type || lead.propertyType;
-    if (wantType && u.type.toLowerCase() === wantType.toLowerCase()) { score += 15; why.push(u.type); }
-    if (lead.projectId && u.project?.id === lead.projectId) { score += 25; why.push("Asked-for project"); }
-    const hay = [u.project?.name, u.project?.location, u.area, u.address, u.title].join(" ").toLowerCase();
-    const hits = words.filter((w) => hay.includes(w)).length;
-    if (hits) { score += Math.min(20, 10 + hits * 5); why.push(u.area || u.project?.location || "Area matches"); }
-    if (u._count.images > 0) score += 5;
-    if (+u.updatedAt > Date.now() - 30 * 86_400_000) { score += 5; why.push("Updated recently"); }
-    return { unit: u, score: Math.min(100, score), why, budgetNote };
-  });
+  const ctx = matchContext(lead, f);
+  const scored = units.map((u) => ({ unit: u, ...scoreUnit(ctx, u) }));
   scored.sort((a, b) =>
     f.sort === "price" ? (a.unit.price ?? Infinity) - (b.unit.price ?? Infinity)
     : f.sort === "-price" ? (b.unit.price ?? 0) - (a.unit.price ?? 0)
     : f.sort === "new" ? +b.unit.createdAt - +a.unit.createdAt
     : b.score - a.score || +b.unit.updatedAt - +a.unit.updatedAt);
   return { items: scored.slice(0, limit), total: scored.length };
+}
+
+type ScoreUnitIn = {
+  title: string | null; area: string | null; address: string | null; type: string; notes: string | null; bedrooms: number | null; price: number | null;
+  updatedAt: Date; project: { id: string; name: string; location: string | null } | null; block: { name: string } | null; _count: { images: number };
+};
+export type MatchContext = ReturnType<typeof matchContext>;
+/** What scoring needs from a lead, worked out once (the description parsed, location words, budget). */
+export function matchContext(lead: LeadIn, f: Pick<MatchFilters, "min" | "max">) {
+  return {
+    lead, req: parseRequirement(descriptionOf(lead)), lo: f.min, hi: f.max,
+    words: (lead.location ?? "").toLowerCase().split(/[\s,·/-]+/).filter((w) => w.length > 2 && !/^(phase|block|sector|karachi|lahore|islamabad|near)$/.test(w)),
+  };
+}
+/** How well one unit fits (0–100), why, and how it sits against the budget. The description counts first. */
+export function scoreUnit({ lead, req, words, lo, hi }: MatchContext, u: ScoreUnitIn) {
+  const why: string[] = [];
+  let score = 0;
+  if (req.words.length) {
+    const text = [u.title, u.area, u.address, u.project?.name, u.project?.location, u.block?.name, u.type, u.notes].join(" ").toLowerCase();
+    const hit = req.words.filter((w) => text.includes(w));
+    if (hit.length) { score += Math.min(30, 10 + hit.length * 7); why.push(`Description: ${hit.slice(0, 3).join(", ")}`); }
+  }
+  if (req.beds && u.bedrooms === req.beds) { score += 8; why.push(`${req.beds} bed`); }
+  let budgetNote: { text: string; tone: "good" | "warn" } | null = null;
+  if (u.price && (lo != null || hi != null)) {
+    if ((lo == null || u.price >= lo) && (hi == null || u.price <= hi)) { score += 35; why.push("In budget"); budgetNote = { text: "In budget", tone: "good" }; }
+    else {
+      score += 18;
+      const pct = hi != null && u.price > hi ? Math.round(((u.price - hi) / hi) * 100) : lo != null ? Math.round(((lo - u.price) / lo) * 100) : 0;
+      budgetNote = { text: hi != null && u.price > hi ? `${pct}% over budget` : `${pct}% under budget`, tone: hi != null && u.price > hi ? "warn" : "good" };
+    }
+  } else score += 12;
+  const wantType = req.type || lead.propertyType;
+  if (wantType && u.type.toLowerCase() === wantType.toLowerCase()) { score += 15; why.push(u.type); }
+  if (lead.projectId && u.project?.id === lead.projectId) { score += 25; why.push("Asked-for project"); }
+  const hay = [u.project?.name, u.project?.location, u.area, u.address, u.title].join(" ").toLowerCase();
+  const hits = words.filter((w) => hay.includes(w)).length;
+  if (hits) { score += Math.min(20, 10 + hits * 5); why.push(u.area || u.project?.location || "Area matches"); }
+  if (u._count.images > 0) score += 5;
+  if (+u.updatedAt > Date.now() - 30 * 86_400_000) { score += 5; why.push("Updated recently"); }
+  return { score: Math.min(100, score), why, budgetNote };
+}
+
+/** Does a unit pass the hard filters a lead's request sets (sale / rent, type, budget with 10% leeway)? */
+export function passesRequest(f: MatchFilters, u: { purpose: string; type: string; price: number | null }) {
+  if (u.purpose !== f.purpose) return false;
+  if (f.type && u.type.toLowerCase() !== f.type.toLowerCase()) return false;
+  if (u.price != null && ((f.min != null && u.price < f.min * 0.9) || (f.max != null && u.price > f.max * 1.1))) return false;
+  if (u.price == null && (f.min != null || f.max != null)) return false;
+  return true;
 }
