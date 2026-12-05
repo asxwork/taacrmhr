@@ -9,6 +9,7 @@ import { audit } from "@/lib/audit";
 import { MODULES, scopesFor, type Scope } from "@/lib/rbac";
 import { FIELD_DEFS, type FieldMode } from "@/lib/field-defs";
 import { str, type FormState } from "@/lib/utils";
+import { ROLE_PRESETS, presetRows } from "@/lib/role-presets";
 
 export async function createRole(_: FormState, fd: FormData): Promise<FormState> {
   const actor = await requirePermission("settings.roles", "create");
@@ -17,7 +18,8 @@ export async function createRole(_: FormState, fd: FormData): Promise<FormState>
   if (name.length < 2) return { error: "Role name is required." };
   if (await db.role.findUnique({ where: { name } })) return { error: "A role with this name already exists." };
 
-  const source = copyFrom ? await db.permission.findMany({ where: { roleId: copyFrom } }) : [];
+  const preset = copyFrom.startsWith("preset:") ? ROLE_PRESETS.find((p) => `preset:${p.key}` === copyFrom) : null;
+  const source = preset ? presetRows(preset) : copyFrom ? await db.permission.findMany({ where: { roleId: copyFrom } }) : [];
   const role = await db.role.create({
     data: {
       name,
@@ -27,7 +29,7 @@ export async function createRole(_: FormState, fd: FormData): Promise<FormState>
   });
   await audit(actor.id, "create", "role", role.id, `Created role ${name}`);
   revalidatePath("/settings/roles");
-  redirect(`/settings/roles#role-${role.id}`);
+  redirect(`/settings/roles/${role.id}`);
 }
 
 /** Saves the whole permission matrix. Inputs are named `p:<module>:<action>` with a scope value. */
@@ -135,4 +137,17 @@ export async function setRoleMembers(_: FormState, fd: FormData): Promise<FormSt
   await audit(actor.id, "update", "role", roleId, `${role.name}: ${valid.length} member(s)`);
   revalidatePath("/", "layout");
   return { ok: true, message: "Members saved." };
+}
+
+/** Adds a ready-made role (Agent, Team head, HR, Finance…) with its recommended access, then opens it. */
+export async function addPresetRole(fd: FormData) {
+  const actor = await requirePermission("settings.roles", "create");
+  const p = ROLE_PRESETS.find((x) => x.key === str(fd, "preset"));
+  if (!p) redirect("/settings/roles");
+  let name = p.name;
+  for (let i = 2; await db.role.findUnique({ where: { name } }); i++) name = `${p.name} ${i}`;
+  const role = await db.role.create({ data: { name, description: p.description, permissions: { create: presetRows(p) } } });
+  await audit(actor.id, "create", "role", role.id, `Created role ${name} from the ready-made "${p.name}"`);
+  forget("session:");
+  redirect(`/settings/roles/${role.id}`);
 }

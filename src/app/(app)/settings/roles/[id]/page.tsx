@@ -4,12 +4,13 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
-import { ACTIONS, ACTION_LABELS, MODULES, SCOPE_LABELS, permKey, scopesFor, type Action } from "@/lib/rbac";
+import { ACTION_LABELS, MODULES, permKey, type Action } from "@/lib/rbac";
+import { ROLE_PRESETS, presetMap } from "@/lib/role-presets";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FIELD_DEFS, FIELD_MODE_LABELS } from "@/lib/field-defs";
 import { DAY_NAMES } from "@/lib/security";
-import { Badge, Button, Card, Field, PageHeader } from "@/components/ui";
-import { ScopeSelect } from "./scope-select";
+import { Button, Card, Field, PageHeader } from "@/components/ui";
+import { RoleEditor } from "./role-editor";
 import { deleteRole, saveRolePermissions } from "../actions";
 
 export const metadata = { title: "Edit role" };
@@ -37,8 +38,12 @@ export default async function RoleEditPage({ params }: { params: Promise<{ id: s
       </ListLink>
       <PageHeader
         title={role.name}
-        description={role.users.length ? `Assigned to ${role.users.map((u) => u.user.name).join(", ")}` : "Not assigned to anyone yet."}
+        description={`${role.description ? role.description + " · " : ""}${role.users.length ? `Given to ${role.users.map((u) => u.user.name).join(", ")}` : "Not given to anyone yet."}`}
+        actions={editable ? <Link href={`/settings/roles?members=${role.id}`} className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Who has this role</Link> : undefined}
       />
+      <p className="mb-4 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">
+        For each section pick <b className="font-medium text-ink">whose records</b> they reach (<i>only their own</i>, <i>their team</i> = them and everyone reporting to them, <i>their branch</i>, or <i>everyone&apos;s</i>) and <b className="font-medium text-ink">what they can do</b>. Use <b className="font-medium text-ink">Whole app</b> to switch a whole app (HR, Finance…) on or off at once.
+      </p>
 
       <ActionForm action={saveRolePermissions} successMessage="Permissions saved. Changes apply on the user's next page load.">
         <input type="hidden" name="roleId" value={role.id} />
@@ -52,50 +57,9 @@ export default async function RoleEditPage({ params }: { params: Promise<{ id: s
             </Field>
           </Card>
 
-          <p className="text-xs text-muted">
-            <b className="font-medium text-ink">Own</b> = records assigned to them · <b className="font-medium text-ink">Team</b> = theirs + people reporting to them ·{" "}
-            <b className="font-medium text-ink">Branch</b> = everything in their branch · <b className="font-medium text-ink">All</b> = whole company
-          </p>
-
-          {GROUPS.map((group) => (
-            <Card key={group} className="overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[1180px] table-fixed">
-                  <thead className="border-b border-line bg-canvas/60">
-                    <tr>
-                      <th className="th w-60">{group}</th>
-                      {ACTIONS.map((a) => (
-                        <th key={a} className="th text-center" title={ACTION_LABELS[a]}>{ACTION_LABELS[a]}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {MODULES.filter((m) => m.group === group).map((m) => (
-                      <tr key={m.key}>
-                        <td className="td font-medium">
-                          {m.label}
-                          {!m.scoped && <span className="ml-2"><Badge>on/off</Badge></span>}
-                        </td>
-                        {ACTIONS.map((a) => (
-                          <td key={a} className="px-2 py-2 text-center">
-                            {m.actions.includes(a) ? (
-                              <ScopeSelect
-                                name={`p:${m.key}:${a}`}
-                                defaultValue={current[permKey(m.key, a)] ?? "none"}
-                                options={scopesFor(m).map((s) => ({ value: s, label: m.scoped ? SCOPE_LABELS[s] : s === "all" ? "Yes" : "No" }))}
-                              />
-                            ) : (
-                              <span className="text-muted/40">—</span>
-                            )}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          ))}
+          <RoleEditor disabled={!editable} initial={current}
+            presets={ROLE_PRESETS.map((p) => ({ key: p.key, name: p.name, map: presetMap(p) }))}
+            groups={GROUPS.map((g) => ({ key: g, modules: MODULES.filter((m) => m.group === g).map((m) => ({ key: m.key, label: m.label, group: m.group, scoped: m.scoped, actions: m.actions.map((a) => ({ key: a, label: ACTION_LABELS[a] })) })) })).filter((g) => g.modules.length)} />
 
           <Card className="p-5">
             <p className="text-sm font-semibold">Sign-in hours</p>
