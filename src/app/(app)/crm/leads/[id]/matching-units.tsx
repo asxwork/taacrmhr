@@ -2,6 +2,7 @@ import Link from "@/components/link";
 import { Bath, BedDouble, MapPin, MessageCircle, RotateCcw, Ruler, Search, SlidersHorizontal, Sparkles } from "lucide-react";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { CardPhotos } from "@/components/inventory/card-photos";
+import { PropertyArt } from "@/components/inventory/property-art";
 import { EmptyState } from "@/components/ui";
 import { hrefWith } from "@/components/crm/bits";
 import { fmtPKR, parseAmount } from "@/lib/crm-shared";
@@ -101,8 +102,9 @@ export async function MatchingUnits({ user, lead, sp, path, budgetVisible, phone
             return (
               <div key={u.id} className="group relative">
                 <Link href={`/inventory/units/${u.id}`} className="block">
-                  <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-gradient-to-br from-slate-100 to-slate-200">
-                    {u.images.length ? <CardPhotos paths={u.images.map((im) => im.path)} total={u._count.images} /> : <div className="flex size-full items-center justify-center text-xs text-slate-400">No photo</div>}
+                  <div className="relative aspect-[4/3] overflow-hidden rounded-xl">
+                    <PropertyArt type={u.type} className="absolute inset-0" />
+                    {u.images.length > 0 && <div className="absolute inset-0"><CardPhotos paths={u.images.map((im) => im.path)} total={u._count.images} /></div>}
                     <span className={cn("pointer-events-none absolute left-2 top-2 rounded-full px-2.5 py-1 text-xs font-bold shadow", score >= 75 ? "bg-emerald-600 text-white" : score >= 50 ? "bg-amber-400 text-amber-950" : "bg-white/95 text-slate-700")}>{score}% match</span>
                     <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white">{u.listingType === "project" ? `Project · ${u.project?.name ?? "unit"}` : u.externalSource === "zameen" ? "Zameen listing" : "Listing"}</span>
                   </div>

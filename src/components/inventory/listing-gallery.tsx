@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Grid2x2, ImageOff, X } from "lucide-react";
 import { SafeImg } from "@/components/safe-img";
 import { cn } from "@/lib/utils";
+import { PropertyArt } from "@/components/inventory/property-art";
 
 const src = (path: string, w?: number) => `/api/files/${path}${w ? `?w=${w}` : ""}`;
 
@@ -12,7 +13,7 @@ const src = (path: string, w?: number) => `/api/files/${path}${w ? `?w=${w}` : "
  * The listing's photos: one big photo with four smaller ones beside it (a swipeable strip on phones), and a
  * full-screen viewer with arrows, keyboard and swipe. Badges (status, source) sit on the big photo.
  */
-export function ListingGallery({ photos, title, badges, emptyText }: { photos: { id: string; path: string }[]; title: string; badges?: React.ReactNode; emptyText?: string }) {
+export function ListingGallery({ photos, title, badges, emptyText, type }: { photos: { id: string; path: string }[]; title: string; badges?: React.ReactNode; emptyText?: string; type?: string }) {
   const [open, setOpen] = useState<number | null>(null);
   const [slide, setSlide] = useState(0);
   const strip = useRef<HTMLDivElement>(null);
@@ -30,8 +31,9 @@ export function ListingGallery({ photos, title, badges, emptyText }: { photos: {
 
   if (!n) {
     return (
-      <div className="relative flex aspect-[16/9] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line bg-canvas text-sm text-muted">
-        <ImageOff className="size-7" /> {emptyText ?? "No photos yet"}
+      <div className="relative aspect-[16/9] w-full overflow-hidden rounded-2xl sm:aspect-auto" style={{ minHeight: "clamp(220px, 34vw, 420px)" }}>
+        <PropertyArt type={type} className="absolute inset-0" />
+        <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-white/85 px-3 py-1 text-xs font-medium text-navy-900 shadow-sm"><ImageOff className="mr-1 inline size-3.5" />{emptyText ?? "No photos yet"}</span>
         {badges && <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">{badges}</div>}
       </div>
     );
@@ -44,7 +46,7 @@ export function ListingGallery({ photos, title, badges, emptyText }: { photos: {
         <div ref={strip} onScroll={(e) => setSlide(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))} className="flex snap-x snap-mandatory overflow-x-auto rounded-2xl [scrollbar-width:none]">
           {photos.map((p, i) => (
             <button key={p.id} type="button" onClick={() => setOpen(i)} className="w-full shrink-0 snap-center">
-              <SafeImg src={src(p.path, 900)} alt="" className="aspect-[4/3] w-full bg-canvas object-cover" loading={i ? "lazy" : "eager"} />
+              <span className="relative block"><PropertyArt type={type} className="absolute inset-0" /><SafeImg src={src(p.path, 900)} alt="" className="relative aspect-[4/3] w-full object-cover" loading={i ? "lazy" : "eager"} /></span>
             </button>
           ))}
         </div>
@@ -55,7 +57,8 @@ export function ListingGallery({ photos, title, badges, emptyText }: { photos: {
       {/* Larger screens: one big photo and up to four beside it. */}
       <div className={cn("relative hidden gap-2 overflow-hidden rounded-2xl sm:grid", n === 1 ? "grid-cols-1" : n < 5 ? "grid-cols-[2fr_1fr]" : "grid-cols-4 grid-rows-2")} style={{ height: "clamp(300px, 42vw, 500px)" }}>
         <button type="button" onClick={() => setOpen(0)} className={cn("group relative overflow-hidden bg-canvas", n >= 5 && "col-span-2 row-span-2")}>
-          <SafeImg src={src(photos[0]!.path, 1400)} alt="" loading="eager" className="size-full object-cover transition duration-500 group-hover:scale-[1.02]" />
+          <PropertyArt type={type} className="absolute inset-0" />
+          <SafeImg src={src(photos[0]!.path, 1400)} alt="" loading="eager" className="relative size-full object-cover transition duration-500 group-hover:scale-[1.02]" />
         </button>
         {n > 1 && n < 5 && (
           <div className="grid gap-2" style={{ gridTemplateRows: `repeat(${Math.min(n - 1, 3)}, minmax(0, 1fr))` }}>

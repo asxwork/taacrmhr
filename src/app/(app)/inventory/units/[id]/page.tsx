@@ -16,6 +16,7 @@ import { fmtDate } from "@/lib/utils";
 import { Avatar, Button, Card, Drawer, LinkButton } from "@/components/ui";
 import { ListingGallery, ReadMore } from "@/components/inventory/listing-gallery";
 import { SafeImg } from "@/components/safe-img";
+import { PropertyArt } from "@/components/inventory/property-art";
 import { fileUrl } from "@/lib/files";
 import { differenceInCalendarDays } from "date-fns";
 import { StatusPill } from "@/components/crm/bits";
@@ -157,6 +158,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
       </div>
 
       <ListingGallery
+        type={unit.type}
         photos={unit.images}
         title={title}
         emptyText={unit.externalSource === "zameen" ? "Photos are on their way from Zameen" : canEdit ? "No photos yet — add them below" : "No photos yet"}
@@ -279,8 +281,9 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {similar.map((u) => (
                   <Link key={u.id} href={`/inventory/units/${u.id}`} className="group flex gap-3 rounded-xl border border-line bg-surface p-2.5 transition hover:border-navy-900/25 hover:shadow-sm">
-                    <div className="size-24 shrink-0 overflow-hidden rounded-lg bg-canvas">
-                      {u.images[0] && <SafeImg src={fileUrl(u.images[0].path, 300)} alt="" className="size-full object-cover transition group-hover:scale-105" />}
+                    <div className="relative size-24 shrink-0 overflow-hidden rounded-lg bg-canvas">
+                      <PropertyArt type={unit.type} className="absolute inset-0" />
+                      {u.images[0] && <SafeImg src={fileUrl(u.images[0].path, 300)} alt="" className="relative size-full object-cover transition group-hover:scale-105" />}
                     </div>
                     <div className="min-w-0 py-0.5">
                       <p className="font-semibold text-navy-900">{fmtPKR(u.price)}{u.purpose === "rent" && <span className="text-xs font-normal text-muted"> /mo</span>}</p>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PropertyArt } from "@/components/inventory/property-art";
 import { notFound } from "next/navigation";
 import { BedDouble, Bath, MapPin, MessageCircle, Phone, Ruler } from "lucide-react";
 import { db } from "@/lib/db";
@@ -52,6 +53,7 @@ export default async function PublicListing({ params, searchParams }: P) {
             ))}
           </div>
         )}
+        {u.images.length === 0 && <div className="relative aspect-[16/9] overflow-hidden rounded-xl"><PropertyArt type={u.type} /></div>}
         <div className="rounded-xl bg-white p-5 shadow-sm sm:p-7">
           <p className="text-xs font-medium uppercase tracking-wider text-muted">{u.purpose === "rent" ? "For rent" : u.listingType === "project" ? "Off-plan" : "For sale"}</p>
           <h1 className="mt-1 font-display text-2xl font-semibold">{title}</h1>

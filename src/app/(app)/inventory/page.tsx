@@ -17,6 +17,7 @@ import { Badge, Card, Drawer, EmptyState, LinkButton, PageHeader } from "@/compo
 import { Pagination, StatusPill, hrefWith } from "@/components/crm/bits";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { SafeImg } from "@/components/safe-img";
+import { PropertyArt } from "@/components/inventory/property-art";
 import { CardPhotos } from "@/components/inventory/card-photos";
 import { plainText } from "@/lib/listing-text";
 
@@ -132,7 +133,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
               return (
                 <Link key={p.id} href={`/inventory/projects/${p.id}`}>
                   <Card className="h-full overflow-hidden transition hover:border-navy-900/20">
-                    {p.images[0] && <SafeImg src={fileUrl(p.images[0].path, 800)} alt="" className="aspect-[16/7] w-full object-cover" loading="lazy" />}
+                    {p.images[0] ? <SafeImg src={fileUrl(p.images[0].path, 800)} alt="" className="aspect-[16/7] w-full object-cover" loading="lazy" /> : <div className="relative aspect-[16/7] w-full"><PropertyArt type="building" /></div>}
                     <div className="p-5">
                       <div className="flex items-start justify-between gap-3">
                         <div>
@@ -361,7 +362,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             const c = projectStock.get(p.id)!, on = sp.project === p.id;
             return (
               <Link key={p.id} href={hrefWith("/inventory", keep, { project: on ? undefined : p.id, page: undefined })} className={cn("flex min-w-44 shrink-0 items-center gap-2.5 rounded-xl border bg-surface p-2 pr-3 transition", on ? "border-navy-900 ring-1 ring-navy-900" : "border-line hover:border-navy-900/30")}>
-                <div className="size-10 shrink-0 overflow-hidden rounded-lg bg-canvas">{p.images[0] && <SafeImg src={fileUrl(p.images[0].path, 120)} alt="" className="size-full object-cover" />}</div>
+                <div className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-canvas"><PropertyArt type="building" className="absolute inset-0" />{p.images[0] && <SafeImg src={fileUrl(p.images[0].path, 120)} alt="" className="size-full object-cover" />}</div>
                 <div className="min-w-0"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-muted"><b className="text-emerald-700">{c.free}</b> of {c.total} available</p></div>
               </Link>
             );
@@ -434,12 +435,9 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             return (
               <div key={u.id} className="group relative">
                 <Link href={`/inventory/units/${u.id}`} className="block">
-                  <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-gradient-to-br from-slate-100 to-slate-200">
-                    {u.images[0] ? (
-                      <CardPhotos paths={u.images.map((im) => im.path)} total={u._count.images} />
-                    ) : (
-                      <div className="flex size-full flex-col items-center justify-center gap-1 text-slate-400">{u.listingType === "project" ? <Building2 className="size-8" /> : <ImageOff className="size-8" />}<span className="text-[11px]">{u.externalSource === "zameen" ? "Photos coming" : "No photo"}</span></div>
-                    )}
+                  <div className="relative aspect-[4/3] overflow-hidden rounded-xl">
+                    <PropertyArt type={u.type} className="absolute inset-0" label={u.images[0] ? null : u.externalSource === "zameen" ? "Photos coming" : null} />
+                    {u.images[0] && <div className="absolute inset-0"><CardPhotos paths={u.images.map((im) => im.path)} total={u._count.images} /></div>}
                     <span className="absolute left-2 top-2 flex gap-1">
                       {u.status !== "available" && <StatusPill name={st.label} colorName={st.color} />}
                       {u.externalSource === "zameen" && <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 shadow-sm">Zameen{u.offPortalAt ? " · removed" : ""}</span>}
@@ -515,7 +513,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                 <SafeImg src={fileUrl(preview.images[0].path, 1200)} alt="" className="col-span-4 aspect-[16/10] w-full rounded-xl object-cover" />
                 {preview.images.slice(1, 9).map((im) => <a key={im.id} href={fileUrl(im.path)} target="_blank" rel="noreferrer"><SafeImg src={fileUrl(im.path, 400)} alt="" className="aspect-square w-full rounded-lg object-cover" /></a>)}
               </div>
-            ) : <div className="flex aspect-[16/9] items-center justify-center rounded-xl bg-canvas text-muted"><ImageOff className="size-10" /></div>}
+            ) : <div className="relative aspect-[16/9] overflow-hidden rounded-xl"><PropertyArt type={preview.type} label="No photos yet" /></div>}
             <div>
               <div className="flex flex-wrap items-center gap-2"><StatusPill name={unitStatus(preview.status).label} colorName={unitStatus(preview.status).color} />{preview.externalSource === "zameen" && <Badge tone="green">Zameen {preview.externalId}</Badge>}</div>
               <h2 className="mt-2 text-xl font-semibold">{preview.title || (preview.project ? `${preview.project.name} · ${preview.unitNo}` : preview.unitNo)}</h2>
