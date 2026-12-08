@@ -3368,7 +3368,7 @@ model SavedReport {
   name      String
   base      String
   /// Filters as a query string (from=…&department=…).
-  query     String   @default("") @db.Text
+  query     String   @default("") @db.VarChar(2000)
   /// Custom reports: JSON array of column keys in order.
   columns   String?  @db.Text
   /// Everyone who can open HR reports sees it in the library.
