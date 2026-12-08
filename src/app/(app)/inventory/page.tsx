@@ -4,7 +4,7 @@ import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { subDays } from "date-fns";
-import { Bath, BedDouble, Building, Camera, ExternalLink, Eye, Flame, Globe, ImageOff, LayoutGrid, List, MapPin, Pencil, Plus, Ruler, Search, SlidersHorizontal, Upload } from "lucide-react";
+import { Bath, BedDouble, Building, Camera, ExternalLink, Eye, Flame, Globe, ImageOff, LayoutGrid, List, MapPin, Pencil, Plus, Ruler, Search, SlidersHorizontal, Sparkles, Upload } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { can, scopeFor } from "@/lib/permissions";
@@ -22,6 +22,8 @@ import { SafeImg } from "@/components/safe-img";
 import { PropertyArt } from "@/components/inventory/property-art";
 import { CardPhotos } from "@/components/inventory/card-photos";
 import { plainText } from "@/lib/listing-text";
+import { demoProjectsLoaded } from "@/lib/demo-projects";
+import { toggleDemoProjects } from "./actions";
 
 // Units with no Type of their own get one from their listing type.
 const KIND_FROM_LISTING: Record<string, string> = { "Off-plan": "project", Sale: "resale", Rental: "rental" };
@@ -49,6 +51,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   if (sp.new) redirect(hrefWith("/inventory/new", { tab: sp.tab }, {})); // old links
   const canProjects = can(user, "inventory.projects");
+  const demoOn = user.isSuperAdmin ? await demoProjectsLoaded() : false;
   // Who may see which units, and the project / developer / area lists, in one round.
   const [visible, projects, developers, areas, kinds] = await Promise.all([
     unitWhere(user, "view"),
@@ -100,6 +103,14 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             )}
             {tab === "listings" && (user.isSuperAdmin || (can(user, "inventory.units", "edit") && scopeFor(user, "inventory.units", "edit") === "all")) && (
               <LinkButton href="/inventory/logo-photos" variant="secondary"><ImageOff className="size-4" /> Logo photos</LinkButton>
+            )}
+            {tab === "projects" && user.isSuperAdmin && (
+              <form action={toggleDemoProjects}>
+                <input type="hidden" name="op" value={demoOn ? "remove" : "load"} />
+                <button className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas" title={demoOn ? "Deletes only the demo projects, their units, photos and demo developers/areas" : "Adds 6 sample projects with photos, plans and units — remove them any time"}>
+                  <Sparkles className="size-4" /> {demoOn ? "Remove demo projects" : "Load demo projects"}
+                </button>
+              </form>
             )}
             {tab === "listings" && allowedTypes.some((t) => t !== "project") && (
               <LinkButton href="/inventory/import" variant="secondary"><Upload className="size-4" /> Import</LinkButton>

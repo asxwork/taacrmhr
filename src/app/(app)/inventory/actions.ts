@@ -309,3 +309,14 @@ export async function unlinkUnitFromDeal(fd: FormData) {
   await logSystem({ dealId: deal.id }, `Unlinked unit ${link.unit.unitNo}`, user.id);
   revalidatePath(`/crm/deals/${deal.id}`);
 }
+
+// ---------- Demo projects (Super Admin): load / remove a set of sample projects to see the project pages ----------
+
+export async function toggleDemoProjects(fd: FormData) {
+  const user = await requireUser();
+  if (!user.isSuperAdmin) return;
+  const { loadDemoProjects, removeDemoProjects } = await import("@/lib/demo-projects");
+  const res = fd.get("op") === "remove" ? await removeDemoProjects() : await loadDemoProjects();
+  if ("ok" in res) await audit(user.id, fd.get("op") === "remove" ? "delete" : "create", "project", "demo", `${fd.get("op") === "remove" ? "Removed" : "Loaded"} ${res.projects} demo projects`);
+  revalidatePath("/inventory", "layout");
+}
