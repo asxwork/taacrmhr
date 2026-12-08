@@ -3,7 +3,7 @@ import Link from "@/components/link";
 import { format, startOfMonth } from "date-fns";
 import { History } from "lucide-react";
 import { requirePermission } from "@/lib/permissions";
-import { isCallSupervisor, outcome } from "@/lib/calls";
+import { callAgentScope, isCallSupervisor, outcome } from "@/lib/calls";
 import { db } from "@/lib/db";
 import { personReport } from "@/lib/call-agent-report";
 import { fmtPhone } from "@/lib/crm-shared";
@@ -21,7 +21,8 @@ export default async function AgentReport({ params, searchParams }: { params: Pr
   const viewer = await requirePermission("calls");
   const { id } = await params;
   const supervisor = isCallSupervisor(viewer);
-  if (!supervisor && id !== viewer.id) redirect(`/calls/reports/agent/${viewer.id}`);
+  const scope = supervisor ? await callAgentScope(viewer) : [viewer.id];
+  if (scope && !scope.includes(id)) redirect(`/calls/reports/agent/${viewer.id}`);
   const agent = await db.user.findUnique({ where: { id }, select: { id: true, name: true, title: true } });
   if (!agent) notFound();
   const sp = await searchParams;

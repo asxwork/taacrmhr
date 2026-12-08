@@ -7,7 +7,7 @@ import { db } from "./db";
 import { phoneKey } from "./crm-shared";
 import { ingestLead } from "./lead-intake";
 import type { SessionUser } from "./auth";
-import { scopeFor } from "./permissions";
+import { scopeFor, teamUserIds } from "./permissions";
 
 export const OUTCOMES = [
   { value: "interested", label: "Interested", tone: "green", reached: true, final: true },
@@ -233,8 +233,29 @@ export const isCsrAgent = (user: Pick<SessionUser, "roleNames">) => user.roleNam
 
 export function isCallSupervisor(user: SessionUser) {
   if (user.isSuperAdmin) return true;
-  if (user.roleNames.some((r) => r.trim().toLowerCase() === "csr agent")) return false;
-  return scopeFor(user, "calls", "assign") === "all";
+  const names = user.roleNames.map((r) => r.trim().toLowerCase());
+  // Someone who is only a "CSR Agent" never supervises, even if that role was widened by mistake. Having the agent role
+  // as well as a supervisor role (common when an agent is promoted) no longer hides campaigns and reports.
+  if (names.length > 0 && names.every((r) => r === "csr agent")) return false;
+  if (names.some((r) => /csr supervisor|calling supervisor|call supervisor/.test(r))) return true;
+  const s = scopeFor(user, "calls", "assign");
+  return s === "all" || s === "branch" || s === "team";
+}
+
+/**
+ * Whose calls a supervisor may see: undefined = everyone (company-wide supervisors, Super Admins); otherwise the
+ * supervisor plus everyone under them in the "Reports to" chain (team scope), or their branch.
+ */
+export async function callAgentScope(user: SessionUser): Promise<string[] | undefined> {
+  if (user.isSuperAdmin) return undefined;
+  const s = scopeFor(user, "calls", "assign");
+  const v = scopeFor(user, "calls", "view");
+  if (s === "all" || v === "all") return undefined;
+  if (s === "branch" || v === "branch") {
+    if (!user.branchId) return teamUserIds(user.id);
+    return (await db.user.findMany({ where: { branchId: user.branchId }, select: { id: true } })).map((u) => u.id);
+  }
+  return teamUserIds(user.id);
 }
 
 

@@ -3,7 +3,7 @@ import Link from "@/components/link";
 import { format, startOfMonth } from "date-fns";
 import { Download, FileText } from "lucide-react";
 import { requirePermission } from "@/lib/permissions";
-import { isCallSupervisor } from "@/lib/calls";
+import { callAgentScope, isCallSupervisor } from "@/lib/calls";
 import { db } from "@/lib/db";
 import { agentStats, campaignStats, hourStats, outcomeStats } from "@/lib/call-reports";
 import { agentsDetailed, type CallNumbers } from "@/lib/call-agent-report";
@@ -29,7 +29,8 @@ export default async function CallReports({ searchParams }: { searchParams: Prom
   const supervisor = isCallSupervisor(viewer);
   // Agents don't get the reports section: their own day report is on the dialer (and here).
   if (!supervisor) redirect(`/calls/reports/daily/live?agent=${viewer.id}`);
-  const only = supervisor ? undefined : viewer.id;
+  // Company-wide supervisors see everyone; a team supervisor sees themselves and the agents reporting to them.
+  const only = await callAgentScope(viewer);
   const parse = (v: string | undefined, d: Date) => { const x = v ? new Date(`${v}T00:00:00`) : d; return Number.isNaN(x.getTime()) ? d : x; };
   const from = parse(sp.from, startOfMonth(new Date()));
   const to = parse(sp.to, new Date());
@@ -66,7 +67,7 @@ export default async function CallReports({ searchParams }: { searchParams: Prom
 
   if (tab === "daily") {
     const reports = await db.callDailyReport.findMany({
-      where: { date: { gte: range.from, lte: range.to }, ...(supervisor ? (sp.agent ? { agentId: sp.agent } : {}) : { agentId: viewer.id }) },
+      where: { date: { gte: range.from, lte: range.to }, ...(sp.agent && (!only || only.includes(sp.agent)) ? { agentId: sp.agent } : only ? { agentId: { in: only } } : {}) },
       orderBy: [{ date: "desc" }, { sentAt: "desc" }], take: 300,
     });
     const names = new Map((await db.user.findMany({ where: { id: { in: [...new Set(reports.map((r) => r.agentId))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
@@ -119,7 +120,7 @@ export default async function CallReports({ searchParams }: { searchParams: Prom
 
   if (tab === "agents") {
     const campaignId = sp.campaign && campaignOptions.some((c) => c.id === sp.campaign) ? sp.campaign : undefined;
-    const { rows, total } = await agentsDetailed(from, end, { campaignId });
+    const { rows, total } = await agentsDetailed(from, end, { campaignId, agentIds: only });
     const person = (id: string) => `/calls/reports/agent/${id}?from=${range.from}&to=${range.to}${campaignId ? `&campaign=${campaignId}` : ""}`;
     const cells = (r: CallNumbers) => [r.calls, r.perDay, r.days, `${r.reached} · ${r.reachPct}%`, `${r.interested} · ${r.interestedPct}%`, r.callbacks, r.notAnswered + r.voicemail, r.switchedOff, r.wrong, r.notInterested, r.duplicate, r.whatsapp, `${r.talkMin} min`, mmss(r.avgSec)];
     const head = ["Agent", "Calls", "Per day", "Days", "Connected", "Interested", "Callbacks", "No answer", "Switched off", "Wrong", "Not interested", "Duplicate", "WhatsApp", "Talk", "Avg call"];

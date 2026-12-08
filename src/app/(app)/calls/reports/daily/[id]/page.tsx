@@ -1,4 +1,4 @@
-import { isCallSupervisor } from "@/lib/calls";
+import { callAgentScope, isCallSupervisor } from "@/lib/calls";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
 import { requirePermission } from "@/lib/permissions";
@@ -34,7 +34,8 @@ export default async function DailyCallReport({ params, searchParams }: { params
   const agent = await db.user.findUnique({ where: { id: agentId }, select: { name: true, managerId: true } });
   if (!agent) notFound();
   const note = await db.callDayNote.findUnique({ where: { agentId_date: { agentId, date } } });
-  const allowed = agentId === viewer.id || isCallSupervisor(viewer) || agent.managerId === viewer.id;
+  const scope = isCallSupervisor(viewer) ? await callAgentScope(viewer) : [viewer.id];
+  const allowed = agentId === viewer.id || !scope || scope.includes(agentId) || agent.managerId === viewer.id;
   if (!allowed) notFound();
 
   return (

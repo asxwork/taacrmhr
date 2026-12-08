@@ -1,4 +1,4 @@
-import { isCallSupervisor } from "@/lib/calls";
+import { callAgentScope, isCallSupervisor } from "@/lib/calls";
 import { redirect } from "next/navigation";
 import { differenceInMinutes, format, startOfDay } from "date-fns";
 import { requirePermission } from "@/lib/permissions";
@@ -16,11 +16,13 @@ export const metadata = { title: "Wallboard" };
 /** Calls → Wallboard: today's team at a glance, refreshing every 20 seconds. */
 export default async function Wallboard() {
   // Supervisors only: CSR agents work their own queue and never manage campaigns, batches or the team.
-  if (!isCallSupervisor(await requirePermission("calls"))) redirect("/no-access");
+  const viewer = await requirePermission("calls");
+  if (!isCallSupervisor(viewer)) redirect("/no-access");
+  const team = await callAgentScope(viewer);
   const today = startOfDay(new Date());
   const [stats, agents, queue, dueCallbacks, sip] = await Promise.all([
-    agentStats(today, new Date(today.getTime() + 86_400_000)),
-    callAgents(false),
+    agentStats(today, new Date(today.getTime() + 86_400_000), team),
+    callAgents(false).then((a) => (team ? a.filter((x) => team.includes(x.id)) : a)),
     db.callTarget.count({ where: { status: { in: ["new", "retry"] }, assigneeId: { not: null }, campaign: { status: "active" } } }),
     db.callTarget.count({ where: { status: "callback", callbackAt: { lte: new Date() } } }),
     db.sipAccount.findMany({ where: { enabled: true } }),

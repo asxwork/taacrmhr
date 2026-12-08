@@ -30,13 +30,13 @@ function sum(ls: Log[]) {
 }
 export type CallNumbers = ReturnType<typeof sum>;
 
-const where = (from: Date, to: Date, o: { agentId?: string; campaignId?: string }): Prisma.CallLogWhereInput => ({
-  startedAt: { gte: from, lt: to }, ...(o.agentId ? { agentId: o.agentId } : {}), ...(o.campaignId ? { campaignId: o.campaignId } : {}),
+const where = (from: Date, to: Date, o: { agentId?: string; agentIds?: string[]; campaignId?: string }): Prisma.CallLogWhereInput => ({
+  startedAt: { gte: from, lt: to }, ...(o.agentId ? { agentId: o.agentId } : o.agentIds ? { agentId: { in: o.agentIds } } : {}), ...(o.campaignId ? { campaignId: o.campaignId } : {}),
 });
 const SELECT = { agentId: true, outcome: true, durationSec: true, startedAt: true, channel: true, campaignId: true } as const;
 
 /** One line per agent, most calls first, plus the team total. */
-export async function agentsDetailed(from: Date, to: Date, o: { campaignId?: string } = {}) {
+export async function agentsDetailed(from: Date, to: Date, o: { campaignId?: string; agentIds?: string[] } = {}) {
   const logs = await db.callLog.findMany({ where: where(from, to, o), select: SELECT });
   const by = new Map<string, Log[]>();
   for (const l of logs) { const a = by.get(l.agentId); if (a) a.push(l); else by.set(l.agentId, [l]); }
