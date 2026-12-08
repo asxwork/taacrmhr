@@ -211,6 +211,7 @@ export const APPS: AppDef[] = [
           { href: "/hr/expenses", label: "Balances", icon: "scale", module: "hr.expenses" },
           { href: "/hr/payroll/accounts", label: "Employee accounts", icon: "wallet", module: "hr.payroll" },
           { href: "/hr/payroll/reports", label: "Reports", icon: "pie", module: "hr.payroll" },
+          { href: "/hr/payroll/tax-certificates", label: "Tax certificates", icon: "file", module: "hr.payroll" },
           sub("Settings", [
             { href: "/hr/payroll?tab=settings", label: "General", icon: "sliders", module: "hr.payroll" },
             { href: "/hr/payroll?tab=settings#tax", label: "Tax", icon: "percent", module: "hr.payroll" },

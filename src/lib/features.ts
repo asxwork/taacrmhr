@@ -115,6 +115,7 @@ export const FEATURES = [
   { key: "hr-settlements", label: "Final settlement", group: "HR", app: "hr", paths: ["/hr/payroll/settlements"], about: "Leaver's last pay" },
   { key: "hr-commission", label: "Commission", group: "HR", app: "hr", paths: ["/hr/payroll/items/commission"], about: "Commission pay items" },
   { key: "hr-latesittings", label: "Late sittings", group: "HR", app: "hr", paths: ["/hr/payroll/items/late-sittings"], about: "Late-sitting pay items" },
+  { key: "hr-taxcert", label: "Tax certificates", group: "HR", app: "hr", paths: ["/hr/payroll/tax-certificates", "/print/tax-certificate"], about: "Yearly certificate of income tax deducted from salary (1 July – 30 June), one or all employees at once" },
   { key: "hr-rewards", label: "Rewards", group: "HR", app: "hr", paths: ["/hr/payroll/rewards"], about: "Bonuses and rewards" },
   { key: "hr-banks", label: "Disbursement banks", group: "HR", app: "hr", paths: ["/hr/payroll/banks", "/hr/payroll/account-types"], about: "Banks and account types for salary transfer" },
   { key: "hr-reports", label: "HR reports", group: "HR", app: "hr", paths: ["/reports/hr"], about: "Employee, travel, expense, loan and payroll reports" },
