@@ -106,13 +106,16 @@ export default async function HrSettingsPage({ searchParams }: { searchParams: P
                 {head("Designations", designations.length, "designation", "Add designation")}
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[560px] text-sm">
-                    <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr><th className="px-4 py-2.5">Designation</th><th className="px-4 py-2.5">Grade</th><th className="px-4 py-2.5">People</th><th className="px-4 py-2.5">Status</th><th className="px-4 py-2.5" /></tr></thead>
+                    <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr><th className="px-4 py-2.5">Designation</th><th className="px-4 py-2.5">Grade</th><th className="px-4 py-2.5">People / limit</th><th className="px-4 py-2.5">Status</th><th className="px-4 py-2.5" /></tr></thead>
                     <tbody className="divide-y divide-line">
                       {designations.map((d) => (
                         <tr key={d.id} className="align-top hover:bg-canvas/50">
                           <td className="px-4 py-3 font-medium">{d.name}</td>
                           <td className="px-4 py-3">{d.grade ? <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs text-violet-800">{d.grade}</span> : <span className="text-muted">—</span>}</td>
-                          <td className="px-4 py-3"><Link href={`/hr/employees?desig=${d.id}`} className="hover:underline">{people(d._count.employees)}</Link></td>
+                          <td className="px-4 py-3">
+                            <Link href={`/hr/employees?desig=${d.id}`} className="hover:underline">{people(d._count.employees)}</Link>
+                            {d.headcount ? <span className={cn("ml-1.5 rounded-full px-2 py-0.5 text-xs", d._count.employees >= d.headcount ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700")}>{d._count.employees >= d.headcount ? `full (${d.headcount})` : `${d.headcount - d._count.employees} open of ${d.headcount}`}</span> : null}
+                          </td>
                           <td className="px-4 py-3">{status(d.active)}</td>
                           <td className="px-4 py-2">{rowActions("designation", d.id, d.name, d._count.employees)}</td>
                         </tr>
@@ -198,6 +201,7 @@ export default async function HrSettingsPage({ searchParams }: { searchParams: P
               {editDesig && <input type="hidden" name="id" value={editDesig.id} />}
               <Field label="Designation"><input name="name" required defaultValue={editDesig?.name} className="input" autoFocus /></Field>
               <Field label="Grade" hint="Optional, e.g. M2, S1"><input name="grade" defaultValue={editDesig?.grade ?? ""} className="input" /></Field>
+              <Field label="Headcount limit" hint="Most people who can hold this designation at once. Leave empty for no limit. Hiring or moving someone into a full designation is blocked."><input name="headcount" type="number" min={1} defaultValue={editDesig?.headcount ?? ""} className="input" /></Field>
               {editDesig && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={editDesig.active} className="accent-navy-900" /> Active (can be picked for employees)</label>}
               <SubmitButton>{editDesig ? "Save" : "Add designation"}</SubmitButton>
             </ActionForm>

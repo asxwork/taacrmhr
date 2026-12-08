@@ -766,6 +766,8 @@ model Designation {
   grade     String?
   active    Boolean    @default(true)
   employees Employee[]
+  /// Most people who may hold this designation at once (Settings → HR → Designations). Null = no limit.
+  headcount Int?
 }
 
 /// status: probation | active | notice | left. Scope fields: userId (own/team), branchId (branch).

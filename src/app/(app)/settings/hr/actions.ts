@@ -45,7 +45,8 @@ export async function saveDesignation(_: FormState, fd: FormData): Promise<FormS
   if (!name) return { error: "Designation is required." };
   const clash = await db.designation.findUnique({ where: { name } });
   if (clash && clash.id !== id) return { error: `“${name}” already exists.` };
-  const data = { name, grade: str(fd, "grade") || null, active: id ? fd.get("active") === "on" : true };
+  const hc = Math.round(Number(str(fd, "headcount")));
+  const data = { name, grade: str(fd, "grade") || null, active: id ? fd.get("active") === "on" : true, headcount: Number.isFinite(hc) && hc > 0 ? Math.min(hc, 10_000) : null };
   if (id) await db.designation.update({ where: { id }, data });
   else await db.designation.create({ data });
   await audit(user.id, id ? "update" : "create", "designation", id || null, `${id ? "Updated" : "Added"} designation ${name}`);

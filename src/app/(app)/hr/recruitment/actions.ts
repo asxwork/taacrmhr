@@ -1,5 +1,6 @@
 "use server";
 
+import { checkHeadcount } from "@/lib/hr-assign";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { addMonths } from "date-fns";
@@ -158,6 +159,7 @@ export async function hireCandidate(_: FormState, fd: FormData): Promise<FormSta
   const joiningDate = new Date(str(fd, "joiningDate"));
   if (Number.isNaN(joiningDate.getTime())) return { error: "Choose the joining date." };
   const designation = str(fd, "designationId") || null;
+  try { await checkHeadcount(designation); } catch (e) { return { error: (e as Error).message }; }
   const months = Number(await getSetting("hr.probationMonths", "3")) || 0;
 
   const emp = await db.employee.create({

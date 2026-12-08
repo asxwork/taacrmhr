@@ -13,7 +13,7 @@ import { deleteUpload, saveImage, saveUpload } from "@/lib/files";
 import { submitRequest } from "@/lib/approvals";
 import { DOC_TYPES, EMPLOYMENT_TYPES, addEvent, employeeAllows, ensureChecklist, getSetting, nextEmployeeCode, syncUserFromEmployee } from "@/lib/hr";
 import { str, type FormState } from "@/lib/utils";
-import { applyAssignment } from "@/lib/hr-assign";
+import { applyAssignment, checkHeadcount } from "@/lib/hr-assign";
 
 const date = (fd: FormData, k: string) => {
   const v = str(fd, k);
@@ -85,6 +85,7 @@ export async function saveEmployee(_: FormState, fd: FormData): Promise<FormStat
   }
 
   const designationId = str(fd, "designationId") || null;
+  try { await checkHeadcount(designationId); } catch (e) { return { error: (e as Error).message }; }
   const emp = await db.employee.create({
     data: {
       ...common, code: await nextEmployeeCode(), userId, joiningDate, status: months ? "probation" : "active",
