@@ -24,6 +24,7 @@ export const FEATURES = [
   { key: "app-hr", label: "HR app", group: "HR", app: "hr", paths: ["/hr", "/reports/hr", "/settings/hr", "/approvals"], about: "" },
   { key: "app-finance", label: "Finance app", group: "Finance", app: "finance", paths: ["/finance"], about: "" },
   { key: "app-marketing", label: "Marketing app", group: "Marketing", app: "marketing", paths: ["/marketing"], about: "" },
+  { key: "mkt-adslive", label: "Ads live (Meta)", group: "Marketing", app: "marketing", paths: ["/marketing/ads"], about: "Connected Meta ad accounts as a report: running campaigns, spend, leads, cost per lead (Meta's and real AMS leads), CTR, CPC, balance" },
   { key: "mkt-campaigns", label: "Campaigns & ad spend", group: "Marketing", app: "marketing", paths: ["/marketing/campaigns"], about: "Budget, spend, leads, cost per lead, visits, deals and return per campaign" },
   { key: "mkt-accounts", label: "Ad accounts & payments", group: "Marketing", app: "marketing", paths: ["/marketing/accounts"], about: "Top-ups split into ad credit, tax and bank charges; receipts read; bank lines matched" },
   { key: "mkt-posts", label: "Post reminders", group: "Marketing", app: "marketing", paths: ["/marketing/posts"], about: "A pop-up asking everyone to like, share or repost a new post, with who did it" },

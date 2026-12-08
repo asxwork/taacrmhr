@@ -492,6 +492,7 @@ export const APPS: AppDef[] = [
     groups: [{ items: [
       { href: "/marketing", label: "Dashboard", icon: "chart", module: "marketing" },
       { href: "/marketing/campaigns", label: "Campaigns", icon: "target", module: "marketing" },
+      { href: "/marketing/ads", label: "Ads live", icon: "chart", module: "marketing" },
       { href: "/marketing/accounts", label: "Ad accounts & payments", icon: "wallet", module: "marketing" },
       { href: "/marketing/posts", label: "Post reminders", icon: "bell" },
       { href: "/marketing/library", label: "Creative library", icon: "archive" },

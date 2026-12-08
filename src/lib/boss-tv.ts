@@ -82,8 +82,15 @@ export async function bossTvData() {
     money = { spent: out._sum.amount ?? 0, income: inn._sum.amount ?? 0 };
   }
 
+  // Meta ads today (when connected).
+  let ads: { spend: number; leads: number; running: number } | null = null;
+  if (!off.has("app-marketing") && !off.has("mkt-adslive")) {
+    const r = await (await import("./meta-ads")).metaAdsReport("today").catch(() => null);
+    if (r) ads = r.accounts.reduce((a, x) => ({ spend: a.spend + x.spend, leads: a.leads + x.leads, running: a.running + x.activeCampaigns }), { spend: 0, leads: 0, running: 0 });
+  }
+
   return {
-    at: now,
+    at: now, ads,
     today: { leads: leadsToday, calls: callsToday, answered: callsAnswered, visits: visitsToday },
     month: { leads: leadsMonth, visits: visitsMonth, deals: wonMonth._count, dealValue: wonMonth._sum.value ?? 0 },
     sourcesToday: bySourceToday.map((s) => ({ name: s.sourceId ? srcName.get(s.sourceId) ?? "—" : "No source", n: s._count })).sort((a, b) => b.n - a.n).slice(0, 6),

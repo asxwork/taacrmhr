@@ -31,6 +31,7 @@ export default async function BossTv({ searchParams }: { searchParams: Promise<{
     ["Site visits today", d.today.visits, `${d.month.visits} this month`],
     ["Deals this month", d.month.deals, fmtPKR(d.month.dealValue)],
     ...(d.office ? [["In office", `${d.office.present + d.office.late}/${d.office.total}`, `${d.office.late} late · ${d.office.absent} absent · ${d.office.leave} on leave`] as [string, string, string]] : []),
+    ...(d.ads ? [["Ads today", fmtPKR(d.ads.spend), `${d.ads.leads} leads${d.ads.leads ? ` · ${fmtPKR(d.ads.spend / d.ads.leads)} each` : ""} · ${d.ads.running} running`] as [string, string, string]] : []),
     ...(d.money ? [["Money this month", fmtPKR(d.money.income - d.money.spent), `in ${fmtPKR(d.money.income)} · spent ${fmtPKR(d.money.spent)}`] as [string, string, string]] : []),
   ];
 
@@ -48,7 +49,7 @@ export default async function BossTv({ searchParams }: { searchParams: Promise<{
         {tiles.map(([k, v, sub]) => (
           <div key={k} className="rounded-2xl bg-white/[0.06] p-5 ring-1 ring-white/10">
             <p className="text-sm font-medium uppercase tracking-wide text-white/55">{k}</p>
-            <p className="mt-2 text-4xl font-semibold tabular-nums xl:text-5xl">{v}</p>
+            <p className={cn("mt-2 font-semibold tabular-nums", String(v).length > 9 ? "text-3xl xl:text-4xl" : "text-4xl xl:text-5xl")}>{v}</p>
             <p className="mt-1.5 text-sm text-white/55">{sub}</p>
           </div>
         ))}
