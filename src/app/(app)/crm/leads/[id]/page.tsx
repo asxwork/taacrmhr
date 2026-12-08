@@ -215,7 +215,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
         ) : (
           // Working stages in the bar; closing the lead (Complete / Not Interested / Not Valid / Junk…) is one last
           // step with a menu, like Bitrix's Finish, so the bar never gets squeezed.
-          <div className="flex items-start">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
             <div className="min-w-0 flex-1">
               <StageBar
                 size="lg"
@@ -227,8 +227,8 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               />
             </div>
             {(canConvert || closedStages.length > 0) && (
-              <details key={lead.statusId} className="group relative ml-2 shrink-0">
-                <summary className={cn("flex h-[60px] cursor-pointer list-none items-center gap-1.5 rounded-xl px-4 text-[13px] font-medium transition [&::-webkit-details-marker]:hidden",
+              <details key={lead.statusId} className="group relative shrink-0 sm:ml-0">
+                <summary className={cn("flex h-11 cursor-pointer justify-center sm:h-[60px] list-none items-center gap-1.5 rounded-xl px-4 text-[13px] font-medium transition [&::-webkit-details-marker]:hidden",
                   isJunk ? "bg-red-500 text-white" : "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 hover:bg-emerald-100", !canEdit && !canConvert && "pointer-events-none opacity-70")}>
                   {isJunk ? lead.status.name : "Close lead"}
                   <ChevronDown className="size-4 transition group-open:rotate-180" />
