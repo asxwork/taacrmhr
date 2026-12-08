@@ -3,13 +3,14 @@
 import Link from "@/components/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { CircleHelp, Bell, ChevronDown, ChevronRight, House, LayoutGrid, LogOut, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
+import { CircleHelp, ChevronDown, ChevronRight, House, LayoutGrid, LogOut, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
 import { appForPathFrom, sidebarMode, type AppKey, type NavGroup, type NavItem } from "@/lib/nav";
 import type { UserApp } from "@/lib/apps";
 import { cn, initials } from "@/lib/utils";
 import { logout } from "@/app/login/actions";
 import { openSearch } from "./command-palette";
 import { NAV_ICONS } from "./nav-icons";
+import { NotificationBell } from "./notification-bell";
 import { SafeImg } from "@/components/safe-img";
 
 const ICONS = NAV_ICONS;
@@ -231,10 +232,7 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
             {chat > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-semibold text-white">{chat > 99 ? "99+" : chat}</span>}
           </Link>
         )}
-        <Link href="/notifications" onClick={() => setOpen(false)} className="relative flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="Notifications" aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`}>
-          <Bell className="size-[18px]" />
-          {unread > 0 && <span title={urgent ? `${urgent} urgent` : undefined} className={cn("absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold", urgent ? "animate-pulse bg-red-500 text-white" : "bg-gold-400 text-navy-950")}>{unread > 99 ? "99+" : unread}</span>}
-        </Link>
+        <NotificationBell unread={unread} urgent={urgent} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" iconClass="size-[18px]" badgeClass="right-1 top-1" />
         <form action={logout} className="flex">
           <button className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-red-500/15 hover:text-red-300" title="Sign out" aria-label="Sign out">
             <LogOut className="size-[18px]" />
@@ -378,10 +376,7 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
         <button onClick={() => { if (document.documentElement.dataset.pageHelp) window.dispatchEvent(new Event("ams:help")); else router.push("/help"); }} className="ml-auto rounded-lg p-1.5 text-white/80" aria-label="How to use this page">
           <CircleHelp className="size-5" />
         </button>
-        <Link href="/notifications" className="relative rounded-lg p-1.5 text-white/80" aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`}>
-          <Bell className="size-5" />
-          {unread > 0 && <span className={cn("absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold", urgent ? "bg-red-500 text-white" : "bg-gold-400 text-navy-950")}>{unread > 99 ? "99+" : unread}</span>}
-        </Link>
+        <NotificationBell unread={unread} urgent={urgent} className="rounded-lg p-1.5 text-white/80" iconClass="size-5" badgeClass="-right-0.5 -top-0.5" />
         <button onClick={openSearch} className="rounded-lg p-1.5 text-white/80" aria-label="Search">
           <Search className="size-5" />
         </button>

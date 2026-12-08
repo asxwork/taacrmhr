@@ -13,7 +13,8 @@ import { LeadForm } from "../lead-form";
 export const metadata = { title: "New lead" };
 
 /** Full-page create, laid out like the lead page: stages on top, the form on the left, the (empty) timeline on the right. */
-export default async function NewLeadPage() {
+export default async function NewLeadPage({ searchParams }: { searchParams: Promise<{ name?: string; phone?: string; visit?: string }> }) {
+  const sp = await searchParams;
   const user = await requirePermission("crm.leads", "create");
   const [stages, sources, projects, owners, units] = await Promise.all([
     db.leadStatus.findMany({ where: { active: true, kind: "open" }, orderBy: { sortOrder: "asc" } }),
@@ -48,7 +49,7 @@ export default async function NewLeadPage() {
             <h2 className="text-xs font-semibold uppercase tracking-wider">Lead information</h2>
             <Link href="/crm/leads" className="text-sm text-muted hover:text-ink">cancel</Link>
           </div>
-          <LeadForm custom={(await customInputs(user, null)).filter((f) => f.editable)} sources={sources} projects={projects} units={units} owners={owners} stages={stages} currentUserId={user.id} cancelHref="/crm/leads" />
+          <LeadForm custom={(await customInputs(user, null)).filter((f) => f.editable)} sources={sources} projects={projects} units={units} owners={owners} stages={stages} currentUserId={user.id} cancelHref="/crm/leads" prefill={{ name: sp.name?.slice(0, 120), phone: sp.phone?.slice(0, 30), visitId: sp.visit }} />
         </Card>
 
         <div className="relative space-y-3 before:absolute before:inset-y-0 before:left-[19px] before:w-px before:bg-line">

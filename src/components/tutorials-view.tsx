@@ -13,8 +13,8 @@ export type Chapter = { key: string; title: string; start: number };
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** Help page body: the full video tour with chapters, then searchable step-by-step tutorials. */
-export function TutorialsView({ tutorials, chapters, video, ranges = null, clips = {}, versions = {}, passed = null }: {
-  tutorials: Tutorial[]; chapters: Chapter[]; video: string | null; clips?: Record<string, number>; versions?: Record<string, string>;
+export function TutorialsView({ tutorials, chapters, video, poster = null, ranges = null, clips = {}, versions = {}, passed = null }: {
+  tutorials: Tutorial[]; chapters: Chapter[]; video: string | null; poster?: string | null; clips?: Record<string, number>; versions?: Record<string, string>;
   /** Tutorials whose quiz this person passed; null = quizzes switched off. */
   passed?: string[] | null;
   /** Parts of the tour this person may watch ([start, end) seconds); null = all (Super Admins). Other parts are skipped. */
@@ -54,7 +54,7 @@ export function TutorialsView({ tutorials, chapters, video, ranges = null, clips
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex items-center justify-center bg-navy-950">
             {video ? (
-              <video ref={ref} src={video} controls preload="metadata" playsInline className="aspect-video max-h-[75svh] w-full" onTimeUpdate={(e) => {
+              <video ref={ref} src={video} poster={poster ?? undefined} controls preload="metadata" playsInline className="aspect-video max-h-[75svh] w-full bg-navy-950" onTimeUpdate={(e) => {
                 const v = e.currentTarget, t = v.currentTime;
                 if (ranges?.length && !ranges.some(([a, b]) => t >= a && t < b)) {
                   // Skip parts of the tour for sections this person doesn't use (e.g. CRM for HR staff).

@@ -28,7 +28,10 @@ export function LeadForm({
   locked = {},
   custom = [],
   canConfigure = false,
+  prefill,
 }: {
+  /** New lead started from somewhere else (e.g. a site visit): name, phone and the visit to link. */
+  prefill?: { name?: string; phone?: string; visitId?: string };
   /** Settings access: show "+ Add field" / "Configure fields" (Settings → CRM → Lead fields). */
   canConfigure?: boolean;
   /** The company's own lead fields this person may see, with their values. */
@@ -48,6 +51,7 @@ export function LeadForm({
   return (
     <ActionForm action={saveLead} className="space-y-4">
       {lead && <input type="hidden" name="id" value={lead.id} />}
+      {!lead && prefill?.visitId && <input type="hidden" name="visitId" value={prefill.visitId} />}
       {canConfigure && (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-navy-900/25 bg-navy-900/[0.03] px-3 py-2 text-xs">
           <span className="text-muted">Need another field on leads?</span>
@@ -67,11 +71,11 @@ export function LeadForm({
           </Field>
         )}
         <Field label="Client name">
-          <input name="name" required defaultValue={lead?.name} className="input" autoFocus={!lead} placeholder="e.g. Ahmed Siddiqui" />
+          <input name="name" required defaultValue={lead?.name ?? prefill?.name} className="input" autoFocus={!lead} placeholder="e.g. Ahmed Siddiqui" />
         </Field>
         <div>
           <p className="mb-1.5 text-xs font-medium text-ink/80">Phone</p>
-          {locked.phone ? <p className="input flex items-center bg-canvas/60 text-muted">{lead?.phone ?? "Hidden"}</p> : <PhoneList name="phones" initial={entries(lead?.phones, [lead?.phone, lead?.phone2], "Mobile")} />}
+          {locked.phone ? <p className="input flex items-center bg-canvas/60 text-muted">{lead?.phone ?? "Hidden"}</p> : <PhoneList name="phones" initial={entries(lead?.phones, [lead?.phone ?? prefill?.phone ?? null, lead?.phone2], "Mobile")} />}
         </div>
         <div>
           <p className="mb-1.5 text-xs font-medium text-ink/80">E-mail</p>

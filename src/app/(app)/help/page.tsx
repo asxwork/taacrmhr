@@ -23,7 +23,8 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
   const mine = visibleTutorials(user, off);
   const shown = group ? mine.filter((t) => t.group === group) : mine;
   const dir = path.join(process.cwd(), "public", "tutorials");
-  const video = await stat(path.join(dir, "ams-tour.mp4")).then(() => "/tutorials/ams-tour.mp4").catch(() => null);
+  const video = await stat(path.join(dir, "ams-tour.mp4")).then((s) => `/tutorials/ams-tour.mp4?v=${Math.round(s.mtimeMs / 1000)}`).catch(() => null);
+  const poster = await stat(path.join(dir, "ams-tour.jpg")).then((s) => `/tutorials/ams-tour.jpg?v=${Math.round(s.mtimeMs / 1000)}`).catch(() => null);
   let chapters: Chapter[] = [];
   try { chapters = JSON.parse(await readFile(path.join(dir, "chapters.json"), "utf8")); } catch {}
   // Only the parts of the video tour that cover this person's tutorials (Super Admins: the whole tour).
@@ -48,7 +49,7 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
         </div>
       )}
       <PageHeader title={group ? `${group} tutorials` : "Tutorials"} description={user.isSuperAdmin ? "Everything in AMS: the full video tour and every guide. Each topic can jump to its part of the video." : "The guides for what your role can use. Open a topic for steps, or jump to its part of the video."} />
-      <TutorialsView tutorials={shown} chapters={chapters} video={video} ranges={ranges} clips={await sectionVideos()} versions={await videoVersions()} passed={passed} />
+      <TutorialsView tutorials={shown} chapters={chapters} video={video} poster={poster} ranges={ranges} clips={await sectionVideos()} versions={await videoVersions()} passed={passed} />
     </>
   );
 }

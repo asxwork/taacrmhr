@@ -61,6 +61,7 @@ model User {
   ownedContacts     Contact[]         @relation("ContactOwner")
   ownedCompanies    Company[]         @relation("CompanyOwner")
   activities        Activity[]        @relation("ActivityOwner")
+  visitsForMe       Activity[]        @relation("ActivityOnBehalf")
   createdActivities Activity[]        @relation("ActivityCreator")
   listings          Unit[]            @relation("UnitOwner")
   /// Appearance: null = use company default
@@ -460,9 +461,16 @@ model Activity {
   checkInLat  Float?
   checkInLng  Float?
   checkInAcc  Float?
+  /// Site visit done for a colleague (covering for them): the agent whose client it is. ownerId = who went.
+  onBehalfOfId String?
+  onBehalfOf   User?    @relation("ActivityOnBehalf", fields: [onBehalfOfId], references: [id], onDelete: SetNull)
+  /// Site visit with a client who isn't a lead in AMS (or not yet): their name and phone.
+  clientName  String?
+  clientPhone String?
   createdAt   DateTime  @default(now())
 
   @@index([leadId])
+  @@index([onBehalfOfId])
   @@index([dealId])
   @@index([contactId])
   @@index([leadId, doneAt])

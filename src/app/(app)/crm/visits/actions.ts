@@ -2,8 +2,63 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requirePermission, scopeMatcher } from "@/lib/permissions";
+import { requirePermission, scopeMatcher, scopeWhere } from "@/lib/permissions";
+import { phoneKey } from "@/lib/crm-shared";
+import { notify } from "@/lib/notify";
 import type { FormState } from "@/lib/utils";
+
+/**
+ * Log a site visit for: one of my leads, a colleague's client (covering for e.g. Saima), or a client who isn't in AMS.
+ * A phone that matches a lead links the visit to it (and to its agent when it's someone else's), so nothing is
+ * counted twice and the lead's timeline shows the visit. ownerId = who went; onBehalfOfId = whose client it is.
+ */
+export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requirePermission("crm.visits", "create");
+  const s = (k: string) => String(fd.get(k) ?? "").trim();
+  const forWho = s("for");
+  const place = s("place").slice(0, 160), notes = s("notes").slice(0, 2000);
+  const done = s("when") !== "later";
+  const due = done ? new Date() : s("dueAt") ? new Date(s("dueAt")) : null;
+  if (!done && (!due || Number.isNaN(due.getTime()))) return { error: "Pick the date and time of the visit." };
+  let leadId: string | null = null, onBehalfOfId: string | null = null;
+  let clientName = s("clientName").slice(0, 120) || null, clientPhone = s("clientPhone").slice(0, 30) || null;
+  let note = "";
+
+  if (forWho === "lead") {
+    const id = s("leadId");
+    const scope = await scopeWhere(user, "crm.leads");
+    const lead = id && scope ? await db.lead.findFirst({ where: { id, ...scope }, select: { id: true } }) : null;
+    if (!lead) return { error: "Pick one of your leads." };
+    leadId = lead.id; clientName = clientPhone = null;
+  } else if (forWho === "colleague" || forWho === "client") {
+    if (forWho === "colleague") {
+      const c = await db.user.findFirst({ where: { id: s("colleagueId"), active: true }, select: { id: true } });
+      if (!c) return { error: "Pick the colleague you went for." };
+      if (c.id === user.id) return { error: "That's you — choose “One of my leads” instead." };
+      onBehalfOfId = c.id;
+    }
+    if (forWho === "client" && !clientName && !clientPhone) return { error: "Enter the client's name or phone." };
+    // Already a lead? Link the visit to it, and to its agent if it's someone else's client.
+    const key = phoneKey(clientPhone);
+    const match = key ? await db.lead.findFirst({ where: { phoneKey: key }, select: { id: true, name: true, ownerId: true, owner: { select: { name: true } } }, orderBy: { createdAt: "desc" } }) : null;
+    if (match) {
+      leadId = match.id;
+      if (match.ownerId && match.ownerId !== user.id) onBehalfOfId = match.ownerId;
+      note = ` This number is already a lead (${match.name}${match.owner && match.ownerId !== user.id ? `, ${match.owner.name}'s` : ""}) — the visit is on that lead.`;
+    }
+  } else return { error: "Choose who the visit is for." };
+
+  const who = clientName ?? (leadId ? (await db.lead.findUnique({ where: { id: leadId }, select: { name: true } }))?.name : null) ?? "client";
+  await db.activity.create({ data: {
+    type: "visit", subject: `Site visit${place ? ` · ${place}` : ""}${who ? ` with ${who}` : ""}`.slice(0, 190), body: notes || null,
+    dueAt: due, doneAt: done ? due : null, leadId, onBehalfOfId, clientName, clientPhone,
+    ownerId: user.id, createdById: user.id, branchId: user.branchId ?? null,
+  } });
+  if (leadId && done) await db.lead.update({ where: { id: leadId }, data: { lastActivityAt: new Date() } });
+  if (onBehalfOfId) await notify(onBehalfOfId, `${user.name} ${done ? "did" : "will do"} a site visit for you`, { body: `${who}${place ? ` · ${place}` : ""}`, link: leadId ? `/crm/leads/${leadId}` : "/crm/visits", watch: true });
+  revalidatePath("/crm/visits");
+  return { ok: true, message: `Visit saved.${note}${!leadId && forWho === "client" ? " Not in AMS yet — use “Add as lead” on the visit." : ""}`};
+}
 
 /** Agent at the site: saves the phone's location on the visit and marks it done. */
 export async function checkInVisit(activityId: string, lat: number, lng: number, acc: number | null): Promise<FormState> {

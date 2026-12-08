@@ -127,6 +127,9 @@ export async function saveLead(_: FormState, fd: FormData): Promise<FormState> {
       audit(user.id, "create", "lead", leadId, `Created lead ${name}`),
     ]);
     await (await import("@/lib/lead-rules")).leadEvent("created", leadId);
+    // Added from a site visit with a client who wasn't in AMS: the visit moves onto the new lead.
+    const visitId = str(fd, "visitId");
+    if (visitId) await db.activity.updateMany({ where: { id: visitId, type: "visit", leadId: null, OR: [{ ownerId: user.id }, { onBehalfOfId: user.id }] }, data: { leadId } });
   }
 
   revalidatePath("/crm/leads");

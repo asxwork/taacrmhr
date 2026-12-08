@@ -37,7 +37,7 @@ export const FEATURES = [
   { key: "matches", label: "Property-match alerts", group: "CRM", app: "crm", paths: ["/crm/matches"], about: "Tell agents when a new or freed-up unit fits their leads" },
   { key: "summary", label: "Morning summary", group: "CRM", app: "crm", paths: [], about: "A daily 'your day' notification for every agent" },
   { key: "templates", label: "Message templates", group: "CRM", app: "crm", paths: ["/crm/templates"], about: "Ready-made WhatsApp and email messages on every lead" },
-  { key: "visits", label: "Site-visit check-ins", group: "CRM", app: "crm", paths: ["/crm/visits"], about: "Agents check in with phone GPS at site visits" },
+  { key: "visits", label: "Site visits", group: "CRM", app: "crm", paths: ["/crm/visits"], about: "Log site visits (for your lead, for a colleague, or a client not in AMS) and check in with phone GPS" },
   { key: "merge", label: "Duplicate merge", group: "CRM", app: "crm", paths: ["/crm/duplicates"], about: "Find leads with the same phone and merge them" },
   { key: "lostreasons", label: "Lost-reason analysis", group: "CRM", app: "crm", paths: ["/reports/lost"], about: "Why deals and leads are lost, by source and agent" },
   { key: "activityfeed", label: "Person activity feed", group: "CRM", app: "crm", paths: ["/reports/activity"], about: "Everything one person did, day by day" },

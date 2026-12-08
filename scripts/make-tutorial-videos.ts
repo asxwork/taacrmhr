@@ -9,7 +9,8 @@
 //   DATABASE_URL=file:./dev.db npx next start -p 3100
 //   BASE=http://localhost:3100 LOGIN=admin PASSWORD=… npx tsx scripts/make-tutorial-videos.ts [key …]
 // Options: SILENT=key1,key2 (ignore the old voice-over for guides whose text changed), ALL=1 (also make videos for
-// guides that have none yet).
+// guides that have none yet), PIPER_MODEL=/path/en-us-lessac-medium.onnx (read every slide out with the free Piper
+// voice instead of reusing an old recording; PIPER_SPEED=1.05 slows it a little).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -206,11 +207,50 @@ const FX = `(() => {
   };
 })()`;
 
+/** Written step → words to say: menu arrows become "then", quotes and symbols go, short forms are spelled out. */
+export function spoken(text: string) {
+  return text
+    .replace(/\s*→\s*/g, ", then ").replace(/[“”"‘’«»]/g, "").replace(/\s*\/\s*/g, " or ").replace(/&/g, " and ")
+    .replace(/\be\.g\.\s*/gi, "for example, ").replace(/\bi\.e\.\s*/gi, "that is, ").replace(/\betc\.?/gi, "and so on")
+    .replace(/\bAMS\b/g, "A M S").replace(/\bCNIC\b/g, "C N I C").replace(/\bCSR\b/g, "C S R").replace(/\bHR\b/g, "H R")
+    .replace(/\bCPL\b/g, "cost per lead").replace(/\bPKR\b/g, "rupees").replace(/\bRs\.?\s*/g, "rupees ").replace(/\bOTP\b/g, "O T P")
+    .replace(/\bPDF\b/g, "P D F").replace(/\bCSV\b/g, "C S V").replace(/\bXLSX\b/gi, "Excel").replace(/\bIBAN\b/g, "I ban")
+    .replace(/[💡✓★•·]/gu, " ").replace(/\(([^)]*)\)/g, ", $1,").replace(/\s+,/g, ",").replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").trim();
+}
+
+/**
+ * Voice-over made here with Piper (free, offline text-to-speech): the summary and every step are read out, and each
+ * slide lasts as long as its sentence plus a short pause, so the pointer, highlight and caption follow the voice.
+ */
+function narrate(t: Tutorial, slides: Slide[], dir: string) {
+  const model = process.env.PIPER_MODEL!;
+  const times: { start: number; end: number }[] = [];
+  const list: string[] = [];
+  let at = 0;
+  slides.forEach((s, i) => {
+    const wav = path.join(dir, `say-${i}.wav`), padded = path.join(dir, `pad-${i}.wav`);
+    const words = i === 0 ? `${t.title}. ${spoken(s.text)}` : spoken(s.text);
+    execFileSync(process.env.PIPER_BIN ?? "piper", ["-m", model, "-c", `${model}.json`, "-f", wav, "--length-scale", process.env.PIPER_SPEED ?? "1.0", "--sentence-silence", "0.25"], { input: words, stdio: ["pipe", "ignore", "ignore"] });
+    const len = duration(wav);
+    // Lead-in so the pointer can start moving before the voice, then a breath after it.
+    const d = Math.max(i === 0 ? 3.5 : 4, len + (i === 0 ? 0.9 : 1.3));
+    sh("ffmpeg", ["-v", "error", "-y", "-i", wav, "-af", `adelay=300:all=1,apad=whole_dur=${d.toFixed(3)},atrim=0:${d.toFixed(3)}`, "-ar", "44100", "-ac", "1", padded]);
+    list.push(`file '${padded}'`);
+    times.push({ start: at, end: at + d });
+    at += d;
+  });
+  writeFileSync(path.join(dir, "say.txt"), list.join("\n"));
+  const audio = path.join(dir, "voice.m4a");
+  sh("ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", path.join(dir, "say.txt"), "-c:a", "aac", "-b:a", "128k", audio]);
+  return { audio, times };
+}
+
 /** When each step starts: split at the pauses of the existing voice-over, or long enough to read (silent videos). */
 function timesFor(t: Tutorial, slides: Slide[], old: string, dir: string, report: string[]) {
+    mkdirSync(dir, { recursive: true });
+    if (process.env.PIPER_MODEL) return narrate(t, slides, dir);
     // The existing voice-over, unless this guide's text changed since it was recorded.
     let audio: string | null = null;
-    mkdirSync(dir, { recursive: true });
     let times: { start: number; end: number }[];
     if (existsSync(old) && !SILENT.has(t.key) && sh("ffprobe", ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", old]).trim()) {
       audio = path.join(dir, "voice.m4a");
