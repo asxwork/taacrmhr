@@ -34,9 +34,8 @@ export function ImportNumbers({ campaignId, check: doCheck = true }: { campaignI
   const setRole = (i: number, r: string) => {
     if (!id) return;
     const next = [...cur];
-    // Phone, second phone, name, first and last name each belong to one column only; Show / Keep hidden / Don't
-    // import can be chosen for as many columns as you like.
-    if (["phone", "phone2", "name", "first", "last"].includes(r)) next.forEach((x, j) => { if (x === r) next[j] = "detail"; });
+    // Any choice can be used on as many columns as you like (several phone columns, a name split over columns,
+    // many hidden columns): choosing one never resets another column.
     next[i] = r;
     setRoles({ ...roles, [id]: next });
     setCheck(undefined);
@@ -158,7 +157,7 @@ export function ImportNumbers({ campaignId, check: doCheck = true }: { campaignI
           <button type="submit" disabled={saving || !cur.includes("phone")} className="inline-flex h-9 items-center rounded-lg bg-navy-900 px-4 text-sm font-medium text-white hover:bg-navy-800 disabled:opacity-50">{saving ? (check ? `Importing ${progress}` : "Checking the numbers…") : check || !doCheck ? (check ? "Import now" : `Import ${preview.total?.toLocaleString()} rows`) : `Check ${preview.total?.toLocaleString()} rows`}</button>
           <button type="button" onClick={() => location.reload()} className="text-sm text-muted hover:text-ink">Choose another file</button>
         </div>
-        <p className="text-xs text-muted">“Show to agent” columns (project, unit, nationality, what they bought…) appear on the agent&apos;s screen for each call; “Keep, hide from agents” columns are saved but only supervisors see them (change it later under What agents see). Duplicates and do-not-call numbers are skipped.</p>
+        <p className="text-xs text-muted">“Show to agent” columns (project, unit, nationality, what they bought…) appear on the agent&apos;s screen for each call; “Keep, hide from agents” columns are saved but only supervisors see them (change it later under What agents see). Every choice can be used on several columns (e.g. three phone columns: the first number is called, the rest are kept as other phones). Duplicates and do-not-call numbers are skipped.</p>
       </form>
     );
   }

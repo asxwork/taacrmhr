@@ -9,6 +9,8 @@ import { Card, LinkButton, PageHeader } from "@/components/ui";
 import { BarList, ColumnChart } from "@/components/charts";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { hrefWith } from "@/components/crm/bits";
+import Link from "@/components/link";
+import { HR_REPORTS, HR_REPORT_GROUPS, isPayrollReport } from "@/lib/hr-report-tables";
 
 export const metadata = { title: "HR Reports" };
 type SP = { period?: string; from?: string; to?: string; branch?: string };
@@ -42,6 +44,28 @@ export default async function HrReportsPage({ searchParams }: { searchParams: Pr
           </LinkButton>
         )}
       />
+
+      {/* Report library: every HR report in one place, grouped, each opening as a table with CSV download. */}
+      <Card className="mb-6 p-5">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold">Report library</h2>
+          <span className="text-xs text-muted">Open any report as a table and download it as CSV for Excel. Attendance and payroll have their own reports too.</span>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {HR_REPORT_GROUPS.map((g) => (
+            <div key={g}>
+              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{g}</p>
+              <ul className="space-y-0.5">
+                {HR_REPORTS.filter((t) => t.group === g && (!isPayrollReport(t.value) || can(user, "hr.payroll"))).map((t) => (
+                  <li key={t.value}><Link href={`/reports/hr/${t.value}`} title={t.about} className="block rounded-md px-2 py-1 text-sm hover:bg-canvas">{t.label.replace(/ Reports?$/, "")}</Link></li>
+                ))}
+                {g === "Leave & time" && <li><Link href="/hr/attendance/reports" className="block rounded-md px-2 py-1 text-sm hover:bg-canvas">Attendance reports →</Link></li>}
+                {g === "Money" && can(user, "hr.payroll") && <li><Link href="/hr/payroll/reports" className="block rounded-md px-2 py-1 text-sm hover:bg-canvas">Payroll reports →</Link></li>}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </Card>
 
       <AutoFilterForm className="mb-6 flex flex-wrap items-end gap-2">
         <select name="period" defaultValue={sp.period ?? "month"} className="input w-40">
