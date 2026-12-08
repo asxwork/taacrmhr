@@ -34,7 +34,9 @@ export async function receive(req: Request) {
   if (!m) return text("Missing SN", 400);
   const table = new URL(req.url).searchParams.get("table") ?? "";
   const body = (await req.text()).slice(0, 2_000_000);
-  if (table !== "ATTLOG") return text("OK"); // user lists, operation logs, photos: not needed
+  // Fingerprints we asked for (Machines → Transfer) are passed on; other user lists, operation logs, photos: not needed.
+  if ((table === "OPERLOG" || table === "BIODATA") && m.status === "approved") await (await import("./machine-transfer")).forwardFingerprints(m.id, body).catch(() => 0);
+  if (table !== "ATTLOG") return text("OK");
   if (m.status !== "approved") return text("Machine not approved", 403);
   const { rows } = parseDeviceLog(body);
   await (await import("./machine-users")).storeMachineLogs(m.id, rows);
@@ -266,4 +268,79 @@ export async function syncAllPullMachines() {
     out.push({ machine: m.name ?? m.serial, ...("error" in r ? { error: r.error } : { read: r.read, saved: r.saved, added: r.added }) });
   }
   return out;
+}
+
+// ---- Writing users to a direct-connection machine (used by Machines → Transfer) ----
+const CMD_USER_WRQ = 8, CMD_DELETE_USER = 18, CMD_REFRESHDATA = 1013;
+
+/** User record in the machine's own format (28 bytes on older firmware, 72 on newer). */
+function encodeUser(size: 28 | 72, u: { uid: number; userId: string; name: string; role: number; cardNo: string }) {
+  const b = Buffer.alloc(size);
+  const card = Math.min(Number(u.cardNo) || 0, 0xffffffff);
+  b.writeUInt16LE(u.uid, 0);
+  b[2] = u.role === 14 ? 14 : 0;
+  if (size === 28) {
+    b.write(u.name.slice(0, 8), 8, 8, "latin1");
+    b.writeUInt32LE(card, 16);
+    b[21] = 1; // group
+    b.writeUInt32LE(Number(u.userId) || 0, 24);
+  } else {
+    b.write(u.name.slice(0, 24), 11, 24, "latin1");
+    b.writeUInt32LE(card, 35);
+    b[39] = 1; // group
+    b.write(u.userId.slice(0, 24), 48, 24, "latin1");
+  }
+  return b;
+}
+
+/** Opens the machine, runs `fn` with its users list, and always disconnects. */
+async function withPullMachine<T>(machineId: string, fn: (s: { zk: Zk; t: Transport; users: ZkUser[]; size: 28 | 72 }) => Promise<T>) {
+  const m = await db.attendanceMachine.findUnique({ where: { id: machineId } });
+  if (!m || m.mode !== "pull" || !m.host) throw new Error("Not a direct-connection machine.");
+  const conn = await connectMachine(m.host, m.port ?? 4370, Number(openSecret(m.commKeyEnc) ?? 0) || 0, m.transport);
+  try {
+    const info = await within(conn.zk.getInfo(), 15_000, "device info").catch(() => null);
+    const body = await within(readBlock(conn.zk, conn.transport, REQ_USERS), 60_000, "reading users");
+    const count = info?.userCounts ?? null;
+    const size: 28 | 72 = body.length && (count ? body.length / count : body.length % 72 === 0 ? 72 : 28) === 28 ? 28 : 72;
+    return await fn({ zk: conn.zk, t: conn.transport, users: decodeUsers(body, count), size });
+  } finally {
+    await within(conn.zk.disconnect(), 3_000, "disconnect").catch(() => {});
+  }
+}
+
+const okReply = (r: Buffer | undefined) => r?.readUInt16LE(0) === CMD_ACK_OK;
+
+/** Adds (or updates) users on a direct-connection machine. Fingerprints can't be copied this way. */
+export async function writePullUsers(machineId: string, list: { userId: string; name: string; role: number; cardNo: string }[]) {
+  return withPullMachine(machineId, async ({ zk, t, users, size }) => {
+    const sock = t === "udp" ? zk.zudp : zk.ztcp;
+    let next = users.reduce((a, u) => Math.max(a, u.uid), 0) + 1;
+    const out: Record<string, string | null> = {};
+    for (const u of list) {
+      if (size === 28 && !/^\d+$/.test(u.userId)) { out[u.userId] = "This machine only takes number IDs."; continue; }
+      const uid = users.find((x) => x.userId === u.userId)?.uid ?? next++;
+      const r = await within(sock.executeCmd(CMD_USER_WRQ, encodeUser(size, { ...u, uid })), 15_000, "writing user").catch(() => undefined);
+      out[u.userId] = okReply(r) ? null : "The machine didn't accept the user.";
+    }
+    await sock.executeCmd(CMD_REFRESHDATA, "").catch(() => null);
+    return out;
+  });
+}
+
+/** Removes users (by machine user ID) from a direct-connection machine, with their fingerprints. */
+export async function deletePullUsers(machineId: string, userIds: string[]) {
+  return withPullMachine(machineId, async ({ zk, t, users }) => {
+    const sock = t === "udp" ? zk.zudp : zk.ztcp;
+    const out: Record<string, string | null> = {};
+    for (const id of userIds) {
+      const u = users.find((x) => x.userId === id);
+      if (!u) { out[id] = null; continue; }
+      const b = Buffer.alloc(2); b.writeUInt16LE(u.uid, 0);
+      const r = await within(sock.executeCmd(CMD_DELETE_USER, b), 15_000, "removing user").catch(() => undefined);
+      out[id] = okReply(r) ? null : "The machine didn't remove the user.";
+    }
+    await sock.executeCmd(CMD_REFRESHDATA, "").catch(() => null);
+    return out;
+  });
 }

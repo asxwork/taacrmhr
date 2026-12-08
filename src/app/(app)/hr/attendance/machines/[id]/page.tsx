@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Download, FileUp, Link2, RefreshCw, Sparkles, Upload, UserMinus, Users, XCircle } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Download, FileUp, Link2, RefreshCw, Sparkles, Upload, UserMinus, Users, XCircle } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePermission, scopeFor } from "@/lib/permissions";
 import { suggestEmployee } from "@/lib/machine-users";
@@ -63,6 +63,7 @@ export default async function MachineMappingPage({ params, searchParams }: { par
         actions={<>
           <a href={`/api/attendance/machine-mapping?machine=${id}`} className={`${btn} border border-line bg-surface hover:bg-canvas`}><Download className="size-4" /> Sample CSV</a>
           {canEdit && m.mode === "pull" && <ActionForm action={syncMachineUsers}><input type="hidden" name="machineId" value={id} /><SubmitButton className="h-9" variant="secondary"><RefreshCw className="size-4" /> Sync users</SubmitButton></ActionForm>}
+          {canEdit && <Link href={`/hr/attendance/machines/transfer?from=${id}`} className={`${btn} border border-line bg-surface hover:bg-canvas`}><ArrowRightLeft className="size-4" /> Transfer</Link>}
           {canEdit && <ActionForm action={autoMapUsers}><input type="hidden" name="machineId" value={id} /><SubmitButton className="h-9"><Sparkles className="size-4" /> Auto-map</SubmitButton></ActionForm>}
         </>} />
 

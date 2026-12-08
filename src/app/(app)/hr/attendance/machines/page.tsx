@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { headers } from "next/headers";
 import { format, formatDistanceToNow } from "date-fns";
-import { CheckCircle2, Cpu, Fingerprint, KeyRound, Network, Users, Pencil, Plus, Power, RefreshCw, Route, Trash2, X } from "lucide-react";
+import { ArrowRightLeft, CheckCircle2, Cpu, Fingerprint, KeyRound, Network, Users, Pencil, Plus, Power, RefreshCw, Route, Trash2, X } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePermission, scopeFor } from "@/lib/permissions";
 import { MACHINE_TIME_ZONES } from "@/lib/attendance-shared";
@@ -47,9 +47,10 @@ export default async function MachinesPage({ searchParams }: { searchParams: Pro
   return (
     <>
       {!formOpen && <AutoRefresh seconds={30} />}
-      <PageHeader title="Machines" description="Manage attendance machines from one place." actions={canEdit ? (
+      <PageHeader title="Machines" description="Manage attendance machines from one place." actions={canEdit ? (<>
+        <Link href="/hr/attendance/machines/transfer" className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-canvas"><ArrowRightLeft className="size-4" /> Transfer employees</Link>
         <Link href="/hr/attendance/machines?new=1" scroll={false} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-navy-900 px-4 text-sm font-medium text-white hover:bg-navy-800"><Plus className="size-4" /> Create</Link>
-      ) : undefined} />
+      </>) : undefined} />
 
       {machines.length > 0 && (
         <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">

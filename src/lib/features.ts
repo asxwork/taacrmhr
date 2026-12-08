@@ -107,6 +107,7 @@ export const FEATURES = [
   { key: "hr-attlogs", label: "Attendance logs", group: "HR", app: "hr", paths: ["/hr/attendance/logs"], about: "Raw punches and changes" },
   { key: "hr-devicechanges", label: "Device change approvals", group: "HR", app: "hr", paths: ["/hr/attendance/device-changes"], about: "Approve check-ins from a new phone" },
   { key: "hr-machines", label: "Attendance machines", group: "HR", app: "hr", paths: ["/hr/attendance/machines"], about: "ZKTeco machines, mapping and fetch" },
+  { key: "hr-machinetransfer", label: "Machine transfer", group: "HR", app: "hr", paths: ["/hr/attendance/machines/transfer"], about: "Copy or move employees from one attendance machine to another" },
   { key: "hr-attreports", label: "Attendance reports", group: "HR", app: "hr", paths: ["/hr/attendance/reports"], about: "Report templates and scheduled emails" },
   { key: "hr-leave", label: "Leave", group: "HR", app: "hr", paths: ["/hr/leave", "/me/leave"], about: "Leave requests and balances" },
   { key: "hr-requests", label: "Other requests (WFH, travel, overtime…)", group: "HR", app: "hr", paths: ["/hr/requests"], about: "WFH, official duty, overtime, travel, tickets and more" },

@@ -254,3 +254,28 @@ export async function uploadMachineLogs(_: FormState, fd: FormData): Promise<For
   revalidatePath(mapPath(id));
   return { ok: true, message: `${rows.length} punch(es) read (${stored} new in logs), ${res.added} added to attendance${res.unknown.length ? `, ${res.unknown.length} user(s) still to map` : ""}${skipped ? `, ${skipped} line(s) skipped` : ""}.` };
 }
+
+// ---------- Transfer employees between machines (ResourceInn "Transfer employee") ----------
+
+/** Copies (or moves) the chosen machine users to another machine, keeping their machine ID and employee mapping. */
+export async function transferToMachine(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await admin();
+  if (!user) return { error: "Not allowed." };
+  const fromId = str(fd, "fromId"), toId = str(fd, "toId"), remove = fd.get("remove") === "on";
+  const ids = fd.getAll("mu").map(String).filter(Boolean).slice(0, 200);
+  if (!toId) return { error: "Choose the machine to transfer to." };
+  if (!ids.length) return { error: "Tick at least one employee." };
+  const users = await db.machineUser.findMany({ where: { machineId: fromId, id: { in: ids } } });
+  try {
+    const { transferMachineUsers } = await import("@/lib/machine-transfer");
+    const res = await transferMachineUsers({ fromId, toId, users, remove, userId: user.id });
+    const okN = res.filter((r) => r.ok).length, bad = res.filter((r) => !r.ok);
+    await audit(user.id, "update", "attendanceMachine", fromId, `${remove ? "Moved" : "Copied"} ${okN} user(s) to machine ${toId}`);
+    revalidatePath("/hr/attendance/machines", "layout");
+    const waiting = res.some((r) => r.note.startsWith("Waiting"));
+    const msg = `${okN} of ${res.length} ${remove ? "moved" : "copied"}.${waiting ? " Cloud machines pick the change up within a minute or two." : ""}`;
+    return bad.length && !okN ? { error: bad.map((b) => `${b.name}: ${b.note}`).join(" · ") } : { ok: true, message: msg + (bad.length ? ` Not done: ${bad.map((b) => `${b.name} (${b.note})`).join(", ")}` : "") };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Transfer failed." };
+  }
+}

@@ -2890,6 +2890,42 @@ model MachineLog {
 }
 
 /// One attempt to read an attendance machine (cron or "Fetch now"): ResourceInn-style machine fetch history.
+/// Command waiting for a push (ADMS) machine; served on its next /iclock/getrequest poll, answered on /iclock/devicecmd.
+model MachineCommand {
+  id         String    @id @default(cuid())
+  machineId  String
+  seq        Int
+  cmd        String    @db.Text // @text
+  status     String    @default("pending") // pending | sent | done | failed
+  result     String?
+  transferId String?
+  createdAt  DateTime  @default(now())
+  sentAt     DateTime?
+  doneAt     DateTime?
+
+  @@index([machineId, status])
+  @@index([transferId])
+}
+
+/// An employee's enrollment copied or moved from one attendance machine to another.
+model MachineTransfer {
+  id               String    @id @default(cuid())
+  employeeId       String?
+  deviceUserId     String
+  name             String?
+  fromMachineId    String
+  toMachineId      String
+  removeFromSource Boolean   @default(false)
+  status           String    @default("pending") // pending | done | failed
+  note             String?   @db.Text // @text
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  doneAt           DateTime?
+
+  @@index([fromMachineId, createdAt])
+  @@index([toMachineId, createdAt])
+}
+
 model MachineFetch {
   id        String   @id @default(cuid())
   machineId String
