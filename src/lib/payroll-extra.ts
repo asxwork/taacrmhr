@@ -77,10 +77,15 @@ export async function computeSettlement(employeeId: string) {
     const left = l.amount - l.repayments.reduce((s, r) => s + r.amount, 0);
     if (left > 0.5) lines.push({ kind: "deduction", label: `${l.kind === "advance" ? "Advance" : "Loan"} outstanding`, amount: Math.round(left) });
   }
+  // Employee account: opening balances and adjustments (from the old system or by hand) are settled too, so money
+  // owed either way isn't forgotten when someone leaves.
+  const accountBalance = (await db.employeeAccountEntry.aggregate({ where: { employeeId }, _sum: { amount: true } }))._sum.amount ?? 0;
+  if (accountBalance > 0.5) lines.push({ kind: "deduction", label: "Owed by employee (employee account: opening balance / adjustments)", amount: Math.round(accountBalance) });
+  if (accountBalance < -0.5) lines.push({ kind: "earning", label: "Owed to employee (employee account: opening balance / adjustments)", amount: Math.round(-accountBalance) });
   const { eobiEmployee } = await payrollSettings();
   if (!paid && gross && emp.salary?.eobi && eobiEmployee) lines.push({ kind: "deduction", label: "EOBI", amount: eobiEmployee });
   if (emp.assets.length) lines.push({ kind: "info", label: `Assets to return: ${emp.assets.map((a) => `${a.tag} ${a.name}`).join(", ")}`, amount: 0 });
 
   const net = lines.reduce((s, l) => s + (l.kind === "earning" ? l.amount : l.kind === "deduction" ? -l.amount : 0), 0);
-  return { emp, lastWorkingDay: lwd, lines, net, expenseIds: expenses.map((e) => e.id), encashmentIds: encashments.map((x) => x.id), loans: emp.loans };
+  return { emp, lastWorkingDay: lwd, lines, net, expenseIds: expenses.map((e) => e.id), encashmentIds: encashments.map((x) => x.id), loans: emp.loans, accountBalance };
 }

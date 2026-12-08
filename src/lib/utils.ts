@@ -27,3 +27,14 @@ export function str(fd: FormData, key: string) {
   const v = fd.get(key);
   return typeof v === "string" ? v.trim() : "";
 }
+
+/** Today's date in Pakistan as YYYY-MM-DD. The server runs on UTC, which is still "yesterday" from midnight to 5 am
+ *  in Pakistan, so "is this date in the future?" checks compare against this, not the server clock. */
+export function pkToday() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
+}
+/** True when a date (a YYYY-MM-DD form value or a Date) is after today in Pakistan. */
+export function isAfterPkToday(v: string | Date) {
+  const ymd = typeof v === "string" ? v.slice(0, 10) : v.toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
+  return ymd > pkToday();
+}

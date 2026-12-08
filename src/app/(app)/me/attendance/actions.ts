@@ -11,7 +11,7 @@ import { DEVICE_COOKIE } from "@/lib/devices";
 import { saveUpload } from "@/lib/files";
 import { submitRequest } from "@/lib/approvals";
 import { checkDevice } from "@/lib/devices";
-import { str, type FormState } from "@/lib/utils";
+import { str, type FormState, isAfterPkToday } from "@/lib/utils";
 import { disabledFeatures } from "@/lib/features";
 
 /** Web check-in/out. Location is checked against the employee's branch geo-fence. */
@@ -92,7 +92,7 @@ export async function requestCorrection(_: FormState, fd: FormData): Promise<For
   const checkIn = str(fd, "checkIn");
   const checkOut = str(fd, "checkOut");
   const reason = str(fd, "reason");
-  if (Number.isNaN(day.getTime()) || day > new Date()) return { error: "Choose a past date." };
+  if (Number.isNaN(day.getTime()) || isAfterPkToday(date)) return { error: "Choose a past date." };
   if (day < startOfDay(emp.joiningDate)) return { error: "That’s before your joining date." };
   if (!checkIn && !checkOut) return { error: "Enter the check-in and/or check-out time." };
   if (checkIn && checkOut && checkOut <= checkIn) return { error: "Check-out must be after check-in." };

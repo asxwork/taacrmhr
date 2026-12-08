@@ -12,7 +12,7 @@ import { notify } from "@/lib/notify";
 import { deleteUpload, saveImage, saveUpload } from "@/lib/files";
 import { submitRequest } from "@/lib/approvals";
 import { DOC_TYPES, EMPLOYMENT_TYPES, addEvent, employeeAllows, ensureChecklist, getSetting, nextEmployeeCode, syncUserFromEmployee } from "@/lib/hr";
-import { str, type FormState } from "@/lib/utils";
+import { str, type FormState, isAfterPkToday } from "@/lib/utils";
 import { applyAssignment, checkHeadcount } from "@/lib/hr-assign";
 
 const date = (fd: FormData, k: string) => {
@@ -153,7 +153,7 @@ export async function recordResignation(_: FormState, fd: FormData): Promise<For
 
   // Someone who already left (e.g. before AMS was set up): one step, no checklist, exit interview or notifications.
   if (fd.get("alreadyLeft") === "on") {
-    if (lastWorkingDay > new Date()) return { error: "For someone who has already left, the last working day must be in the past." };
+    if (isAfterPkToday(lastWorkingDay)) return { error: "For someone who has already left, the last working day must be in the past." };
     await db.employee.update({ where: { id: emp.id }, data: { status: "left", exitType, noticeDate, lastWorkingDay, leftAt: lastWorkingDay, exitReason: exitReasonFrom(fd) } });
     if (emp.userId) {
       await db.user.update({ where: { id: emp.userId }, data: { active: false } });

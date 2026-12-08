@@ -41,7 +41,7 @@ export default async function SettlementsPage({ searchParams }: { searchParams: 
                     <td className="px-4 py-2.5"><Link href={`/hr/employees/${e.id}`} className="font-medium hover:underline">{e.fullName}</Link><span className="block text-xs text-muted">{e.code} · {e.designation?.name ?? ""}</span></td>
                     <td className="px-4 py-2.5"><Badge tone={e.status === "notice" ? "amber" : "neutral"}>{e.status === "notice" ? "notice period" : "left"}</Badge></td>
                     <td className="px-4 py-2.5">{e.lastWorkingDay ?? e.leftAt ? format((e.lastWorkingDay ?? e.leftAt)!, "d MMM yyyy") : "—"}</td>
-                    <td className="px-4 py-2.5">{s ? <span className="tabular-nums">{fmtPKR(s.net)} <Badge tone={s.status === "paid" ? "green" : "navy"}>{s.status}</Badge></span> : <span className="text-muted">not prepared</span>}</td>
+                    <td className="px-4 py-2.5">{s ? <span className="tabular-nums">{s.net < 0 ? `${fmtPKR(-s.net)} to recover` : fmtPKR(s.net)} <Badge tone={s.status === "paid" ? "green" : "navy"}>{s.status}</Badge></span> : <span className="text-muted">not prepared</span>}</td>
                     <td className="px-4 py-2.5 text-right"><Link href={`/hr/payroll/settlements?emp=${e.id}`} scroll={false} className="text-sm font-medium text-navy-700 hover:underline">{s ? "View" : "Prepare"}</Link></td>
                   </tr>
                 );

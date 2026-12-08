@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { cancelRequest, submitRequest } from "@/lib/approvals";
 import { saveUpload } from "@/lib/files";
-import { str, type FormState } from "@/lib/utils";
+import { str, type FormState, isAfterPkToday } from "@/lib/utils";
 import { EXPENSE_CATEGORIES } from "@/lib/hr-shared";
 
 async function me() {
@@ -22,7 +22,7 @@ export async function submitExpense(_: FormState, fd: FormData): Promise<FormSta
   const date = new Date(str(fd, "date"));
   const category = EXPENSE_CATEGORIES.includes(str(fd, "category")) ? str(fd, "category") : "Other";
   if (!Number.isFinite(amount) || amount <= 0 || amount > 5_000_000) return { error: "Enter the amount spent." };
-  if (Number.isNaN(date.getTime()) || date > new Date()) return { error: "Choose the date you spent it (not in the future)." };
+  if (Number.isNaN(date.getTime()) || isAfterPkToday(str(fd, "date"))) return { error: "Choose the date you spent it (not in the future)." };
 
   let receipt: string | null = null;
   const file = fd.get("receipt");

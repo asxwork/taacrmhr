@@ -130,6 +130,9 @@ export async function approveSettlement(_: FormState, fd: FormData): Promise<For
     if (left > 0.5) await db.loanRepayment.create({ data: { loanId: l.id, amount: left, note: "Recovered in final settlement" } });
     await db.loan.update({ where: { id: l.id }, data: { status: "closed" } });
   }
+  // The employee account balance was in the settlement: clear it with one entry so the account reads zero.
+  if (Math.abs(s.accountBalance) > 0.5) await db.employeeAccountEntry.create({ data: { employeeId, date: new Date(), kind: "adjustment", amount: -s.accountBalance, note: "Settled in final settlement", createdById: user.id } });
+
   await addEvent(employeeId, "note", `Final settlement approved: PKR ${Math.round(s.net).toLocaleString("en-PK")}`, { byId: user.id });
   await audit(user.id, "create", "finalSettlement", employeeId, `Final settlement ${s.net} for ${s.emp.fullName}`);
   revalidatePath("/hr/payroll/settlements");
