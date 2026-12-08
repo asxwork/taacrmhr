@@ -8,6 +8,7 @@ import { can } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { str, type FormState } from "@/lib/utils";
 import { deleteUpload, saveImage } from "@/lib/files";
+import { AREA_KINDS } from "@/lib/inventory-shared";
 
 async function editor() {
   const user = await requireUser();
@@ -25,8 +26,18 @@ export async function saveDeveloper(_: FormState, fd: FormData): Promise<FormSta
   const clash = await db.developer.findUnique({ where: { name } });
   if (clash && clash.id !== id) return { error: `“${name}” already exists.` };
   const website = opt(fd, "website");
-  const data = { name, contactName: opt(fd, "contactName"), phone: opt(fd, "phone", 40), email: opt(fd, "email"), website: website && !/^https?:\/\//.test(website) ? `https://${website}` : website, notes: opt(fd, "notes", 2000) };
+  const data: { name: string; contactName: string | null; phone: string | null; email: string | null; website: string | null; notes: string | null; city: string | null; since: string | null; logo?: string } = {
+    name, contactName: opt(fd, "contactName"), phone: opt(fd, "phone", 40), email: opt(fd, "email"), website: website && !/^https?:\/\//.test(website) ? `https://${website}` : website, notes: opt(fd, "notes", 2000),
+    city: opt(fd, "city", 60), since: opt(fd, "since", 20),
+  };
   const old = id ? await db.developer.findUnique({ where: { id } }) : null;
+  const logo = fd.get("logo");
+  if (logo instanceof File && logo.size > 0) {
+    const res = await saveImage(logo, "developers", 3_000_000);
+    if ("error" in res) return { error: res.error };
+    data.logo = res.path;
+    if (old?.logo) await deleteUpload(old.logo);
+  }
   const d = old ? await db.developer.update({ where: { id: old.id }, data }) : await db.developer.create({ data });
   if (old && old.name !== name) await db.project.updateMany({ where: { developer: old.name }, data: { developer: name } });
   await audit(user.id, old ? "update" : "create", "developer", d.id, `Developer ${name}`);
@@ -58,8 +69,9 @@ export async function saveArea(_: FormState, fd: FormData): Promise<FormState> {
   const parent = opt(fd, "parent", 80);
   const mapUrl = opt(fd, "mapUrl", 500);
   const tags = str(fd, "tags").split(",").map((t) => t.trim()).filter(Boolean).slice(0, 12).join(", ") || null;
-  const data: { name: string; city: string; notes: string | null; parent: string | null; mapUrl: string | null; landmarks: string | null; tags: string | null; photo?: string | null } = {
-    name, city: str(fd, "city").slice(0, 60) || "Karachi", notes: opt(fd, "notes", 4000),
+  const kind = str(fd, "kind");
+  const data: { name: string; city: string; notes: string | null; parent: string | null; mapUrl: string | null; landmarks: string | null; tags: string | null; kind: string | null; photo?: string | null } = {
+    name, kind: (AREA_KINDS as readonly string[]).includes(kind) ? kind : null, city: str(fd, "city").slice(0, 60) || "Karachi", notes: opt(fd, "notes", 4000),
     parent: parent && parent !== name ? parent : null,
     mapUrl: mapUrl && /^https?:\/\//.test(mapUrl) ? mapUrl : mapUrl ? `https://${mapUrl}` : null,
     landmarks: opt(fd, "landmarks", 4000), tags,

@@ -143,7 +143,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <ListLink href={unit.projectId ? `/inventory/projects/${unit.projectId}` : isListing ? "/inventory" : "/inventory?tab=units"} className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
-          <ArrowLeft className="size-4" /> {unit.project?.name ?? (isListing ? "Listings" : "Project units")}
+          <ArrowLeft className="size-4" /> {unit.project?.name ?? (isListing ? "Listings" : "Projects")}
         </ListLink>
         <div className="flex flex-wrap items-center gap-2">
           <KeyNav prev={prevHref} next={nextHref} />

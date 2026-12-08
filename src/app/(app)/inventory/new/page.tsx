@@ -14,7 +14,7 @@ export default async function NewInventoryPage({ searchParams }: { searchParams:
   if ((await searchParams).tab === "projects") {
     if (!can(user, "inventory.projects", "create")) redirect("/inventory?tab=projects");
     return (
-      <FormPage title="New project" backHref="/inventory?tab=projects" backLabel="Projects">
+      <FormPage title="New project" backHref="/inventory?tab=projects" backLabel="Projects" wide>
         <ProjectForm cancelHref="/inventory?tab=projects" developers={await developerNames()} />
       </FormPage>
     );
@@ -31,7 +31,7 @@ export default async function NewInventoryPage({ searchParams }: { searchParams:
     assignableUsers(user, "inventory.units"),
   ]);
   return (
-    <FormPage title={isUnit ? "Add project unit" : "Add listing"} backHref={back} backLabel={isUnit ? "Project units" : "Listings"}>
+    <FormPage title={isUnit ? "Add unit to a project" : "Add listing"} backHref={back} backLabel={isUnit ? "Projects" : "Listings"}>
       <UnitForm projects={projects} owners={owners} currentUserId={user.id} cancelHref={back} allowedTypes={allowedTypes} />
     </FormPage>
   );

@@ -1,10 +1,10 @@
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Field } from "@/components/ui";
-import { KNOWN_AREAS } from "@/lib/inventory-shared";
+import { AREA_KINDS, KNOWN_AREAS } from "@/lib/inventory-shared";
 import { saveArea, saveDeveloper } from "./catalog-actions";
 
-type Dev = { id: string; name: string; contactName: string | null; phone: string | null; email: string | null; website: string | null; notes: string | null };
-type Area = { id: string; name: string; city: string; notes: string | null; parent?: string | null; mapUrl?: string | null; landmarks?: string | null; tags?: string | null };
+type Dev = { id: string; name: string; contactName: string | null; phone: string | null; email: string | null; website: string | null; notes: string | null; logo?: string | null; city?: string | null; since?: string | null };
+type Area = { id: string; name: string; city: string; notes: string | null; parent?: string | null; mapUrl?: string | null; landmarks?: string | null; tags?: string | null; kind?: string | null };
 
 export function DeveloperForm({ d }: { d?: Dev | null }) {
   return (
@@ -16,7 +16,12 @@ export function DeveloperForm({ d }: { d?: Dev | null }) {
         <Field label="Phone"><input name="phone" defaultValue={d?.phone ?? ""} inputMode="tel" className="input" /></Field>
         <Field label="Email"><input name="email" type="email" defaultValue={d?.email ?? ""} className="input" /></Field>
         <Field label="Website"><input name="website" defaultValue={d?.website ?? ""} placeholder="example.com" className="input" /></Field>
+        <Field label="City"><input name="city" defaultValue={d?.city ?? ""} placeholder="Karachi" className="input" /></Field>
+        <Field label="Established"><input name="since" defaultValue={d?.since ?? ""} placeholder="e.g. 1998" className="input" /></Field>
       </div>
+      <Field label="Logo" hint={d?.logo ? "Leave empty to keep the current logo. PNG with a clear background looks best." : "PNG with a clear background looks best. Shown on this developer's project pictures."}>
+        <input name="logo" type="file" accept="image/png,image/jpeg,image/webp" className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-navy-900 file:px-3 file:py-1.5 file:text-white" />
+      </Field>
       <Field label="Notes" hint="Commission terms, payment plans, who to call for bookings…"><textarea name="notes" rows={4} defaultValue={d?.notes ?? ""} className="input" /></Field>
       <SubmitButton>{d ? "Save developer" : "Add developer"}</SubmitButton>
     </ActionForm>
@@ -31,6 +36,9 @@ export function AreaForm({ a, areas = [] }: { a?: Area | null; areas?: string[] 
       <datalist id="area-suggest">{KNOWN_AREAS.map((n) => <option key={n} value={n} />)}</datalist>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="City"><input name="city" defaultValue={a?.city ?? "Karachi"} className="input" /></Field>
+        <Field label="Type of area">
+          <select name="kind" defaultValue={a?.kind ?? ""} className="input"><option value="">— Choose —</option>{AREA_KINDS.map((k) => <option key={k}>{k}</option>)}</select>
+        </Field>
         <Field label="Part of (optional)" hint="e.g. DHA for DHA Phase 8">
           <select name="parent" defaultValue={a?.parent ?? ""} className="input"><option value="">— None —</option>{areas.filter((n) => n !== a?.name).map((n) => <option key={n}>{n}</option>)}</select>
         </Field>

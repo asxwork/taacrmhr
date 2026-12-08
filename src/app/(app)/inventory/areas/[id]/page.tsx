@@ -2,7 +2,9 @@ import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { subDays } from "date-fns";
-import { ExternalLink, Flame, MapPin, Pencil, Trash2 } from "lucide-react";
+import { ExternalLink, Flame, MapPin, MessageCircle, Pencil, Trash2 } from "lucide-react";
+import { PropertyArt } from "@/components/inventory/property-art";
+import { ProjectCard, projectShareText, type ProjectCardData } from "@/components/inventory/project-card";
 import { fileUrl } from "@/lib/files";
 import { toSqft } from "@/lib/inventory-shared";
 import { SafeImg } from "@/components/safe-img";
@@ -11,7 +13,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { can, scopeWhere } from "@/lib/permissions";
 import { areaWhere, pkRange, pkShort, unitWhere } from "@/lib/inventory";
-import { Badge, Card, Drawer, EmptyState, PageHeader } from "@/components/ui";
+import { Badge, Card, Drawer, EmptyState } from "@/components/ui";
 import { StatusPill } from "@/components/crm/bits";
 import { AreaForm } from "../../catalog-forms";
 import { deleteArea } from "../../catalog-actions";
@@ -34,14 +36,19 @@ export default async function AreaPage({ params, searchParams }: { params: Promi
   const asked: Prisma.LeadWhereInput = { createdAt: { gte: since }, OR: [{ location: { contains: a.name } }, { project: { location: a.name } }] };
   const [units, projects, leads, leadCount] = await Promise.all([
     db.unit.findMany({ where: { AND: [visible, areaWhere(a.name)] }, select: { id: true, status: true, type: true, price: true, purpose: true, projectId: true, size: true, sizeUnit: true, unitNo: true, title: true, createdAt: true }, orderBy: { createdAt: "desc" } }),
-    db.project.findMany({ where: { location: a.name }, select: { id: true, name: true, developer: true, status: true }, orderBy: { name: "asc" } }),
+    db.project.findMany({ where: { location: a.name }, include: { images: { orderBy: { sortOrder: "asc" }, take: 1 } }, orderBy: { name: "asc" } }),
     db.lead.findMany({ where: { AND: [can(user, "crm.leads") ? leadScope : { id: "" }, asked] }, include: { status: true, owner: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 25 }),
     db.lead.count({ where: asked }),
   ]);
-  const [subAreas, budgets] = await Promise.all([
+  const [subAreas, budgets, logos, planFiles] = await Promise.all([
     db.inventoryArea.findMany({ where: { parent: a.name }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.lead.findMany({ where: { ...asked, budgetMax: { not: null } }, select: { budgetMax: true } }),
+    db.developer.findMany({ where: { logo: { not: null } }, select: { name: true, logo: true } }),
+    db.projectFile.groupBy({ by: ["projectId"], where: { kind: "payment_plan" }, _count: true }),
   ]);
+  // Everything here by property type (all statuses), sale and rent apart.
+  const mix = [...units.reduce((m, u) => { const r = m.get(u.type) ?? { t: u.type, all: 0, sale: 0, rent: 0 }; r.all++; if (u.status === "available") { if (u.purpose === "rent") r.rent++; else r.sale++; } return m.set(u.type, r); }, new Map<string, { t: string; all: number; sale: number; rent: number }>()).values()].sort((x, y) => y.all - x.all);
+  const mixMax = Math.max(1, ...mix.map((m) => m.all));
   // Average price per sq ft of free stock, sale and rent apart.
   const perSqft = (purpose: "sale" | "rent") => {
     const v = units.filter((u) => u.status === "available" && (purpose === "rent" ? u.purpose === "rent" : u.purpose !== "rent")).map((u) => { const ft = toSqft(u.size, u.sizeUnit); return ft && u.price ? u.price / ft : null; }).filter((x): x is number => !!x);
@@ -74,26 +81,55 @@ export default async function AreaPage({ params, searchParams }: { params: Promi
 
   return (
     <>
-      <PageHeader eyebrow={`Area · ${a.city}`} title={a.name} description={`${units.length} units · ${projects.length} project${projects.length === 1 ? "" : "s"}`} actions={canEdit && (
-        <>
-          <Link href={`/inventory/areas/${a.id}?edit=1`} scroll={false} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><Pencil className="size-4" /> Edit</Link>
-          {units.length === 0 && projects.length === 0 && <form action={deleteArea}><input type="hidden" name="id" value={a.id} /><button className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-red-200 px-3 text-sm text-red-600 hover:bg-red-50"><Trash2 className="size-4" /> Delete</button></form>}
-        </>
-      )} />
+      <div className="relative mb-5 overflow-hidden rounded-2xl bg-navy-950 text-white">
+        <div className="absolute inset-0">
+          {a.photo ? <SafeImg src={fileUrl(a.photo, 1200)} alt="" className="size-full object-cover" /> : <PropertyArt type={mix[0]?.t ?? "house"} />}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/10" />
+        </div>
+        <div className="relative flex min-h-56 flex-col justify-end gap-3 p-5 sm:min-h-64 sm:p-7">
+          <div className="flex flex-wrap gap-1.5">
+            {a.kind && <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-navy-900">{a.kind}</span>}
+            {hot && <span className="inline-flex items-center rounded-full bg-orange-500 px-2.5 py-0.5 text-xs font-semibold"><Flame className="mr-1 size-3" />Hot area</span>}
+            {tags.map((t) => <span key={t} className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium backdrop-blur">{t}</span>)}
+          </div>
+          <div>
+            <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">{a.name}</h1>
+            <p className="mt-1 text-sm text-white/80">{[a.city, a.parent && `part of ${a.parent}`, `${units.length} units`, `${projects.length} project${projects.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/inventory?area=${enc}&status=available`} className="inline-flex h-9 items-center rounded-lg bg-white px-3 text-sm font-semibold text-navy-900 hover:bg-white/90">{free.length} available</Link>
+            {a.mapUrl && <a href={a.mapUrl} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white/15 px-3 text-sm font-medium backdrop-blur hover:bg-white/25"><ExternalLink className="size-4" /> Open map</a>}
+            <a href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-medium hover:bg-emerald-700"><MessageCircle className="size-4" /> WhatsApp</a>
+            {canEdit && <Link href={`/inventory/areas/${a.id}?edit=1`} scroll={false} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white/15 px-3 text-sm font-medium backdrop-blur hover:bg-white/25"><Pencil className="size-4" /> Edit</Link>}
+            {canEdit && units.length === 0 && projects.length === 0 && <form action={deleteArea}><input type="hidden" name="id" value={a.id} /><button className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600/80 px-3 text-sm font-medium hover:bg-red-600"><Trash2 className="size-4" /> Delete</button></form>}
+          </div>
+        </div>
+      </div>
       <div className="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <Card className="overflow-hidden">
-          {a.photo && <SafeImg src={fileUrl(a.photo, 1200)} alt="" className="aspect-[16/6] w-full object-cover" />}
           <div className="space-y-3 p-4">
             <div className="flex flex-wrap items-center gap-2">
-              {a.parent && <span className="text-sm text-muted">Part of <b className="font-medium text-ink">{a.parent}</b></span>}
-              {tags.map((t) => <span key={t} className="rounded-full bg-gold-400/15 px-2 py-0.5 text-xs font-medium text-navy-900">{t}</span>)}
+              <h2 className="text-sm font-semibold">About {a.name}</h2>
               <span className="flex-1" />
-              {a.mapUrl && <a href={a.mapUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-canvas"><ExternalLink className="size-4" /> Open map</a>}
               <CopyButton text={share} label="Copy for WhatsApp" />
             </div>
             {a.notes ? <p className="whitespace-pre-line text-sm">{a.notes}</p> : <p className="text-sm text-muted">No notes yet{canEdit ? " — press Edit to add what sells here, typical sizes and prices." : "."}</p>}
             {subAreas.length > 0 && <p className="text-sm">Sub-areas: {subAreas.map((x, i) => <span key={x.id}>{i ? ", " : ""}<Link href={`/inventory/areas/${x.id}`} className="font-medium hover:underline">{x.name}</Link></span>)}</p>}
           </div>
+          {mix.length > 0 && (
+            <div className="border-t border-line p-4">
+              <p className="mb-2 text-sm font-semibold">What&apos;s here</p>
+              <ul className="space-y-2">
+                {mix.map((m) => (
+                  <li key={m.t} className="grid grid-cols-[110px_1fr_auto] items-center gap-3 text-sm">
+                    <Link href={`/inventory?area=${enc}&type=${encodeURIComponent(m.t)}`} className="truncate font-medium hover:underline">{m.t}</Link>
+                    <span className="h-2 overflow-hidden rounded-full bg-canvas"><span className="block h-full rounded-full bg-gold-500" style={{ width: `${(m.all / mixMax) * 100}%` }} /></span>
+                    <span className="text-xs tabular-nums text-muted"><b className="text-ink">{m.all}</b> · {m.sale} sale · {m.rent} rent</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Card>
         <div className="space-y-4">
           <Card className="p-4">
@@ -151,36 +187,33 @@ export default async function AreaPage({ params, searchParams }: { params: Promi
           )}
         </Card>
         <Card className="overflow-hidden">
-          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Projects here</h2>
-          {projects.length === 0 ? <p className="px-4 py-6 text-center text-sm text-muted">No projects set to this area. Resale and rental listings still count.</p> : (
+          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Newest listings here</h2>
+          {newest.length === 0 ? <p className="px-4 py-6 text-center text-sm text-muted">No listings yet.</p> : (
             <ul className="divide-y divide-line">
-              {projects.map((p) => {
-                const n = units.filter((u) => u.projectId === p.id), f = n.filter((u) => u.status === "available").length;
-                return (
-                  <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-                    <Link href={`/inventory/projects/${p.id}`} className="min-w-0 truncate font-medium hover:underline">{p.name}<span className="ml-2 text-xs font-normal text-muted">{p.developer ?? ""}</span></Link>
-                    <span className="shrink-0 text-xs text-muted"><b className="text-ink">{f}</b>/{n.length} free</span>
-                  </li>
-                );
-              })}
+              {newest.map((u) => (
+                <li key={u.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                  <Link href={`/inventory/units/${u.id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">{u.title || `${u.type} ${u.unitNo}`}</Link>
+                  <span className="text-xs text-muted">{u.price ? `PKR ${pkShort(u.price)}` : "—"}</span>
+                  <Badge tone={u.status === "available" ? "green" : "neutral"}>{u.status}</Badge>
+                </li>
+              ))}
             </ul>
           )}
         </Card>
       </div>
 
-      {newest.length > 0 && (
-        <Card className="mt-5 overflow-hidden">
-          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Newest listings here</h2>
-          <ul className="divide-y divide-line">
-            {newest.map((u) => (
-              <li key={u.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                <Link href={`/inventory/units/${u.id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">{u.title || `${u.type} ${u.unitNo}`}</Link>
-                <span className="text-xs text-muted">{u.price ? `PKR ${pkShort(u.price)}` : "—"}</span>
-                <Badge tone={u.status === "available" ? "green" : "neutral"}>{u.status}</Badge>
-              </li>
-            ))}
-          </ul>
-        </Card>
+      {projects.length > 0 && (
+        <section className="mt-6">
+          <h2 className="mb-3 font-display text-lg font-semibold">Projects in {a.name}</h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {projects.map((p) => {
+              const n = units.filter((u) => u.projectId === p.id);
+              const minP = n.filter((u) => u.status === "available" && u.price).map((u) => u.price!).sort((x, y) => x - y)[0] ?? null;
+              const data: ProjectCardData = { id: p.id, name: p.name, location: p.location, city: p.city, developer: p.developer, status: p.status, possession: p.possession, launchPrice: p.launchPrice ?? minP, cover: p.images[0]?.path ?? null, logo: logos.find((l) => l.name === p.developer)?.logo ?? null, plans: (planFiles.find((f) => f.projectId === p.id)?._count ?? 0) || (p.planDownPct != null ? 1 : 0), units: n.length, free: n.filter((u) => u.status === "available").length, propertyTypes: p.propertyTypes };
+              return <ProjectCard key={p.id} p={data} share={projectShareText(data, p.summary)} />;
+            })}
+          </div>
+        </section>
       )}
 
       <Card className="mt-5 overflow-hidden">

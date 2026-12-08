@@ -95,3 +95,16 @@ export function toSqft(size: number | null | undefined, unit: string | null | un
   const f = unit === "sqyd" ? 9 : unit === "marla" ? 225 : unit === "kanal" ? 4500 : 1;
   return size * f;
 }
+
+/** What a project offers (Project.propertyTypes, comma separated). */
+export const PROJECT_PROPERTY_TYPES = ["Apartment", "Penthouse", "Townhouse", "Villa", "House", "Plot", "Shop", "Office", "Studio", "Duplex"] as const;
+/** Common amenities offered as quick ticks on the project form (anything else goes in "More amenities"). */
+export const COMMON_AMENITIES = ["Swimming pool", "Gym", "Kids play area", "Mosque", "Park / green area", "Gated & 24/7 security", "Backup power", "Lifts", "Parking", "Community centre", "Commercial area", "Jogging track", "School nearby", "Hospital nearby", "CCTV", "Water supply"] as const;
+/** Inventory → Areas: what kind of place an area is. */
+export const AREA_KINDS = ["Housing society", "Gated community", "Phase / sector", "Commercial area", "Town", "Scheme / block"] as const;
+/** Text with one item per line → list. */
+export const lines = (s: string | null | undefined) => (s ?? "").split(/\r?\n/).map((l) => l.replace(/^[•\-*]\s*/, "").trim()).filter(Boolean);
+/** "Apartment, Villa" → ["Apartment", "Villa"]. */
+export const csv = (s: string | null | undefined) => (s ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+/** Label for the coloured badge on project cards. */
+export const projectStage = (status: string) => (status === "upcoming" ? "Upcoming" : status === "completed" ? "Ready" : "Off-plan");

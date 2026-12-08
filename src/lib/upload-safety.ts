@@ -37,6 +37,8 @@ async function referencedFiles() {
   add((await q(() => db.projectFile.findMany({ select: { path: true } }))).map((r) => ({ p: r.path })), "Project file");
   add((await q(() => db.expense.findMany({ where: { receipt: { not: null } }, select: { receipt: true } }))).map((r) => ({ p: r.receipt })), "Expense claim receipt");
   add((await q(() => db.projectImage.findMany({ select: { path: true } }))).map((r) => ({ p: r.path })), "Project photo");
+  add((await q(() => db.developer.findMany({ where: { logo: { not: null } }, select: { logo: true } }))).map((r) => ({ p: r.logo })), "Developer logo");
+  add((await q(() => db.inventoryArea.findMany({ where: { photo: { not: null } }, select: { photo: true } }))).map((r) => ({ p: r.photo })), "Area photo");
   add((await q(() => db.finPayable.findMany({ where: { proof: { not: null } }, select: { proof: true } }))).map((r) => ({ p: r.proof })), "Supplier bill");
   add((await q(() => db.attendancePunch.findMany({ where: { photo: { not: null } }, select: { photo: true }, orderBy: { at: "desc" }, take: 3000 }))).map((r) => ({ p: r.photo })), "Check-in selfie");
   add((await q(() => db.dealDocument.findMany({ select: { path: true } }))).map((r) => ({ p: r.path })), "Deal document");

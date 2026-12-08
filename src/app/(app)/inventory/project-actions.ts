@@ -1,14 +1,14 @@
 "use server";
 
-import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { deleteUpload, saveUpload } from "@/lib/files";
-import { DESIGN_KEYS, PROJECT_FILE_KINDS } from "@/lib/inventory-shared";
-import { SUMMARY_KINDS, readProjectFileText, summarizeProject } from "@/lib/project-summary";
+import { DESIGN_KEYS } from "@/lib/inventory-shared";
+import { SUMMARY_KINDS, summarizeProject } from "@/lib/project-summary";
 import { str, type FormState } from "@/lib/utils";
+import { addProjectFiles, filesOf } from "@/lib/project-files";
 import { readFile } from "node:fs/promises";
 import { resolveUpload } from "@/lib/files";
 import { designType, pdfPageCount, replacePages, type PageDesign, type Replacement } from "@/lib/pdf-pages";
@@ -20,24 +20,12 @@ export async function uploadProjectFile(_: FormState, fd: FormData): Promise<For
   const user = await requirePermission("inventory.projects", "edit");
   const project = await db.project.findUnique({ where: { id: str(fd, "projectId") }, select: { id: true, name: true } });
   if (!project) return { error: "Project not found." };
-  const kind = (PROJECT_FILE_KINDS.map((k) => k.value) as string[]).includes(str(fd, "kind")) ? str(fd, "kind") : "other";
-  const files = fd.getAll("file").filter((f): f is File => f instanceof File && f.size > 0);
+  const files = filesOf(fd, "file");
   if (!files.length) return { error: "Choose a file." };
-  const saved: string[] = [];
-  for (const file of files.slice(0, 10)) {
-    const res = await saveUpload(file, `projects/${project.id}/files`, { maxBytes: 30_000_000, allowPdf: true });
-    if ("error" in res) return { error: `${file.name}: ${res.error}` };
-    const label = PROJECT_FILE_KINDS.find((k) => k.value === kind)!.label;
-    const f = await db.projectFile.create({ data: { projectId: project.id, kind, title: (files.length === 1 && str(fd, "title")) || file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 120) || label, path: res.path, size: res.size, uploadedById: user.id } });
-    saved.push(f.id);
-  }
-  await audit(user.id, "create", "projectFile", saved[0]!, `${saved.length} file(s) added to ${project.name}`);
-  const remake = (SUMMARY_KINDS as readonly string[]).includes(kind);
-  // Reading the files (and the summary) runs after the reply, so uploading never waits for it.
-  after(async () => {
-    for (const id of saved) await readProjectFileText(id).catch((e) => console.error("Project file reading failed:", e));
-    if (remake) await summarizeProject(project.id).catch((e) => console.error("Project summary failed:", e));
-  });
+  const r = await addProjectFiles(project.id, str(fd, "kind"), files, user.id, str(fd, "title"));
+  if ("error" in r) return { error: r.error };
+  const remake = r.remake;
+  await audit(user.id, "create", "projectFile", r.ids[0]!, `${r.ids.length} file(s) added to ${project.name}`);
   revalidatePath(page(project.id));
   return { ok: true, message: remake ? "Uploaded. The summary is being made from it — refresh in a minute." : "Uploaded." };
 }

@@ -68,7 +68,6 @@ export const SECTIONS: Section[] = [
     key: "inventory",
     tabs: [
       { href: "/inventory", label: "Listings", module: "inventory.units", params: { tab: null } },
-      { href: "/inventory?tab=units", label: "Project units", module: "inventory.units", params: { tab: "units" } },
       { href: "/inventory?tab=projects", label: "Projects", module: "inventory.projects", params: { tab: "projects" } },
       { href: "/inventory?tab=developers", label: "Developers", module: "inventory.units", params: { tab: "developers" } },
       { href: "/inventory?tab=areas", label: "Areas", module: "inventory.units", params: { tab: "areas" } },

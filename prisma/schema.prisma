@@ -517,6 +517,22 @@ model Project {
   possession        String?
   /// The projects manager looking after this project (Projects Manager role).
   managerId         String?
+  /// Project page details (Inventory → Projects): launch price range, property types (comma separated), building
+  /// facts, amenities and nearby places (one per line), map / video links and the timeline.
+  launchPrice       Float?
+  priceTo           Float?
+  propertyTypes     String?
+  totalUnits        Int?
+  floors            Int?
+  buildings         Int?
+  landArea          String?
+  amenities         String?        @db.Text
+  nearby            String?        @db.Text
+  mapUrl            String?
+  videoUrl          String?
+  launchDate        String?
+  constructionStart String?
+  handover          String?
 }
 
 /// A file on a project. Brochures and payment plans are read (text kept) to make the project summary.
@@ -2896,6 +2912,11 @@ model Developer {
   website     String?
   notes       String? @db.Text // @text
   createdAt   DateTime @default(now())
+  /// Logo shown on the developer's projects (cards and project page).
+  logo        String?
+  city        String?
+  /// Established year, e.g. "1998", shown on the developer page.
+  since       String?
 }
 
 /// Inventory → Areas: a society / sector used for targeting. Projects (Project.location) and listings (Unit.area) use its name.
@@ -2912,6 +2933,8 @@ model InventoryArea {
   /// Comma-separated, e.g. "Family, Investment, Rental yield".
   tags      String?
   photo     String?
+  /// Housing society | Gated community | Commercial area | Phase / sector | Town | Scheme (Inventory → Areas).
+  kind      String?
   createdAt DateTime @default(now())
 }
 

@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import type { SessionUser } from "@/lib/auth";
 
 export type MatchSP = { mk?: string; mp?: string; mt?: string; ma?: string; mb?: string; mmin?: string; mmax?: string; mnb?: string; mq?: string; ms?: string };
-const KINDS = [["all", "All"], ["listings", "Listings"], ["units", "Project units"]] as const;
+const KINDS = [["all", "All"], ["listings", "Listings"], ["units", "Projects"]] as const;
 const SORTS = [["best", "Best match"], ["price", "Price: low to high"], ["-price", "Price: high to low"], ["new", "Newest"]] as const;
 
 /** The lead's "Matching units" tab: filters (starting from the client's request), score and reasons, photo cards. */

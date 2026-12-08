@@ -12,6 +12,8 @@ import { logSystem, ownerBranch, parseAmount, resolveOwner } from "@/lib/crm";
 import { FREQUENCIES, SIZE_UNITS, UNIT_TYPES, guessArea, attachUnitToDeal, releaseUnit, unitAllows, unitWhere } from "@/lib/inventory";
 import { deleteUpload, saveImage } from "@/lib/files";
 import { str, type FormState } from "@/lib/utils";
+import { PROJECT_PROPERTY_TYPES } from "@/lib/inventory-shared";
+import { addProjectFiles, filesOf } from "@/lib/project-files";
 
 const num = (fd: FormData, k: string) => {
   const n = parseFloat(str(fd, k).replace(/,/g, ""));
@@ -29,21 +31,42 @@ export async function saveProject(_: FormState, fd: FormData): Promise<FormState
   if (clash && clash.id !== id) return { error: "A project with this name already exists." };
 
   const freq = str(fd, "planFrequency");
+  const int = (k: string) => { const n = num(fd, k); return n == null ? null : Math.max(0, Math.round(n)); };
+  const pct = (k: string) => { const n = num(fd, k); return n == null ? null : Math.min(100, Math.max(0, n)); };
+  const text = (k: string, max = 200) => str(fd, k).slice(0, max) || null;
+  const link = (k: string) => { const v = text(k, 500); return v && !/^https?:\/\//.test(v) ? `https://${v}` : v; };
+  const price = (k: string) => { const v = str(fd, k); return v ? parseAmount(v) : null; };
+  const amenities = [...fd.getAll("amenity").map(String), ...str(fd, "moreAmenities").split(/\r?\n/).map((l) => l.trim()).filter(Boolean)].slice(0, 60);
   const data = {
-    name, code: str(fd, "code") || null, developer: str(fd, "developer") || null, location: str(fd, "location") || null,
-    city: str(fd, "city") || "Karachi", kind: str(fd, "kind") || "residential", status: str(fd, "status") || "active",
-    description: str(fd, "description") || null,
-    planDownPct: num(fd, "planDownPct"), planInstallments: num(fd, "planInstallments"),
-    planFrequency: FREQUENCIES.some((f) => f.value === freq) ? freq : null, planPossessionPct: num(fd, "planPossessionPct"),
+    name, code: text("code", 40), developer: text("developer", 120), location: text("location", 80),
+    city: str(fd, "city") || "Karachi", kind: ["residential", "commercial", "mixed"].includes(str(fd, "kind")) ? str(fd, "kind") : "residential",
+    status: ["upcoming", "active", "completed"].includes(str(fd, "status")) ? str(fd, "status") : "active",
+    description: str(fd, "description").slice(0, 20_000) || null,
+    planDownPct: pct("planDownPct"), planInstallments: int("planInstallments"),
+    planFrequency: FREQUENCIES.some((f) => f.value === freq) ? freq : null, planPossessionPct: pct("planPossessionPct"),
+    possession: text("possession", 40), launchPrice: price("launchPrice"), priceTo: price("priceTo"),
+    propertyTypes: fd.getAll("propertyTypes").map(String).filter((t) => (PROJECT_PROPERTY_TYPES as readonly string[]).includes(t)).join(", ") || null,
+    totalUnits: int("totalUnits"), floors: int("floors"), buildings: int("buildings"), landArea: text("landArea", 60),
+    amenities: amenities.length ? amenities.join("\n") : null, nearby: str(fd, "nearby").slice(0, 4000) || null,
+    mapUrl: link("mapUrl"), videoUrl: link("videoUrl"),
+    launchDate: text("launchDate", 40), constructionStart: text("constructionStart", 40), handover: text("handover", 40),
   };
-  const project = id
-    ? await db.project.update({ where: { id }, data: { ...data, planInstallments: data.planInstallments && Math.round(data.planInstallments) } })
-    : await db.project.create({ data: { ...data, planInstallments: data.planInstallments && Math.round(data.planInstallments) } });
-  if (!id && photoFiles(fd, "photos").length) {
-    await addPhotos(photoFiles(fd, "photos").slice(0, MAX_PHOTOS), `projects/${project.id}`, 0, (path, sortOrder) => db.projectImage.create({ data: { projectId: project.id, path, sortOrder } }));
+  const project = id ? await db.project.update({ where: { id }, data }) : await db.project.create({ data });
+  if (!id) {
+    if (photoFiles(fd, "photos").length) {
+      await addPhotos(photoFiles(fd, "photos").slice(0, MAX_PHOTOS), `projects/${project.id}`, 0, (path, sortOrder) => db.projectImage.create({ data: { projectId: project.id, path, sortOrder } }));
+    }
+    for (const [field, kind] of [["brochure", "brochure"], ["otherFiles", "other"]] as const) {
+      const files = filesOf(fd, field);
+      if (files.length) await addProjectFiles(project.id, kind, files, user.id);
+    }
   }
+  // Payment plan files can be added when editing too.
+  const plans = filesOf(fd, "planFiles");
+  if (plans.length) await addProjectFiles(project.id, "payment_plan", plans, user.id);
   await audit(user.id, id ? "update" : "create", "project", project.id, `${id ? "Updated" : "Created"} project ${name}`);
   revalidatePath("/inventory");
+  revalidatePath(`/inventory/projects/${project.id}`);
   redirect(`/inventory/projects/${project.id}`);
 }
 
