@@ -159,6 +159,10 @@ export const APPS: AppDef[] = [
           { href: "/profile", label: "Profile", icon: "user" },
           { href: "/org-chart", label: "Hierarchy", icon: "hierarchy", module: "hr.orgchart", ungated: true },
           { href: "/hr/employees", label: "Employee", icon: "users", module: "hr.employees" },
+          sub("Documents", [
+            { href: "/hr/document-requests", label: "Document Requests", icon: "filecheck", module: "hr.employees", action: "edit" },
+            { href: "/hr/document-requests?tab=all", label: "All Employee Documents", icon: "users", module: "hr.employees", action: "edit" },
+          ], "filecheck"),
           { href: "/hr/organization", label: "Organization", icon: "landmark", module: "hr.employees" },
           { href: "/hr/organization/reporting", label: "Reporting Lines", icon: "hierarchy", module: "hr.employees" },
           { href: "/hr/onboarding", label: "Onboarding", icon: "plus", module: "hr.onboarding" },
@@ -385,7 +389,7 @@ export const APPS: AppDef[] = [
     ],
   },
   {
-    key: "me", name: "My Space", description: "Your profile, attendance, leave and payslips", icon: "user", tile: "from-teal-400 to-teal-700",
+    key: "me", name: "My Space", description: "Your profile, attendance, leave and requests", icon: "user", tile: "from-teal-400 to-teal-700",
     home: "/me/home", prefixes: ["/me", "/feed", "/org-chart"], layout: "list",
     keeps: ["/hr/requests", "/approvals"],
     groups: [
@@ -395,8 +399,7 @@ export const APPS: AppDef[] = [
           { href: "/me/home", label: "Home", icon: "home" },
           { href: "/me/attendance", label: "Attendance", icon: "fingerprint" },
           { href: "/me/leave", label: "Requests", icon: "palm", also: ["/me/expenses", "/me/swaps", "/hr/requests", "/approvals", "/me/requests"] },
-          { href: "/me/payslips", label: "Payslips", icon: "banknote" },
-          { href: "/me/documents", label: "Documents", icon: "filecheck", also: ["/me/policies"] },
+          { href: "/me/documents", label: "HR documents", icon: "filecheck", also: ["/me/policies", "/me/payslips"] },
           { href: "/me/assets", label: "Assets", icon: "laptop" },
           { href: "/feed", label: "Feed", icon: "award" },
           { href: "/org-chart", label: "Hierarchy", icon: "hierarchy", module: "hr.orgchart" },

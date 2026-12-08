@@ -66,3 +66,28 @@ export async function hrManagerFinanceOwn() {
   await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
   return roles.length;
 }
+
+/**
+ * My Space became its own permission (Dec 2026): every existing role, and every user without a role, keeps opening
+ * it. Admins then take it away per role in Settings → Access permissions. Waits until roles exist (fresh installs).
+ */
+export async function grantMySpace() {
+  const flag = "perms.myspace.v1";
+  if (await db.setting.findUnique({ where: { key: flag } })) return 0;
+  const roles = await db.role.findMany({ select: { id: true } });
+  if (!roles.length) return 0;
+  let added = 0;
+  for (const r of roles) {
+    if (await db.permission.findUnique({ where: { roleId_module_action: { roleId: r.id, module: "myspace", action: "view" } } })) continue;
+    await db.permission.create({ data: { roleId: r.id, module: "myspace", action: "view", scope: "all" } });
+    added++;
+  }
+  const noRole = await db.user.findMany({ where: { roles: { none: {} } }, select: { id: true } });
+  for (const u of noRole) {
+    if (await db.userPermission.findUnique({ where: { userId_module_action: { userId: u.id, module: "myspace", action: "view" } } })) continue;
+    await db.userPermission.create({ data: { userId: u.id, module: "myspace", action: "view", scope: "all" } });
+    added++;
+  }
+  await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
+  return added;
+}

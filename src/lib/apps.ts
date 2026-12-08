@@ -54,14 +54,15 @@ export function appsFor(user: SessionUser, layouts: Map<string, ResolvedLayout> 
   const hrApp = !off.has("app-hr") && usesHrApp(user, mode);
   // An app switched off in Settings → Apps & features leaves the app list and the app switcher completely.
   // Employees (and managers, if so set) don't get the HR app; My Space has their part of it ("My team" for managers).
-  const apps = APPS.filter((app) => !off.has(`app-${app.key}`) && (app.key !== "hr" || hrApp)).map((app) => {
+  const mySpace = user.isSuperAdmin || can(user, "myspace");
+  const apps = APPS.filter((app) => !off.has(`app-${app.key}`) && (app.key !== "hr" || hrApp) && (app.key !== "me" || mySpace)).map((app) => {
     const l = layouts.get(app.key);
     let groups = app.groups.filter((g) => !(app.key === "me" && g.label === "My team" && (hrApp || off.has("app-hr")))).map((g) => ({ ...g, items: hide(trim(user, g.items), l?.hidden ?? new Set()).flatMap((i) => dropOff(i, off)) })).filter((g) => g.items.length);
     if (l?.order.length) groups = [...groups].sort((a, b) => (l.order.indexOf(a.label ?? "") + 1 || 999) - (l.order.indexOf(b.label ?? "") + 1 || 999));
     const items = groups.flatMap((g) => g.items.flatMap((i) => i.children ?? [i]));
     const home = l?.landing && items.some((i) => i.href === l.landing) ? l.landing : app.home;
     return { ...app, layout: l?.style ?? app.layout, groups, start: items.some((i) => i.href === home) ? home : items[0]?.href ?? app.home };
-  }).filter((app) => app.groups.length && (app.key === "me" || app.key === "learn" || app.groups.some((g) => g.items.some(gated))));
+  }).filter((app) => app.groups.length && ((app.key === "me" && mySpace) || app.key === "learn" || app.groups.some((g) => g.items.some(gated))));
   // "home" layout: which app tiles show, in what order (My Space always stays available).
   const tiles = layouts.get("home")?.apps;
   if (!tiles?.length) return apps;

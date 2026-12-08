@@ -19,7 +19,7 @@ export const DEPTS: { key: Dept; about: string }[] = [
 const tpl = (name: string) => DEFAULT_ROLES.find((r) => r.name === name)!.grants;
 const keysOf = (group: string) => MODULES.filter((m) => m.group === group).map((m) => m.key);
 const each = (keys: string[], g: Partial<Record<Action, Scope>> | Scope): Grants => Object.fromEntries(keys.map((k) => [k, g]));
-const CHAT: Grants = { chat: "all", "hr.orgchart": "all" };
+const CHAT: Grants = { myspace: "all", chat: "all", "hr.orgchart": "all" };
 const WORK = (s: Scope) => ({ view: s, create: s, edit: s }) as const;
 const CRM_CORE = ["crm.leads", "crm.deals", "crm.contacts", "crm.activities"];
 const CRM_EXTRA = ["crm.targets", "crm.matches", "crm.summary", "crm.visits", "crm.merge"];
@@ -126,8 +126,8 @@ export const ROLE_PRESETS: RolePreset[] = [
   },
   {
     key: "employee", name: "Employee", dept: "Everyone",
-    description: "Self-service only: their own profile, attendance, leave and payslips in My Space.",
-    can: ["My Space: own attendance, leave, payslips, documents", "Messenger and org chart"],
+    description: "Self-service only: their own profile, attendance, leave and requests in My Space.",
+    can: ["My Space: own attendance, leave and requests; ask HR for documents", "Messenger and org chart"],
     cannot: ["Any app beyond My Space"],
     grants: CHAT,
   },

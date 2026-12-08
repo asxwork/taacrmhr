@@ -15,7 +15,8 @@ export default async function LetterPrint({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const l = await db.employeeLetter.findUnique({ where: { id }, include: { employee: true } });
   if (!l) notFound();
-  if (l.employee.userId !== user.id && !(can(user, "hr.employees") && (await employeeAllows(user, l.employee, "view")))) notFound();
+  // Employees open only letters HR asked them to sign; HR keeps the rest (they can ask for a copy in My Space).
+  if (!(l.employee.userId === user.id && l.requireSign) && !(can(user, "hr.employees") && (await employeeAllows(user, l.employee, "view")))) notFound();
   const company = (await db.setting.findUnique({ where: { key: "company.name" } }))?.value || "The Advisor Associates";
   const sign = l.signedAt ? await uploadAsDataUrl(l.signature) : null;
   return (

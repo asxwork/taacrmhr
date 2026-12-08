@@ -27,7 +27,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
   // HR documents (CNIC scans, contracts…) are private: only the employee and people who can see their record.
   if (rel.startsWith("hr/")) {
     const doc = await db.employeeDocument.findUnique({ where: { path: rel }, include: { employee: { select: { userId: true, branchId: true } } } });
-    if (!doc || !(doc.employee.userId === user.id || (await employeeAllows(user, doc.employee, "view")))) return new Response("Not found", { status: 404 });
+    // The employee opens only what HR sent them on request or asked them to sign (HR keeps the rest).
+    const own = !!doc && doc.employee.userId === user.id && (doc.requireSign || !doc.verified
+      || !!(await db.documentRequest.findFirst({ where: { documentId: doc.id, status: "sent" }, select: { id: true } })));
+    if (!doc || !(own || (await employeeAllows(user, doc.employee, "view")))) return new Response("Not found", { status: 404 });
   }
   // Expense receipts: the claimant and people who can see their expenses.
   if (rel.startsWith("expenses/")) {

@@ -1,13 +1,13 @@
 import Link from "@/components/link";
-import { format, isToday, startOfDay, startOfMonth } from "date-fns";
-import { CalendarPlus, ClipboardCheck, FileCheck2, HeartHandshake, MessageSquarePlus, Palmtree, Receipt, User, Wallet } from "lucide-react";
+import { format, isToday, startOfDay, startOfMonth, subDays } from "date-fns";
+import { CalendarPlus, ClipboardCheck, FileCheck2, HeartHandshake, MessageSquarePlus, Palmtree, Receipt, User, FileText } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { DAY_STATUSES, geofenceMode, selfieMode, loadAttendance, summarize } from "@/lib/attendance";
 import { balancesFor } from "@/lib/leave";
 import { policiesFor } from "@/lib/policies";
 import { respondentKey } from "@/lib/engagement";
-import { color, fmtPKR } from "@/lib/crm-shared";
+import { color } from "@/lib/crm-shared";
 import { cn } from "@/lib/utils";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { FeedIcon } from "@/components/feed-icon";
@@ -23,7 +23,7 @@ export const metadata = { title: "My Space" };
 export default async function MyHome() {
   const user = await requireUser();
   const emp = await db.employee.findUnique({ where: { userId: user.id }, include: { branch: true, shift: true } });
-  if (!emp) return (<><PageHeader title="My Space" /><Card><EmptyState title="Your login isn't linked to an employee record" description="Ask HR to link it to see attendance, leave and payslips." /></Card></>);
+  if (!emp) return (<><PageHeader title="My Space" /><Card><EmptyState title="Your login isn't linked to an employee record" description="Ask HR to link it to see attendance, leave and requests." /></Card></>);
 
   const now = new Date();
   const off = await disabledFeatures();
@@ -44,7 +44,7 @@ export default async function MyHome() {
     loadAttendance([emp.id], startOfMonth(now), now),
     db.attendancePunch.findMany({ where: { employeeId: emp.id, at: { gte: startOfDay(now) } }, orderBy: { at: "asc" } }),
     balancesFor(emp.id).catch(() => []),
-    db.payslip.findFirst({ where: { employeeId: emp.id, run: { status: { not: "draft" } } }, include: { run: { select: { month: true } } }, orderBy: { run: { month: "desc" } } }),
+    db.documentRequest.groupBy({ by: ["status"], where: { employeeId: emp.id, OR: [{ status: "pending" }, { handledAt: { gte: subDays(now, 14) } }] }, _count: { _all: true } }),
     db.approvalRequest.count({ where: { requesterId: user.id, status: "pending" } }),
     policiesFor(emp.id),
     db.engagementSurvey.findMany({ where: { status: "open", OR: [{ closesAt: null }, { closesAt: { gte: new Date() } }] }, select: { id: true } }),
@@ -72,7 +72,7 @@ export default async function MyHome() {
 
   const tiles = [
     { href: "/me/leave", icon: Palmtree, label: "Leave left", value: annual ? `${annual.available}` : "—", sub: annual?.type.name, tone: "text-emerald-600" },
-    { href: "/me/payslips", icon: Wallet, label: "Last payslip", value: slip ? fmtPKR(slip.net) : "—", sub: slip ? format(new Date(`${slip.run.month}-01`), "MMMM") : "none yet", tone: "text-navy-900" },
+    { href: "/me/documents", icon: FileText, label: "HR documents", value: `${slip.find((g) => g.status === "sent")?._count._all ?? 0}`, sub: `ready · ${slip.find((g) => g.status === "pending")?._count._all ?? 0} waiting for HR`, tone: "text-navy-900" },
     { href: "/me/attendance", icon: ClipboardCheck, label: "This month", value: `${month.present}`, sub: `present · ${month.late} late · ${month.absent} absent`, tone: "text-sky-600" },
     { href: off.has("me-requests") ? "/approvals?tab=mine" : "/me/requests", icon: MessageSquarePlus, label: "My requests", value: `${pendingReqs}`, sub: "waiting for approval", tone: "text-amber-600" },
   ];
@@ -119,7 +119,7 @@ export default async function MyHome() {
       )}
       {toSign > 0 && (
         <Link href="/me/documents" className="mb-5 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 hover:bg-amber-100">
-          <FileCheck2 className="size-5" /><span className="flex-1"><b className="font-medium">{toSign} document{toSign === 1 ? "" : "s"} waiting for your signature</b><span className="block text-xs">Read and sign in My Documents</span></span><span className="text-xs font-medium">Sign →</span>
+          <FileCheck2 className="size-5" /><span className="flex-1"><b className="font-medium">{toSign} document{toSign === 1 ? "" : "s"} waiting for your signature</b><span className="block text-xs">Read and sign in HR documents</span></span><span className="text-xs font-medium">Sign →</span>
         </Link>
       )}
 

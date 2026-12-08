@@ -808,6 +808,7 @@ model Employee {
   updatedAt         DateTime                @updatedAt
   events            EmployeeEvent[]
   documents         EmployeeDocument[]
+  docRequests       DocumentRequest[]
   checklist         ChecklistItem[]
   requests          ApprovalRequest[]
   punches           AttendancePunch[]
@@ -1213,6 +1214,26 @@ model EmployeeEvent {
   createdAt  DateTime @default(now())
 
   @@index([employeeId, date])
+}
+
+/// An employee asks HR for a document (salary certificate, experience letter, payslip…). My Space doesn't list HR
+/// files; HR answers with a file, which the employee can then open, or declines with a reason.
+model DocumentRequest {
+  id          String    @id @default(cuid())
+  employeeId  String
+  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  kind        String
+  details     String?   @db.Text
+  neededBy    DateTime?
+  status      String    @default("pending") // pending | sent | declined
+  reply       String?   @db.Text
+  documentId  String?
+  handledById String?
+  handledAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([employeeId])
+  @@index([status])
 }
 
 model EmployeeDocument {

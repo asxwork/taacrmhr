@@ -88,7 +88,7 @@ export const SECTIONS: Section[] = [
   {
     key: "my-documents", app: "me",
     tabs: [
-      { href: "/me/documents", label: "Documents & letters" },
+      { href: "/me/documents", label: "Ask HR & sign" },
       { href: "/me/policies", label: "Policies" },
     ],
   },

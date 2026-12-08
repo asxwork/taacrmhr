@@ -68,6 +68,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const current = appForPathFrom(apps, h.get("x-pathname") ?? "", last?.key) ?? last ?? apps[0]!;
   // Pages of a feature switched off in Settings → Features show a notice instead.
   const offFeature = featureForPath(h.get("x-pathname") ?? "", off);
+  // My Space is its own permission (Settings → Access permissions): without it, its pages show a notice.
+  const pathNow = (h.get("x-pathname") ?? "").split("?")[0]!;
+  const noMySpace = !user.isSuperAdmin && !can(user, "myspace") && (pathNow.startsWith("/me/") || (pathNow === "/me" && !user.mustChangePassword));
   // Two-step login required by policy (Settings → Security) and not set up yet: set it up first.
   const needs2fa = !user.viewAs && !user.totpEnabled && twoStepRequired(user, security, can(user, "finance") || can(user, "finance.boss"));
   if (needs2fa && (h.get("x-pathname") ?? "") !== "/profile/security") redirect("/profile/security");
@@ -129,7 +132,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 // In My Space (e.g. a manager's My team pages) HR's own tabs — shifts, machines, logs — stay hidden.
                 .filter((sec) => current.key !== "me" || sec.app === "me" || !sec.tabs.some((t) => t.href.startsWith("/hr")))
                 .map((sec) => ({ ...sec, tabs: sec.tabs.filter(tabAllowed) })).filter((sec) => sec.tabs.length > 1)} app={current.key} /></Suspense>}
-              {offFeature ? <FeatureOff label={offFeature.label} canManage={user.isSuperAdmin || can(user, "settings.company", "edit")} /> : children}
+              {offFeature ? <FeatureOff label={offFeature.label} canManage={user.isSuperAdmin || can(user, "settings.company", "edit")} /> : noMySpace ? (
+                <div className="mx-auto mt-16 max-w-md rounded-2xl border border-line bg-surface p-8 text-center">
+                  <p className="text-lg font-semibold">My Space isn&apos;t part of your access</p>
+                  <p className="mt-2 text-sm text-muted">Ask an administrator to give your role &ldquo;My Space&rdquo; in Settings → Access permissions.</p>
+                </div>
+              ) : children}
             </fieldset>
           </PageTransition>
         </MainWidth>

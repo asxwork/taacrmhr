@@ -87,3 +87,6 @@ export const RATINGS = [
 ] as const;
 
 export const APPRAISAL_STATUS = { self: "Self review", manager: "Manager review", done: "Completed" } as const;
+
+/** What employees can ask HR for (My Space → HR documents). */
+export const REQUESTABLE_DOCS = ["Salary certificate", "Employment letter", "Experience letter", "Payslip", "Salary statement", "Tax certificate", "NOC", "Bank / visa letter", "Copy of my contract", "Copy of a document I gave HR", "Other"] as const;

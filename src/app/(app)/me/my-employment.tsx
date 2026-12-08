@@ -1,16 +1,8 @@
 import Link from "@/components/link";
-import { FileText, IdCard } from "lucide-react";
 import { db } from "@/lib/db";
-import { ID_DOCS } from "@/lib/hr-shared";
 import { loadProfile, profileOptions } from "@/lib/employee-profile";
 import { ProfileView } from "@/components/hr/profile-view";
-import { fileUrl } from "@/lib/files";
-import { fmtDate } from "@/lib/utils";
-import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Badge, Card } from "@/components/ui";
-import { DocumentForm } from "../hr/employees/forms";
-import { uploadDocument } from "../hr/employees/actions";
-import { SafeImg } from "@/components/safe-img";
+import { Card } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { disabledFeatures } from "@/lib/features";
 import { VaultSection } from "@/components/hr/vault-section";
@@ -29,13 +21,11 @@ export async function MyEmployment({ userId, tab }: { userId: string; tab?: stri
   const { emp } = p;
   const me = await getCurrentUser();
 
-  const latest = (type: string) => emp.documents.find((d) => d.type === type);
-  const fileInput = "block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-navy-900 file:px-3 file:py-1.5 file:text-white";
 
   return (
     <div className="mb-6">
       <ProfileView
-        p={p} options={options} canEdit={false} canSalary={false} showSalary initialTab={tab ?? "info"}
+        p={p} options={options} canEdit={false} canSalary={false} showSalary={false} initialTab={tab ?? "info"}
         self
         extraTabs={me && !(await disabledFeatures()).has("hr-vault") ? [{ key: "credentials", label: "My work logins", content: <VaultSection user={me} emp={{ id: emp.id, userId: emp.userId, branchId: emp.branchId }} /> }] : undefined}
         banner={
@@ -45,72 +35,12 @@ export async function MyEmployment({ userId, tab }: { userId: string; tab?: stri
           </p>
         }
         docsTab={
-          <div className="space-y-6">
-      <Card className="p-6 lg:col-span-2">
-        <h2 className="mb-1 font-medium">ID pictures</h2>
-        <p className="mb-5 text-sm text-muted">Pictures of your ID cards go to HR to verify. Change the numbers on the Overview tab.</p>
-        <div>
-          <div className="space-y-4">
-            <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-              {([["Blood group", emp.bloodGroup], ["CNIC number", emp.cnic], ["Passport number", emp.passportNo]] as const).map(([k, v]) => (
-                <div key={k} className="rounded-lg bg-canvas/60 px-3 py-2">
-                  <dt className="text-xs text-muted">{k}</dt>
-                  <dd className="font-medium">{v || "—"}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {ID_DOCS.map(({ type, label }) => {
-                const doc = latest(type);
-                return (
-                  <div key={type} className="rounded-xl border border-line p-3">
-                    <div className="mb-2 flex items-center gap-2 text-sm font-medium"><IdCard className="size-4 text-muted" /> {label}</div>
-                    {doc ? (
-                      <a href={fileUrl(doc.path)} target="_blank" rel="noreferrer" className="mb-2 block">
-                        {/\.(jpe?g|png|webp)$/i.test(doc.path)
-                           
-                          ? <SafeImg src={fileUrl(doc.path, 400)} alt={label} className="h-24 w-full rounded-md object-cover" />
-                          : <span className="flex h-24 items-center justify-center rounded-md bg-canvas text-xs text-muted"><FileText className="mr-1 size-4" /> PDF</span>}
-                      </a>
-                    ) : <p className="mb-2 flex h-24 items-center justify-center rounded-md bg-canvas text-xs text-muted">Not uploaded</p>}
-                    {doc && <p className="mb-2 text-xs">{doc.verified ? <Badge tone="green">Verified</Badge> : <Badge tone="amber">Awaiting HR</Badge>}{doc.expiresAt ? <span className="ml-1 text-muted">exp {fmtDate(doc.expiresAt)}</span> : null}</p>}
-                    <ActionForm action={uploadDocument} className="space-y-2">
-                      <input type="hidden" name="employeeId" value={emp.id} />
-                      <input type="hidden" name="type" value={type} />
-                      <input type="hidden" name="title" value={label} />
-                      <input name="file" type="file" required accept="image/jpeg,image/png,image/webp,application/pdf" className={fileInput} aria-label={`${label} picture`} />
-                      {type !== "CNIC (back)" && <input name="expiresAt" type="date" className="input h-8 text-xs" aria-label={`${label} expiry date`} title="Expiry date (optional)" />}
-                      <SubmitButton variant="secondary" className="h-8 w-full text-xs" pendingText="Uploading…">{doc ? "Replace" : "Upload"}</SubmitButton>
-                    </ActionForm>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      <Card className="p-6 lg:col-span-2">
-        <h2 className="mb-3 font-medium">My documents</h2>
-        {emp.documents.length === 0 ? <p className="mb-4 text-sm text-muted">No documents on file.</p> : (
-          <ul className="mb-4 divide-y divide-line">
-            {emp.documents.map((d) => (
-              <li key={d.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
-                <FileText className="size-4 text-muted" />
-                <a href={fileUrl(d.path)} target="_blank" rel="noreferrer" className="font-medium hover:underline">{d.title}</a>
-                <span className="text-xs text-muted">{d.type}{d.expiresAt ? ` · expires ${fmtDate(d.expiresAt)}` : ""}</span>
-                <span className="flex-1" />
-                {!d.verified && <Badge tone="amber">Awaiting HR</Badge>}
-              </li>
-            ))}
-          </ul>
-        )}
-        <details>
-          <summary className="cursor-pointer text-sm font-medium text-navy-900">Upload a document</summary>
-          <div className="mt-3"><DocumentForm employeeId={emp.id} note="HR will verify it." /></div>
-        </details>
-      </Card>
-          </div>
+          // HR keeps employees' files (Dec 2026); they ask for what they need in My Space → HR documents.
+          <Card className="p-6">
+            <h2 className="mb-1 font-medium">Documents are kept by HR</h2>
+            <p className="mb-4 text-sm text-muted">Need a copy of a document, a letter, a certificate or a payslip? Ask HR and it appears in HR documents when it&apos;s ready.</p>
+            <Link href="/me/documents" className="inline-flex h-9 items-center rounded-lg bg-navy-900 px-4 text-sm font-medium text-white hover:bg-navy-800">Ask HR for a document</Link>
+          </Card>
         }
       />
     </div>

@@ -23,7 +23,7 @@ export const ACTION_LABELS: Record<Action, string> = {
 export type ModuleDef = {
   key: string;
   label: string;
-  group: "CRM" | "Inventory" | "Calls" | "HR" | "Finance" | "Reports" | "Settings" | "Messenger" | "Invoices" | "Marketing";
+  group: "My Space" | "CRM" | "Inventory" | "Calls" | "HR" | "Finance" | "Reports" | "Settings" | "Messenger" | "Invoices" | "Marketing";
   actions: readonly Action[];
   /** Records in this module have an owner/branch, so own/team/branch scopes apply. */
   scoped: boolean;
@@ -32,6 +32,8 @@ export type ModuleDef = {
 const CRUD = ["view", "create", "edit", "delete", "export"] as const;
 
 export const MODULES: readonly ModuleDef[] = [
+  // Self-service, separate from the HR app: give it to everyone; HR (company-wide) only to HR staff.
+  { key: "myspace", label: "My Space (their own attendance, leave, requests and profile; ask HR for documents)", group: "My Space", actions: ["view"], scoped: false },
   { key: "crm.leads", label: "Leads", group: "CRM", actions: [...CRUD, "assign", "import", "bulk", "reopen"], scoped: true },
   { key: "crm.deals", label: "Deals", group: "CRM", actions: [...CRUD, "assign", "reopen"], scoped: true },
   { key: "crm.contacts", label: "Contacts & Companies", group: "CRM", actions: CRUD, scoped: true },
@@ -152,9 +154,11 @@ function all(scope: Scope, keys: string[]) {
 }
 
 const allModules = MODULES.map((m) => m.key);
+/** Every built-in role opens My Space unless an admin takes it away. */
+const withMySpace = (t: RoleTemplate): RoleTemplate => ({ ...t, grants: { myspace: "all", ...t.grants } });
 const crmAll = [...crmGroup, "inventory.projects", "inventory.units", "reports.crm", "reports.lost", "reports.activity"];
 
-export const DEFAULT_ROLES: RoleTemplate[] = [
+export const DEFAULT_ROLES: RoleTemplate[] = ([
   // Bitrix-style roles
   {
     name: "Administrator",
@@ -239,7 +243,7 @@ export const DEFAULT_ROLES: RoleTemplate[] = [
     description: "Runs the calling team: campaigns, number batches, wallboard and call reports.",
     grants: { calls: "all", "crm.leads": { view: "all", create: "all" } },
   },
-];
+] as RoleTemplate[]).map(withMySpace);
 
 /** Expand a template into concrete permission rows, clamped to each module's allowed actions/scopes. */
 export function expandGrants(grants: RoleTemplate["grants"]) {

@@ -45,7 +45,7 @@ export function BackLink({ pages, apps }: { pages: Page[]; apps: App[] }) {
 
   let target: string; let label: string;
   if (drawer) { target = path; label = roots.get(path) ?? "Back"; }
-  else if (path.startsWith("/payslips/")) { target = app?.key === "me" ? "/me/payslips" : "/hr/payroll/payslips"; label = "Payslips"; }
+  else if (path.startsWith("/payslips/")) { target = app?.key === "me" ? "/me/documents" : "/hr/payroll/payslips"; label = "Payslips"; }
   else if (!roots.has(path)) {
     const parent = [...roots.keys()].filter((r) => r !== "/" && path.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0];
     target = parent ?? app?.home ?? "/home?all=1"; label = parent ? roots.get(parent)! : app ? app.name : "All apps";
