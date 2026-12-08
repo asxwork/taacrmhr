@@ -75,6 +75,13 @@ export const ROLE_PRESETS: RolePreset[] = [
     grants: { ...tpl("CSR Supervisor"), ...CHAT },
   },
   {
+    key: "csrteamlead", name: "Calling team lead", dept: "Calling",
+    description: "Supervises only the callers who report to them (set 'Reports to' on each caller's profile).",
+    can: ["Campaigns, batches, wallboard and targets", "Reports, history, callbacks and recordings of their own callers", "Give numbers to their callers"],
+    cannot: ["See other teams' callers", "Change leads, deals or listings", "Open HR or Finance"],
+    grants: { calls: "team", "crm.leads": { view: "team", create: "team" }, ...CHAT },
+  },
+  {
     key: "hr", name: "HR team", dept: "HR",
     description: "Runs HR: employees, attendance, leave, payroll, recruitment and HR reports.",
     can: ["Everything in HR for the whole company", "HR reports", "Send payroll to Finance"],
@@ -113,9 +120,16 @@ export const ROLE_PRESETS: RolePreset[] = [
   {
     key: "projects", name: "Projects Manager", dept: "Sales",
     description: "Runs the projects catalogue: developers, projects, blocks, files (brochures, payment plans) and their summaries.",
-    can: ["Add and edit developers, areas and projects", "Upload brochures, payment plans, price lists and floor plans", "Edit the auto-made project summary", "See all units and listings", "Upload to the creative library"],
-    cannot: ["See or work leads and deals", "Delete units or listings", "Open HR, Finance or Settings"],
-    grants: { "inventory.projects": "all", "inventory.units": { view: "all", export: "all" }, "marketing.library": "all", ...CHAT },
+    can: ["Full control of the Projects section: developers, areas, projects, blocks and project units", "Upload brochures, payment plans, price lists and floor plans", "Edit the auto-made project summary", "Upload to the creative library"],
+    cannot: ["See or change resale / rental listings", "See or work leads and deals", "Open HR, Finance or Settings"],
+    grants: { "inventory.projects": "all", "marketing.library": "all", ...CHAT },
+  },
+  {
+    key: "listings", name: "Listings Manager", dept: "Sales",
+    description: "Runs the Listings section only: every resale and rental listing, its photos, owners and agents.",
+    can: ["Add, edit, delete and export every listing", "Give listings to agents", "Import listings from Excel / Zameen"],
+    cannot: ["Add or change projects, developers or areas", "See leads and deals", "Open HR, Finance or Settings"],
+    grants: { "inventory.units": "all", ...CHAT },
   },
   {
     key: "boss", name: "Owner (view everything)", dept: "Management",

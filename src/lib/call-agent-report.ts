@@ -30,13 +30,13 @@ function sum(ls: Log[]) {
 }
 export type CallNumbers = ReturnType<typeof sum>;
 
-const where = (from: Date, to: Date, o: { agentId?: string; campaignId?: string }): Prisma.CallLogWhereInput => ({
-  startedAt: { gte: from, lt: to }, ...(o.agentId ? { agentId: o.agentId } : {}), ...(o.campaignId ? { campaignId: o.campaignId } : {}),
+const where = (from: Date, to: Date, o: { agentId?: string; agentIds?: string[]; campaignId?: string }): Prisma.CallLogWhereInput => ({
+  startedAt: { gte: from, lt: to }, ...(o.agentId ? { agentId: o.agentId } : o.agentIds ? { agentId: { in: o.agentIds } } : {}), ...(o.campaignId ? { campaignId: o.campaignId } : {}),
 });
 const SELECT = { agentId: true, outcome: true, durationSec: true, startedAt: true, channel: true, campaignId: true } as const;
 
 /** One line per agent, most calls first, plus the team total. */
-export async function agentsDetailed(from: Date, to: Date, o: { campaignId?: string } = {}) {
+export async function agentsDetailed(from: Date, to: Date, o: { campaignId?: string; agentIds?: string[] } = {}) {
   const logs = await db.callLog.findMany({ where: where(from, to, o), select: SELECT });
   const by = new Map<string, Log[]>();
   for (const l of logs) { const a = by.get(l.agentId); if (a) a.push(l); else by.set(l.agentId, [l]); }
@@ -61,4 +61,22 @@ export async function personReport(agentId: string, from: Date, to: Date, o: { c
   for (const l of logs) if (l.channel !== "whatsapp") hours[new Date(+l.startedAt + PK).getUTCHours()]!++;
   const latest = await db.callLog.findMany({ where: where(from, to, { ...o, agentId }), orderBy: { startedAt: "desc" }, take: 50, include: { target: { select: { name: true, leadId: true } } } });
   return { total: sum(logs), days, campaigns, outcomes: [...outcomes.entries()].sort((a, b) => b[1] - a[1]).map(([label, n]) => ({ label, n })), hours, latest };
+}
+
+/** Calls per Karachi day in the period (for trend charts); every day in the range, zeros included. */
+export async function dailyTrend(from: Date, to: Date, o: { agentId?: string; agentIds?: string[]; campaignId?: string } = {}) {
+  const logs = await db.callLog.findMany({ where: { ...where(from, to, o), channel: { not: "whatsapp" } }, select: { startedAt: true, outcome: true } });
+  const by = new Map<string, { calls: number; reached: number; interested: number }>();
+  for (const l of logs) {
+    const k = pkDate(l.startedAt);
+    const c = by.get(k) ?? { calls: 0, reached: 0, interested: 0 };
+    c.calls++; if (outcome(l.outcome)?.reached) c.reached++; if (l.outcome === "interested") c.interested++;
+    by.set(k, c);
+  }
+  const out: { date: string; calls: number; reached: number; interested: number }[] = [];
+  const seen = new Set<string>();
+  for (let t = +from; t < +to; t += 86_400_000) { const k = pkDate(new Date(t)); if (!seen.has(k)) { seen.add(k); out.push({ date: k, ...(by.get(k) ?? { calls: 0, reached: 0, interested: 0 }) }); } }
+  // Long ranges: start at the first day with calls and keep the last 120 days so the bars stay readable.
+  const first = out.findIndex((d) => d.calls > 0);
+  return (first < 0 ? out.slice(-31) : out.slice(first)).slice(-120);
 }

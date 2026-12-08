@@ -60,7 +60,10 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   ]);
   if (!visible && !canProjects) redirect("/no-access");
   if (sp.listing === "project" && sp.tab !== "units") redirect(hrefWith("/inventory", { ...sp, listing: undefined }, { tab: "units" })); // old links
-  const tab = (TABS.some(([t]) => t === sp.tab) ? sp.tab : "listings") as (typeof TABS)[number][0];
+  const tab = (TABS.some(([t]) => t === sp.tab) ? sp.tab : visible ? "listings" : "projects") as (typeof TABS)[number][0];
+  // Projects-only people (Projects Manager) land on Projects; listings-only people (Listings Manager) never see the catalogue tabs.
+  if ((tab === "listings" || tab === "units") && !visible) redirect("/inventory?tab=projects");
+  if ((tab === "developers" || tab === "areas") && !canProjects) redirect("/inventory");
   const stock = tab === "listings" || tab === "units";
   const word = tab === "units" ? "unit" : "listing";
   if (tab === "projects" && !canProjects) redirect("/inventory");

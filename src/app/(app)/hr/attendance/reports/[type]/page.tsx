@@ -6,9 +6,9 @@ import { requirePermission } from "@/lib/permissions";
 import { attendanceEmployeeWhere } from "@/lib/attendance";
 import { ATT_REPORTS, attendanceReport, type AttReport } from "@/lib/attendance-reports";
 import { cn } from "@/lib/utils";
-import { Card, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import { AutoFilterForm } from "@/components/auto-filter-form";
-import { ReportTable } from "@/components/hr/report-table";
+import { SheetView } from "@/components/sheet-view";
 import { templateByKey } from "@/lib/attendance-templates-shared";
 import { AttTemplatePage } from "@/components/hr/att-template-page";
 
@@ -43,7 +43,7 @@ export default async function AttendanceReportPage({ params, searchParams }: { p
         </AutoFilterForm>
         <a href={`/api/attendance/export?type=${type}&from=${range.from}&to=${range.to}`} className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm hover:bg-surface"><Download className="size-4" /> Download CSV</a>
       </div>
-      <Card className="overflow-x-auto"><ReportTable head={table.head} rows={table.rows} empty="Nothing in this period." /></Card>
+      <SheetView title={`${def.label} Report`} head={table.head} rows={table.rows} empty="Nothing in this period." />
     </>
   );
 }

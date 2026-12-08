@@ -21,6 +21,8 @@ import { beat } from "./heartbeat";
 export async function runDaily(forceWeekly = false) {
   const today = startOfDay(new Date());
   const yesterday = subDays(today, 1);
+  // Recycle bin: copies older than 90 days are forgotten (the Drive backups go further back).
+  await (async () => { const { purgeRecycle } = await import("./recycle"); await purgeRecycle(db); })().catch(() => {});
 
   // CRM: yesterday's daily leads report, to Super Admins and company-wide report viewers (a short line + the link).
   await (async () => {

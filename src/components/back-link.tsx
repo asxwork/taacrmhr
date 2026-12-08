@@ -52,8 +52,10 @@ export function BackLink({ pages, apps }: { pages: Page[]; apps: App[] }) {
   } else if (app && clean(app.home) !== path) { target = app.home; label = app.key === "me" ? "My Space" : `${app.name} dashboard`; }
   else { target = "/home?all=1"; label = "All apps"; }
 
+  // Phones: a section page's "← CRM dashboard / All apps" is what the bottom bar already does, so it is hidden there.
+  const topLevel = !drawer && (target === app?.home || target.startsWith("/home"));
   return (
-    <Link href={drawer ? target : remembered(target)} className="back-link mb-3 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted transition-colors hover:bg-canvas hover:text-ink print:hidden">
+    <Link href={drawer ? target : remembered(target)} className={`back-link mb-3 ${topLevel ? "hidden sm:inline-flex" : "inline-flex"} items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted transition-colors hover:bg-canvas hover:text-ink print:hidden`}>
       <ArrowLeft className="size-4" /> {label}
     </Link>
   );

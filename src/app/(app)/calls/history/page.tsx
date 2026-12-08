@@ -4,6 +4,7 @@ import { format, startOfDay, startOfMonth, subDays } from "date-fns";
 import { Download } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { requirePermission, scopeFor } from "@/lib/permissions";
+import { callAgentScope, isCallSupervisor } from "@/lib/calls";
 import { db } from "@/lib/db";
 import { memo } from "@/lib/memo";
 import { OLD_OUTCOMES, OUTCOMES, outcome } from "@/lib/calls";
@@ -26,7 +27,10 @@ const PAGE = 200;
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ date?: string; from?: string; to?: string; campaign?: string; batch?: string; agent?: string; outcome?: string; q?: string; page?: string }> }) {
   const user = await requirePermission("calls");
   const sp = await searchParams;
-  const all = user.isSuperAdmin || scopeFor(user, "calls", "view") === "all";
+  // Everyone (company-wide), a supervisor's team (their "Reports to" chain) or just me.
+  const team = user.isSuperAdmin || scopeFor(user, "calls", "view") === "all" ? undefined : isCallSupervisor(user) ? await callAgentScope(user) : [user.id];
+  const all = !team || team.length > 1;
+  const mine = (o: Record<string, unknown> = {}) => (team ? { agentId: sp.agent && team.includes(sp.agent) ? sp.agent : { in: team }, ...o } : { ...(sp.agent ? { agentId: sp.agent } : {}), ...o });
   const parse = (v: string | undefined) => { const d = v ? startOfDay(new Date(`${v}T00:00:00`)) : null; return d && !Number.isNaN(+d) ? d : null; };
   const from = parse(sp.from ?? sp.date) ?? startOfDay(new Date());
   const toDay = parse(sp.to ?? sp.date) ?? from;
@@ -45,7 +49,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   }
   const base: Prisma.CallLogWhereInput = {
     startedAt: { gte: from, lt: end },
-    ...(all ? (sp.agent ? { agentId: sp.agent } : {}) : { agentId: user.id }),
+    ...mine(),
     ...(sp.campaign ? { campaignId: sp.campaign } : {}),
     ...(batchIds ? { target: { batchId: { in: batchIds } } } : {}),
     ...(q ? { OR: [{ phone: { contains: q } }, { notes: { contains: q } }, { target: { name: { contains: q } } }] } : {}),
@@ -59,12 +63,12 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     db.callLog.groupBy({ by: ["outcome"], where: base, _count: true }),
     db.callLog.aggregate({ where, _sum: { durationSec: true } }),
     all ? db.callLog.groupBy({ by: ["agentId"], where }).then((g) => g.length) : Promise.resolve(1),
-    memo(`callHistCamps:${all ? "all" : user.id}`, 600_000, async () => {
-      const used = (await db.callLog.groupBy({ by: ["campaignId"], where: all ? {} : { agentId: user.id } })).map((g) => g.campaignId).filter((x): x is string => !!x);
+    memo(`callHistCamps:${team ? team.join(",") : "all"}`, 600_000, async () => {
+      const used = (await db.callLog.groupBy({ by: ["campaignId"], where: team ? { agentId: { in: team } } : {} })).map((g) => g.campaignId).filter((x): x is string => !!x);
       return db.callCampaign.findMany({ where: { id: { in: used } }, orderBy: { createdAt: "desc" }, select: { id: true, name: true } });
     }),
-    all ? memo("callHistAgents", 600_000, async () => db.user.findMany({ where: { id: { in: (await db.callLog.groupBy({ by: ["agentId"], where: { startedAt: { gte: new Date(Date.now() - 90 * 86_400_000) } } })).map((g) => g.agentId) } }, orderBy: { name: "asc" }, select: { id: true, name: true } })) : Promise.resolve([] as { id: string; name: string }[]),
-    sp.campaign ? db.callBatch.findMany({ where: { campaignId: sp.campaign, ...(all ? {} : { assigneeId: user.id }), NOT: { name: { startsWith: "2nd round" } } }, orderBy: { createdAt: "asc" }, select: { id: true, name: true } }) : Promise.resolve([] as { id: string; name: string }[]),
+    all ? memo(`callHistAgents:${team ? team.join(",") : "all"}`, 600_000, async () => db.user.findMany({ where: { id: { in: (await db.callLog.groupBy({ by: ["agentId"], where: { startedAt: { gte: new Date(Date.now() - 90 * 86_400_000) }, ...(team ? { agentId: { in: team } } : {}) } })).map((g) => g.agentId) } }, orderBy: { name: "asc" }, select: { id: true, name: true } })) : Promise.resolve([] as { id: string; name: string }[]),
+    sp.campaign ? db.callBatch.findMany({ where: { campaignId: sp.campaign, ...(team ? { assigneeId: { in: team } } : {}), NOT: { name: { startsWith: "2nd round" } } }, orderBy: { createdAt: "asc" }, select: { id: true, name: true } }) : Promise.resolve([] as { id: string; name: string }[]),
   ]);
   const batchRows = new Map((await db.callBatch.findMany({ where: { id: { in: [...new Set(logs.map((l) => l.target?.batchId).filter((x): x is string => !!x))] } }, select: { id: true, name: true, createdAt: true } })).map((b) => [b.id, b]));
   // A number that moved to a 2nd-round batch: its calls before that belong to the 1st round of the original batch.

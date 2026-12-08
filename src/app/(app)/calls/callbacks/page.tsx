@@ -1,5 +1,6 @@
 import { format, isPast } from "date-fns";
 import { requirePermission, scopeFor } from "@/lib/permissions";
+import { callAgentScope, isCallSupervisor } from "@/lib/calls";
 import { db } from "@/lib/db";
 import { fmtPhone } from "@/lib/crm-shared";
 import { cn } from "@/lib/utils";
@@ -10,8 +11,9 @@ export const metadata = { title: "Callbacks" };
 /** Calls → Callbacks: promised call-backs, overdue first. Due ones also come up first in the Dialer. */
 export default async function CallbacksPage() {
   const user = await requirePermission("calls");
-  const all = user.isSuperAdmin || scopeFor(user, "calls", "view") === "all";
-  const rows = await db.callTarget.findMany({ where: { status: "callback", ...(all ? {} : { assigneeId: user.id }) }, include: { campaign: { select: { name: true } } }, orderBy: { callbackAt: "asc" } });
+  const team = user.isSuperAdmin || scopeFor(user, "calls", "view") === "all" ? undefined : isCallSupervisor(user) ? await callAgentScope(user) : [user.id];
+  const all = !team || team.length > 1;
+  const rows = await db.callTarget.findMany({ where: { status: "callback", ...(team ? { assigneeId: { in: team } } : {}) }, include: { campaign: { select: { name: true } } }, orderBy: { callbackAt: "asc" } });
   const agents = all ? new Map((await db.user.findMany({ where: { id: { in: rows.map((r) => r.assigneeId).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name])) : new Map();
   return (
     <>

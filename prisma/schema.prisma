@@ -1386,6 +1386,8 @@ model Shift {
   mode        String    @default("fixed")
   /// Fixed shifts: every N lates = 1 day's salary deducted (empty = the payroll setting).
   latesPerDay Int?
+  /// Fixed shifts only: also count time after the shift end as overtime (off = staying late adds nothing, like ResourceInn "fixed").
+  fixedOvertime Boolean @default(false)
   employees  Employee[]
 }
 
@@ -3336,4 +3338,43 @@ model ReportSchedule {
   lastSentAt  DateTime?
   createdById String?
   createdAt   DateTime  @default(now())
+}
+
+/// Recycle bin (Settings → Recycle bin): a full copy of every important record taken just before it is deleted,
+/// with the things removed along with it (one level of attached lists), kept 90 days so a Super Admin can restore it.
+model RecycleItem {
+  id            String    @id @default(cuid())
+  model         String
+  recordId      String
+  label         String
+  data          String    @db.LongText // @longtext
+  children      Int       @default(0)
+  deletedById   String?
+  deletedByName String?
+  deletedAt     DateTime  @default(now())
+  restoredAt    DateTime?
+  restoredById  String?
+
+  @@index([deletedAt])
+  @@index([model])
+  @@index([recordId])
+}
+
+/// Reports → HR: a report someone saved with its filters (and, for a custom report, its chosen columns).
+/// base = an HR report key (e.g. "joiners") or "custom" for one made in the report builder.
+model SavedReport {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  base      String
+  /// Filters as a query string (from=…&department=…).
+  query     String   @default("") @db.VarChar(2000)
+  /// Custom reports: JSON array of column keys in order.
+  columns   String?  @db.Text
+  /// Everyone who can open HR reports sees it in the library.
+  shared    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }

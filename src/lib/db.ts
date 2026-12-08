@@ -2,6 +2,7 @@ import { fixDbUrl } from "./db-url.mjs";
 import { PrismaClient } from "@prisma/client";
 import { forget } from "./memo";
 import { stampLeadWrite } from "./lead-hold-core";
+import { RECYCLED, keepBeforeDelete } from "./recycle";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
@@ -47,6 +48,8 @@ function createClient() {
           // Testing only: SIMULATE_DB_MS=30 adds that delay to every query, like a database on another server.
           if (SIMULATE_DB_MS) await new Promise((r) => setTimeout(r, SIMULATE_DB_MS));
           if (model === "Lead") await stampLeadWrite(base, operation, args as Parameters<typeof stampLeadWrite>[2]);
+          // Recycle bin: keep a copy of important records (and what is deleted with them) before they go.
+          if ((operation === "delete" || operation === "deleteMany") && RECYCLED[model]) await keepBeforeDelete(base, model, args as { where?: unknown });
           // Lead history: created / assigned / stage changes, whatever made them (form, bulk, rotation, API, sync).
           const result = model === "Lead" && ["create", "update", "updateMany"].includes(operation)
             ? await (await import("./lead-events")).withLeadEvents(base, operation, args as Parameters<typeof import("./lead-events").withLeadEvents>[2], () => query(args))

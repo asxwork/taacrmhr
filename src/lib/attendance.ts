@@ -13,7 +13,7 @@ export * from "./attendance-shared";
 // the employee's shift, holidays and approved leave. AttendanceDay rows only store HR overrides.
 // All dates are in company local time (see instrumentation.ts).
 
-type ShiftLike = { start: string; end: string; graceMin: number; halfDayMin: number; workDays: string; mode?: string | null };
+type ShiftLike = { start: string; end: string; graceMin: number; halfDayMin: number; workDays: string; mode?: string | null; fixedOvertime?: boolean | null };
 const FALLBACK_SHIFT: ShiftLike = { start: "09:00", end: "18:00", graceMin: 15, halfDayMin: 240, workDays: "1,2,3,4,5,6" };
 const OVERTIME_AFTER_MIN = 30;
 
@@ -33,6 +33,9 @@ export type DayResult = {
   exempt?: boolean;
   /** Minutes on break (Break Out → Back), already taken off workedMin. */
   breakMin?: number;
+  /** Time actually spent between first in and last out (minus breaks). Fixed shifts count only the part inside the shift
+   *  in workedMin, so this can be more than workedMin. */
+  stayMin?: number;
 };
 
 /** The single source of truth for what a day counts as. */
@@ -101,10 +104,15 @@ export function evaluateDay(input: {
     return { ...base, lateMin, status: isSameDay(day, now) ? (lateMin ? "late" : "present") : "missing" };
   }
   const earlyMin = checkOut < at(day, endMin - shift.graceMin) ? differenceInMinutes(end, checkOut) : 0;
-  const overtimeMin = differenceInMinutes(checkOut, end) > (input.policy?.overtimeAfterMin ?? OVERTIME_AFTER_MIN) ? differenceInMinutes(checkOut, end) : 0;
-  if (input.policy?.absentUnderMin && workedMin < input.policy.absentUnderMin && !input.leave) return { ...base, lateMin, earlyMin, status: "absent", note: base.note ?? "Too short to count (attendance policy)" };
-  const half = workedMin < shift.halfDayMin || input.leave?.halfDay;
-  return { ...base, lateMin, earlyMin, overtimeMin, status: half ? "half" : lateMin ? "late" : "present" };
+  // Fixed time: only the hours inside the shift count. Coming early or staying late adds nothing (unless the shift pays
+  // overtime), e.g. shift 11:00–20:00, in 10:30 out 21:15 = 9h counted.
+  const inside = Math.max(0, differenceInMinutes(checkOut < end ? checkOut : end, checkIn > start ? checkIn : start) - breakMin);
+  const after = differenceInMinutes(checkOut, end);
+  const overtimeMin = shift.fixedOvertime && after > (input.policy?.overtimeAfterMin ?? OVERTIME_AFTER_MIN) ? after : 0;
+  const counted = { workedMin: inside, stayMin: workedMin };
+  if (input.policy?.absentUnderMin && inside < input.policy.absentUnderMin && !input.leave) return { ...base, ...counted, lateMin, earlyMin, status: "absent", note: base.note ?? "Too short to count (attendance policy)" };
+  const half = inside < shift.halfDayMin || input.leave?.halfDay;
+  return { ...base, ...counted, lateMin, earlyMin, overtimeMin, status: half ? "half" : lateMin ? "late" : "present" };
 }
 
 /** Attendance for many employees over a date range, evaluated in memory from bulk queries. */

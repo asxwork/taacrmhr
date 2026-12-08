@@ -120,6 +120,7 @@ export const FEATURES = [
   { key: "hr-rewards", label: "Rewards", group: "HR", app: "hr", paths: ["/hr/payroll/rewards"], about: "Bonuses and rewards" },
   { key: "hr-banks", label: "Disbursement banks", group: "HR", app: "hr", paths: ["/hr/payroll/banks", "/hr/payroll/account-types"], about: "Banks and account types for salary transfer" },
   { key: "hr-reports", label: "HR reports", group: "HR", app: "hr", paths: ["/reports/hr"], about: "Employee, travel, expense, loan and payroll reports" },
+  { key: "hr-report-builder", label: "HR report builder", group: "HR", app: "hr", paths: ["/reports/hr/builder"], about: "Build your own employee reports by picking columns, filter them and save them" },
   { key: "hr-customfields", label: "Custom fields", group: "HR", app: "hr", paths: ["/hr/settings/custom-fields"], about: "Extra fields on employee profiles" },
   { key: "hr-import", label: "Import HR data", group: "HR", app: "hr", paths: ["/settings/hr-import"], about: "Bring employees and attendance in from spreadsheets" },
   { key: "hr-emailverify", label: "Email verification", group: "HR", app: "hr", paths: ["/hr/settings/email-verification"], about: "Check staff email addresses" },

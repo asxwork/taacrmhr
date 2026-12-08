@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { can, scopeFor } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { isCallSupervisor, outcome } from "@/lib/calls";
+import { callAgentScope, isCallSupervisor, outcome } from "@/lib/calls";
 import { rootBatch, secondRoundOf } from "@/lib/call-batch-report";
 
 const PK = 5 * 3_600_000;
@@ -21,7 +21,8 @@ export async function GET(req: Request) {
   const user = await getCurrentUser();
   if (!user || !can(user, "calls", "view")) return new Response("Forbidden", { status: 403 });
   const sp = new URL(req.url).searchParams;
-  const all = user.isSuperAdmin || scopeFor(user, "calls", "view") === "all" || isCallSupervisor(user);
+  const team = user.isSuperAdmin || scopeFor(user, "calls", "view") === "all" ? undefined : isCallSupervisor(user) ? await callAgentScope(user) : [user.id];
+  const all = !team;
   const day = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
   const from = day(sp.get("from")), to = day(sp.get("to")) ?? from;
   const everyDate = sp.get("all") === "1" || !from;
@@ -33,14 +34,14 @@ export async function GET(req: Request) {
   if (sp.get("batch")) {
     const root = await rootBatch(sp.get("batch")!);
     if (!root) return new Response("Batch not found", { status: 404 });
-    if (!all && root.assigneeId !== user.id) return new Response("Forbidden", { status: 403 });
+    if (team && !team.includes(root.assigneeId ?? "")) return new Response("Forbidden", { status: 403 });
     const r2 = await secondRoundOf(root);
     batchIds = [root.id, ...(r2 ? [r2.id] : [])];
     batchName = root.name;
   }
   const where: Prisma.CallLogWhereInput = {
     ...(everyDate ? {} : { startedAt: { gte: new Date(Date.parse(`${from}T00:00:00Z`) - PK), lt: new Date(Date.parse(`${to}T00:00:00Z`) - PK + 86_400_000) } }),
-    ...(all ? (sp.get("agent") ? { agentId: sp.get("agent")! } : {}) : { agentId: user.id }),
+    ...(team ? { agentId: sp.get("agent") && team.includes(sp.get("agent")!) ? sp.get("agent")! : { in: team } } : sp.get("agent") ? { agentId: sp.get("agent")! } : {}),
     ...(campaignId ? { campaignId } : {}),
     ...(batchIds ? { target: { batchId: { in: batchIds } } } : {}),
     ...(sp.get("outcome") ? { outcome: sp.get("outcome")! } : {}),
@@ -89,7 +90,7 @@ export async function GET(req: Request) {
 
   // Where each number stands (campaign or batch).
   if (batchIds || campaignId) {
-    const targets = await db.callTarget.findMany({ where: { ...(batchIds ? { batchId: { in: batchIds } } : { campaignId: campaignId! }), ...(all ? {} : { assigneeId: user.id }) }, orderBy: [{ position: { sort: "asc", nulls: "last" } }], take: 100_000, select: { name: true, phone: true, status: true, outcome: true, round: true, attempts: true, lastCalledAt: true, assigneeId: true, batchId: true, leadId: true, notes: true } });
+    const targets = await db.callTarget.findMany({ where: { ...(batchIds ? { batchId: { in: batchIds } } : { campaignId: campaignId! }), ...(team ? { assigneeId: { in: team } } : {}) }, orderBy: [{ position: { sort: "asc", nulls: "last" } }], take: 100_000, select: { name: true, phone: true, status: true, outcome: true, round: true, attempts: true, lastCalledAt: true, assigneeId: true, batchId: true, leadId: true, notes: true } });
     const more = await db.user.findMany({ where: { id: { in: [...new Set(targets.map((t) => t.assigneeId).filter((x): x is string => !!x && !uName.has(x)))] } }, select: { id: true, name: true } });
     for (const u of more) uName.set(u.id, u.name);
     const moreB = await db.callBatch.findMany({ where: { id: { in: [...new Set(targets.map((t) => t.batchId).filter((x): x is string => !!x && !bName.has(x)))] } }, select: { id: true, name: true } });

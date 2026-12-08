@@ -108,8 +108,8 @@ export const APPS: AppDef[] = [
         items: [
           { href: "/inventory", label: "Listings", icon: "building", module: "inventory.units" },
           { href: "/inventory?tab=projects", label: "Projects", icon: "landmark", module: "inventory.projects" },
-          { href: "/inventory?tab=developers", label: "Developers", icon: "building", module: "inventory.units" },
-          { href: "/inventory?tab=areas", label: "Areas", icon: "map", module: "inventory.units" },
+          { href: "/inventory?tab=developers", label: "Developers", icon: "building", module: "inventory.projects" },
+          { href: "/inventory?tab=areas", label: "Areas", icon: "map", module: "inventory.projects" },
         ],
       },
       {
@@ -354,6 +354,7 @@ export const APPS: AppDef[] = [
         label: "Reports", icon: "pie",
         items: [
           { href: "/reports/hr", label: "All Reports", icon: "pie", module: "reports.hr" },
+          { href: "/reports/hr/builder", label: "Build a report", icon: "plus", module: "reports.hr" },
           sub("Generate Reports", [
             { href: "/reports/hr/employees", label: "Employee Reports", icon: "file", module: "reports.hr" },
             { href: "/reports/hr/headcount", label: "Headcount", icon: "file", module: "reports.hr" },
@@ -659,6 +660,7 @@ export const APPS: AppDef[] = [
           { href: "/settings/audit", label: "Activity Log", icon: "history", module: "settings.audit" },
           { href: "/settings/health", label: "System health", icon: "gauge", superAdmin: true },
           { href: "/settings/backup", label: "Backup", icon: "archive", superAdmin: true },
+          { href: "/settings/recycle-bin", label: "Recycle bin", icon: "archive", superAdmin: true },
           { href: "/settings/developer", label: "Developer resources", icon: "plug", module: "settings.company" },
         ],
       },

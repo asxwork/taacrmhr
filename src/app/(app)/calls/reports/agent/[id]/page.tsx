@@ -1,15 +1,15 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "@/components/link";
 import { format, startOfMonth } from "date-fns";
-import { History } from "lucide-react";
+import { Download, History } from "lucide-react";
 import { requirePermission } from "@/lib/permissions";
-import { isCallSupervisor, outcome } from "@/lib/calls";
+import { callAgentScope, isCallSupervisor, outcome } from "@/lib/calls";
 import { db } from "@/lib/db";
-import { personReport } from "@/lib/call-agent-report";
+import { agentsDetailed, dailyTrend, personReport } from "@/lib/call-agent-report";
 import { fmtPhone } from "@/lib/crm-shared";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { DrillTiles } from "@/components/drill-tiles";
-import { BarList } from "@/components/charts";
+import { BarList, ColumnChart } from "@/components/charts";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { HourChart } from "@/components/calls/day-report";
 
@@ -21,7 +21,8 @@ export default async function AgentReport({ params, searchParams }: { params: Pr
   const viewer = await requirePermission("calls");
   const { id } = await params;
   const supervisor = isCallSupervisor(viewer);
-  if (!supervisor && id !== viewer.id) redirect(`/calls/reports/agent/${viewer.id}`);
+  const scope = supervisor ? await callAgentScope(viewer) : [viewer.id];
+  if (scope && !scope.includes(id)) redirect(`/calls/reports/agent/${viewer.id}`);
   const agent = await db.user.findUnique({ where: { id }, select: { id: true, name: true, title: true } });
   if (!agent) notFound();
   const sp = await searchParams;
@@ -33,7 +34,11 @@ export default async function AgentReport({ params, searchParams }: { params: Pr
   const usedIds = (await db.callLog.groupBy({ by: ["campaignId"], where: { agentId: id } })).map((g) => g.campaignId).filter((x): x is string => !!x);
   const campaignList = await db.callCampaign.findMany({ where: { id: { in: usedIds } }, orderBy: { createdAt: "desc" }, select: { id: true, name: true } });
   const campaignId = sp.campaign && campaignList.some((c) => c.id === sp.campaign) ? sp.campaign : undefined;
-  const r = await personReport(id, from, end, { campaignId });
+  const [r, trend, team] = await Promise.all([personReport(id, from, end, { campaignId }), dailyTrend(from, end, { agentId: id, campaignId }), agentsDetailed(from, end, { campaignId, agentIds: scope })]);
+  // How this agent compares with the average agent in the same view (their team, or everyone).
+  const others = team.rows.length || 1;
+  const avg = { calls: Math.round(team.total.calls / others), perDay: Math.round(team.rows.reduce((s, x) => s + x.perDay, 0) / others), reachPct: team.total.reachPct, interested: Math.round(team.total.interested / others), talkMin: Math.round(team.total.talkMin / others) };
+  const rank = team.rows.findIndex((x) => x.id === id) + 1;
   const t = r.total;
   const qs = (extra: Record<string, string>) => new URLSearchParams({ from: range.from, to: range.to, ...(campaignId ? { campaign: campaignId } : {}), ...extra }).toString();
 
@@ -51,6 +56,7 @@ export default async function AgentReport({ params, searchParams }: { params: Pr
               </select>
             </AutoFilterForm>
             <Link href={`/calls/history?${qs({ agent: id })}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm hover:bg-canvas"><History className="size-4" /> Every call</Link>
+            <a href={`/api/export/calls?${qs({ agent: id })}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm hover:bg-canvas"><Download className="size-4" /> Excel</a>
           </div>
         } />
       {supervisor && <p className="-mt-4 mb-5 text-sm"><Link href={`/calls/reports?tab=agents&${qs({})}`} className="text-muted hover:text-ink hover:underline">← All agents</Link></p>}
@@ -64,6 +70,24 @@ export default async function AgentReport({ params, searchParams }: { params: Pr
       ]} />
       {t.calls + t.whatsapp === 0 ? <Card><EmptyState title="No calls in this period" description="Change the dates or the campaign." /></Card> : (
         <>
+          {team.rows.length > 1 && (
+            <Card className="mb-6 p-5">
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-sm font-semibold">Compared with the average agent</h2>{rank > 0 && <span className="text-xs text-muted">Rank <b className="text-ink">#{rank}</b> of {team.rows.length} by calls</span>}</div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                {([["Calls", t.calls, avg.calls, ""], ["Calls a day", t.perDay, avg.perDay, ""], ["Connected", t.reachPct, avg.reachPct, "%"], ["Interested", t.interested, avg.interested, ""], ["Talk", t.talkMin, avg.talkMin, " min"]] as const).map(([l, me, a, u]) => {
+                  const diff = a ? Math.round(((me - a) / a) * 100) : 0;
+                  return (
+                    <div key={l} className="rounded-lg border border-line p-3">
+                      <p className="text-xs text-muted">{l}</p>
+                      <p className="text-lg font-semibold tabular-nums">{me}{u}</p>
+                      <p className={diff > 0 ? "text-xs font-medium text-emerald-600" : diff < 0 ? "text-xs font-medium text-red-600" : "text-xs text-muted"}>{diff > 0 ? "▲" : diff < 0 ? "▼" : "="} {Math.abs(diff)}% vs avg {a}{u}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          )}
+          <Card className="mb-6 p-5"><h2 className="mb-3 text-sm font-semibold">Calls per day</h2><ColumnChart unit="calls" data={trend.map((d) => ({ label: format(new Date(`${d.date}T12:00:00`), "EEE d MMM"), short: format(new Date(`${d.date}T12:00:00`), "d"), value: d.calls }))} /></Card>
           <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
             <Card className="p-5 lg:col-span-2"><h2 className="mb-3 text-sm font-semibold">Calls by hour</h2><HourChart hours={r.hours} /></Card>
             <Card className="p-5"><h2 className="mb-3 text-sm font-semibold">Outcomes</h2><BarList rows={r.outcomes.map((o) => ({ name: o.label, value: o.n, display: String(o.n) }))} /></Card>
