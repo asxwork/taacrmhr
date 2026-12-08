@@ -35,6 +35,7 @@ import { FeatureOff } from "@/components/feature-off";
 import { MainWidth } from "@/components/main-width";
 import { fileUrl } from "@/lib/files";
 import { PostPopup } from "@/components/marketing/post-popup";
+import { needsTerms, termsSettings } from "@/lib/terms";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -76,6 +77,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (needs2fa && (h.get("x-pathname") ?? "") !== "/profile/security") redirect("/profile/security");
   // Password given from a format (Settings → Users): choose your own first.
   if (!needs2fa && !user.viewAs && user.mustChangePassword && (h.get("x-pathname") ?? "") !== "/me") redirect("/me?password=change");
+  // Company terms (HR → Settings → Terms on first login): accepted once per version, before anything else.
+  if (!needs2fa && !user.mustChangePassword && !off.has("hr-terms") && needsTerms(user, await termsSettings())) redirect("/accept-terms");
   // Section tabs (CRM: Leads / Deals / Calls / Contacts / Inventory / Reports), filtered by permission and features.
   const tabAllowed = (t: SectionTab) => (!t.module || can(user, t.module, t.action ?? "view")) && (!t.superAdmin || user.isSuperAdmin) && (!t.callSupervisor || isCallSupervisor(user)) && !featureForPath(t.href, off);
   // Every page with where it lives (App › Section › Sub-menu), for search and the back links. The same name in two

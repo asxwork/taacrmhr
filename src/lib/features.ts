@@ -139,6 +139,7 @@ export const FEATURES = [
   { key: "kudos-board", label: "Kudos leaderboard", group: "HR", app: "hr", paths: [], about: "Top kudos receivers of the month on My Space home" },
   { key: "celebrations", label: "Birthdays & anniversaries", group: "HR", app: "hr", paths: [], about: "This week's birthdays and work anniversaries on My Space home, with Send wishes" },
   { key: "me-requests", label: "Request tracker", group: "HR", app: "hr", paths: ["/me/requests"], about: "Employees see each request's approval steps, who it's waiting on and for how long" },
+  { key: "hr-terms", label: "Terms on first login", group: "HR", app: "hr", paths: ["/hr/settings/terms"], about: "Everyone accepts the company terms before using AMS (asked again when HR updates them); who accepted, when and from which IP" },
   { key: "doc-requests", label: "Document requests", group: "HR", app: "hr", paths: ["/hr/document-requests"], about: "Employees ask HR for a document in My Space (salary certificate, letter, payslip); HR sends the file back" },
   { key: "esign", label: "E-signature on letters & documents", group: "HR", app: "hr", paths: ["/me/documents/sign"], about: "HR asks employees to sign letters and documents; they sign in My Space → HR documents" },
   { key: "feed-receipts", label: "Announcement read receipts", group: "HR", app: "hr", paths: [], about: "Who has seen each announcement, Must confirm (Got it) and reminders to those who haven't" },

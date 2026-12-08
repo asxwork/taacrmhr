@@ -383,6 +383,7 @@ export const APPS: AppDef[] = [
           ], "sliders"),
           sub("Templates", [
             { href: "/hr/settings/notification-templates", label: "Notification", icon: "bell", module: "settings.company" },
+            { href: "/hr/settings/terms", label: "Terms on first login", icon: "file", module: "settings.company" },
           ], "layout"),
         ],
       },

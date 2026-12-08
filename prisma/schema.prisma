@@ -86,6 +86,10 @@ model User {
   totpEnabled Boolean @default(false)
   /// One-time backup codes for a lost phone (encrypted, comma-separated; each works once).
   totpRecovery String? @db.Text // @text
+  /// Company terms (HR → Settings → Terms on first login): which version this person accepted, when and from where.
+  termsVersion    Int?
+  termsAcceptedAt DateTime?
+  termsIp         String?
 }
 
 model Role {
