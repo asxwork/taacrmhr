@@ -8,7 +8,7 @@ import { REPORT_TYPES, reportTable, type ReportType } from "@/lib/payroll-report
 import { cn } from "@/lib/utils";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { AutoFilterForm } from "@/components/auto-filter-form";
-import { ReportTable } from "@/components/hr/report-table";
+import { SheetView } from "@/components/sheet-view";
 
 export const metadata = { title: "Payroll Reports" };
 
@@ -41,7 +41,7 @@ export default async function PayrollReports({ searchParams }: { searchParams: P
             </div>
             <a href={`/api/payroll/export?type=${type}&month=${month}`} className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm hover:bg-surface"><Download className="size-4" /> Download CSV</a>
           </div>
-          <Card className="overflow-x-auto">{table && <ReportTable head={table.head} rows={table.rows} />}</Card>
+          {table && <SheetView title={`Payroll ${type} ${month}`} head={table.head} rows={table.rows} />}
         </>
       )}
     </>

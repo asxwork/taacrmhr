@@ -1,15 +1,14 @@
 import Link from "@/components/link";
 import { notFound, redirect } from "next/navigation";
 import { addDays, format, startOfDay, startOfMonth } from "date-fns";
-import { Download } from "lucide-react";
 import { requirePermission } from "@/lib/permissions";
 import { employeeWhere } from "@/lib/hr";
 import { HR_REPORTS, HR_REPORT_GROUPS, hrTable, isPayrollReport, type HrReport } from "@/lib/hr-report-tables";
 import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
-import { Card, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import { AutoFilterForm } from "@/components/auto-filter-form";
-import { ReportTable } from "@/components/hr/report-table";
+import { SheetView } from "@/components/sheet-view";
 
 export const metadata = { title: "HR Reports" };
 
@@ -54,9 +53,8 @@ export default async function HrReportPage({ params, searchParams }: { params: P
             <input type="date" name="to" defaultValue={range.to} className="input h-9 min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="To" />
           </AutoFilterForm>
         )}
-        <a href={`/api/hr/export?type=${type}${def.dated ? `&from=${range.from}&to=${range.to}` : ""}`} className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm hover:bg-surface"><Download className="size-4" /> Download CSV</a>
       </div>
-      <Card className="overflow-x-auto"><ReportTable head={table.head} rows={table.rows} empty="Nothing to show." /></Card>
+      <SheetView title={def.label} head={table.head} rows={table.rows} empty="Nothing to show for these dates." />
     </>
   );
 }
