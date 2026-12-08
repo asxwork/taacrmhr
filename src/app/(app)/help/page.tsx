@@ -19,7 +19,8 @@ const GROUPS: Record<string, string> = { start: "Getting started", crm: "CRM", c
 export default async function HelpPage({ searchParams }: { searchParams: Promise<{ g?: string }> }) {
   const user = await requireUser();
   const group = GROUPS[(await searchParams).g ?? ""];
-  const mine = visibleTutorials(user);
+  const off = await disabledFeatures();
+  const mine = visibleTutorials(user, off);
   const shown = group ? mine.filter((t) => t.group === group) : mine;
   const dir = path.join(process.cwd(), "public", "tutorials");
   const video = await stat(path.join(dir, "ams-tour.mp4")).then(() => "/tutorials/ams-tour.mp4").catch(() => null);
@@ -34,7 +35,7 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
     ranges = sorted.map((c, i) => [c, sorted[i + 1]?.start ?? Number.MAX_SAFE_INTEGER] as const).filter(([c]) => keys.has(c.key)).map(([c, end]) => [c.start, end]);
     chapters = chapters.filter((c) => keys.has(c.key));
   }
-  const quizOn = !(await disabledFeatures()).has("tutorial-quiz");
+  const quizOn = !off.has("tutorial-quiz");
   const passed = quizOn ? (await db.tutorialQuiz.findMany({ where: { userId: user.id, passedAt: { not: null } }, select: { key: true } })).map((q) => q.key) : null;
   const done = passed ? shown.filter((t) => passed.includes(t.key)).length : 0;
   return (

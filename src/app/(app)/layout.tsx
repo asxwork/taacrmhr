@@ -98,7 +98,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {!user.viewAs && <NotificationPulse unread={unread[0]} chat={unread[2]} />}
       <Suspense><ListMemory /></Suspense>
       {/* "?" help button: the guide for the page you're on, from the sections you use. */}
-      <PageHelp items={visibleTutorials(user).filter((t) => t.href || t.paths?.length).map((t) => ({ key: t.key, title: t.title, summary: t.summary, paths: [...(t.href ? [t.href] : []), ...(t.paths ?? [])], video: videos[t.key] ? videoUrl(t.key, versions[t.key]) : undefined }))} />
+      <PageHelp items={visibleTutorials(user, off).filter((t) => t.href || t.paths?.length).map((t) => ({ key: t.key, title: t.title, summary: t.summary, paths: [...(t.href ? [t.href] : []), ...(t.paths ?? [])], video: videos[t.key] ? videoUrl(t.key, versions[t.key]) : undefined }))} />
       <Sidebar
         apps={apps}
         initialApp={current.key as AppKey}
