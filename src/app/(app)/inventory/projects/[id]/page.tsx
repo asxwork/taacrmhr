@@ -1,7 +1,16 @@
 import Link from "@/components/link";
 import { ListLink } from "@/components/list-memory";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Layers, Pencil, Plus, Rows3 } from "lucide-react";
+import { ArrowLeft, FileText, Layers, Pencil, Plus, Rows3, Sparkles, Trash2, UserCog } from "lucide-react";
+import { format } from "date-fns";
+import { fileUrl } from "@/lib/files";
+import { PROJECT_FILE_KINDS } from "@/lib/inventory-shared";
+import { summaryAiOn } from "@/lib/project-summary";
+import { disabledFeatures } from "@/lib/features";
+import { ActionForm, SubmitButton } from "@/components/action-form";
+import { CopyButton } from "@/components/copy-button";
+import { ConfirmButton } from "@/components/confirm-button";
+import { deleteProjectFile, remakeProjectSummary, saveProjectSummary, setProjectManager, uploadProjectFile } from "../../project-actions";
 import { db } from "@/lib/db";
 import { can, requirePermission, scopeWhere } from "@/lib/permissions";
 import { color, fmtPKR } from "@/lib/crm";
@@ -15,7 +24,8 @@ import { PhotoManager } from "@/components/photo-manager";
 
 export const metadata = { title: "Project" };
 
-type SP = { edit?: string; blocks?: string; bulk?: string; add?: string; status?: string; photo?: string };
+type SP = { edit?: string; blocks?: string; bulk?: string; add?: string; status?: string; photo?: string; summary?: string };
+const fileInput = "block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-navy-900 file:px-3 file:py-1.5 file:text-white";
 
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   const user = await requirePermission("inventory.projects");
@@ -25,9 +35,14 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     include: {
       blocks: { orderBy: { sortOrder: "asc" }, include: { units: { where: { listingType: "project" }, orderBy: { unitNo: "asc" } } } },
       images: { orderBy: { sortOrder: "asc" } },
+      files: { orderBy: { createdAt: "desc" } },
     },
   });
   if (!project) notFound();
+  // Projects managers to choose from: people with the Projects Manager role (plus whoever is set now).
+  const managers = await db.user.findMany({ where: { active: true, OR: [{ roles: { some: { role: { name: "Projects Manager" } } } }, ...(project.managerId ? [{ id: project.managerId }] : [])] }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const manager = managers.find((m) => m.id === project.managerId);
+  const filesOn = !(await disabledFeatures()).has("inv-projectfiles");
 
   const path = `/inventory/projects/${id}`;
   const canEdit = can(user, "inventory.projects", "edit");
@@ -64,7 +79,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             <Badge tone={project.status === "active" ? "green" : "neutral"}>{project.status}</Badge>
           </div>
           <p className="mt-1 text-sm text-muted">
-            {[project.location, project.city].filter(Boolean).join(", ")}{project.developer ? ` · ${project.developer}` : ""} · <span className="capitalize">{project.kind}</span>
+            {[project.location, project.city].filter(Boolean).join(", ")}{project.developer ? ` · ${project.developer}` : ""} · <span className="capitalize">{project.kind}</span>{project.possession ? ` · possession ${project.possession}` : ""}{manager ? ` · managed by ${manager.name}` : ""}
           </p>
           {project.planDownPct != null && (
             <p className="mt-1 text-sm">
@@ -97,6 +112,76 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         ))}
       </div>
 
+      {filesOn && <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <Card className="overflow-hidden">
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+            <Sparkles className="size-4 text-gold-500" />
+            <h2 className="font-medium">Project summary</h2>
+            {project.summaryAt && <span className="text-xs text-muted">{project.summaryBy === "manual" ? "edited" : project.summaryBy === "ai" ? "read from the files" : "made from the files' text"} · {format(project.summaryAt, "d MMM yyyy")}</span>}
+            <span className="flex-1" />
+            {project.summary && <CopyButton text={project.summary} label="Copy for WhatsApp" />}
+            {canEdit && <LinkButton href={`${path}?summary=1`} variant="secondary" scroll={false}><Pencil className="size-4" /> Edit</LinkButton>}
+          </div>
+          {project.summary ? (
+            <div className="whitespace-pre-line p-4 text-sm leading-relaxed">{project.summary.replace(/\*/g, "")}</div>
+          ) : (
+            <EmptyState title="No summary yet" description="Upload the brochure and payment plan on the right; the summary is made from them automatically." />
+          )}
+          {canEdit && project.files.some((f) => ["brochure", "payment_plan", "price_list"].includes(f.kind)) && (
+            <ActionForm action={remakeProjectSummary} className="border-t border-line px-4 py-2.5">
+              <input type="hidden" name="projectId" value={id} />
+              <SubmitButton variant="secondary" className="h-8 text-xs" pendingText="Reading the files…"><Sparkles className="size-3.5" /> Make the summary again from the files</SubmitButton>
+              {!summaryAiOn() && <span className="ml-2 text-xs text-muted">Tip: with a Claude key on the server, pictures and tables in the brochure are read too.</span>}
+            </ActionForm>
+          )}
+        </Card>
+        <div className="space-y-4">
+          <Card className="overflow-hidden">
+            <h2 className="flex items-center gap-2 border-b border-line px-4 py-3 font-medium"><FileText className="size-4 text-muted" /> Project files <span className="text-sm font-normal text-muted">({project.files.length})</span></h2>
+            {project.files.length === 0 ? <p className="px-4 py-3 text-sm text-muted">No files yet.</p> : (
+              <ul className="max-h-80 divide-y divide-line overflow-y-auto">
+                {project.files.map((f) => (
+                  <li key={f.id} className="flex items-center gap-2 px-4 py-2 text-sm">
+                    <span className="min-w-0 flex-1">
+                      <a href={fileUrl(f.path)} target="_blank" rel="noreferrer" className="block truncate font-medium hover:underline">{f.title}</a>
+                      <span className="block text-xs text-muted">{PROJECT_FILE_KINDS.find((k) => k.value === f.kind)?.label ?? "Other"} · {(f.size / 1_000_000).toFixed(1)} MB · {format(f.createdAt, "d MMM yyyy")}</span>
+                    </span>
+                    {canEdit && (
+                      <form><input type="hidden" name="id" value={f.id} /><ConfirmButton formAction={deleteProjectFile} message={`Delete ${f.title}?`} title="Delete file" className="rounded-md p-1 text-muted hover:bg-canvas hover:text-red-600"><Trash2 className="size-4" /></ConfirmButton></form>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {canEdit && (
+              <ActionForm action={uploadProjectFile} className="space-y-2 border-t border-line p-4">
+                <input type="hidden" name="projectId" value={id} />
+                <div className="grid grid-cols-2 gap-2">
+                  <select name="kind" className="input" aria-label="File type">{PROJECT_FILE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}</select>
+                  <input name="title" className="input" placeholder="Title (optional)" aria-label="Title" />
+                </div>
+                <input name="file" type="file" multiple required accept="application/pdf,image/jpeg,image/png,image/webp" className={fileInput} aria-label="Files" />
+                <SubmitButton pendingText="Uploading…">Upload</SubmitButton>
+              </ActionForm>
+            )}
+          </Card>
+          <Card className="p-4">
+            <p className="mb-2 flex items-center gap-2 text-sm font-medium"><UserCog className="size-4 text-muted" /> Projects manager</p>
+            {canEdit ? (
+              <form action={setProjectManager} className="flex gap-2">
+                <input type="hidden" name="projectId" value={id} />
+                <select name="managerId" defaultValue={project.managerId ?? ""} className="input flex-1" aria-label="Projects manager">
+                  <option value="">— Nobody —</option>
+                  {managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+                <button className="rounded-lg border border-line px-3 text-sm hover:bg-canvas">Save</button>
+              </form>
+            ) : <p className="text-sm">{manager?.name ?? "Nobody yet"}</p>}
+            {canEdit && managers.length === 0 && <p className="mt-2 text-xs text-muted">Give someone the “Projects Manager” role in Settings → Access permissions to choose them here.</p>}
+          </Card>
+        </div>
+      </div>}
+
       {(project.images.length > 0 || canEdit) && (
         <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="space-y-3">
@@ -112,7 +197,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
               remove={deleteProjectImage}
             />
           </div>
-          {project.description && <Card className="h-fit whitespace-pre-line p-5 text-sm">{project.description}</Card>}
+          {project.description && project.description !== project.summary && <Card className="h-fit whitespace-pre-line p-5 text-sm">{project.description}</Card>}
         </div>
       )}
 
@@ -175,6 +260,16 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       {sp.edit && canEdit && (
         <Drawer title="Edit project" closeHref={path}>
           <ProjectForm project={project} cancelHref={path} developers={await developerNames()} />
+        </Drawer>
+      )}
+      {sp.summary && canEdit && (
+        <Drawer title="Edit project summary" closeHref={path}>
+          <ActionForm action={saveProjectSummary} className="space-y-3" successHref={path}>
+            <input type="hidden" name="projectId" value={id} />
+            <textarea name="summary" rows={22} defaultValue={project.summary ?? ""} className="input font-mono text-xs" aria-label="Summary" />
+            <p className="text-xs text-muted">Words between *stars* show in bold on WhatsApp. An edited summary isn&apos;t replaced by new uploads; press “Make the summary again” to replace it.</p>
+            <SubmitButton>Save summary</SubmitButton>
+          </ActionForm>
         </Drawer>
       )}
       {sp.blocks && canEdit && (

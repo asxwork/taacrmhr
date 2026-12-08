@@ -91,3 +91,19 @@ export async function grantMySpace() {
   await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
   return added;
 }
+
+/** The Projects Manager role (Dec 2026): created once from its ready-made preset; admins assign it to people. */
+export async function ensureProjectsManagerRole() {
+  const flag = "roles.projectsManager.v1";
+  if (await db.setting.findUnique({ where: { key: flag } })) return 0;
+  if (!(await db.role.count())) return 0;
+  const { ROLE_PRESETS, presetRows } = await import("./role-presets");
+  const preset = ROLE_PRESETS.find((p) => p.key === "projects")!;
+  let made = 0;
+  if (!(await db.role.findUnique({ where: { name: preset.name } }))) {
+    await db.role.create({ data: { name: preset.name, description: preset.description, permissions: { create: presetRows(preset) } } });
+    made = 1;
+  }
+  await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
+  return made;
+}

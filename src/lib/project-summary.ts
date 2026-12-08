@@ -1,0 +1,189 @@
+// Project summary made from the uploaded brochure and payment plan (Inventory → Projects → Files). With
+// ANTHROPIC_API_KEY on the server, Claude reads the files themselves (pictures and tables included); without it the
+// files' text is read here (PDF text, or OCR of pictures) and the facts are picked out with simple rules.
+// Either way the summary can be edited by hand afterwards. Server only.
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { readFile } from "node:fs/promises";
+import { db } from "./db";
+import { previewOf, resolveUpload } from "./files";
+import { readBillText } from "./bill-ocr-server";
+
+export const SUMMARY_KINDS = ["brochure", "payment_plan", "price_list"] as const;
+
+const Facts = z.object({
+  overview: z.string().describe("2-3 plain sentences: what the project is, where, by whom, and who it suits."),
+  location: z.string().describe("Area / society and city, e.g. 'DHA Phase 8, Karachi'. Empty if not given."),
+  developer: z.string().describe("Developer / builder name. Empty if not given."),
+  kind: z.string().describe("residential, commercial or mixed."),
+  unitTypes: z.array(z.object({
+    type: z.string().describe("e.g. '2 bed apartment', 'Shop', '125 sq yd plot'"),
+    size: z.string().describe("Size with unit, e.g. '1,150 sq ft'. Empty if not given."),
+    price: z.string().describe("Total price as written, e.g. 'PKR 1.85 crore'. Empty if not given."),
+  })).describe("Every unit / plot type offered, with size and price if listed."),
+  amenities: z.array(z.string()).describe("Amenities and facilities, short phrases."),
+  highlights: z.array(z.string()).describe("3-6 selling points an agent can say on a call, short and factual."),
+  possession: z.string().describe("Possession / handover date or period, e.g. 'December 2028' or '4 years'. Empty if not given."),
+  downPaymentPct: z.number().describe("Down payment / booking % of the price. 0 if not given."),
+  installments: z.number().describe("Number of installments. 0 if not given."),
+  frequency: z.string().describe("monthly, quarterly or biannual; empty if not given."),
+  possessionPct: z.number().describe("% paid on possession. 0 if not given."),
+  planDuration: z.string().describe("How long the plan runs, e.g. '3 years'. Empty if not given."),
+  planNotes: z.string().describe("Other plan details: balloon payments, discounts for full payment, charges. Empty if none."),
+  priceFrom: z.number().describe("Lowest total price in PKR as a plain number (1.85 crore = 18500000). 0 if not given."),
+});
+export type ProjectFacts = z.infer<typeof Facts>;
+
+const IMG = ["image/jpeg", "image/png", "image/webp"] as const;
+const mediaOf = (p: string) => (/\.pdf$/i.test(p) ? "application/pdf" : /\.png$/i.test(p) ? "image/png" : /\.webp$/i.test(p) ? "image/webp" : /\.jpe?g$/i.test(p) ? "image/jpeg" : null);
+
+/** Reads and keeps one file's text (PDF text, or OCR of a picture / picture-only PDF). */
+export async function readProjectFileText(fileId: string) {
+  const f = await db.projectFile.findUnique({ where: { id: fileId } });
+  if (!f) return "";
+  const abs = resolveUpload(f.path);
+  const buf = abs ? await readFile(abs).catch(() => null) : null;
+  if (!buf) return "";
+  const pdf = /\.pdf$/i.test(f.path);
+  const text = mediaOf(f.path) ? await readBillText(buf, { pdf, previewPath: pdf ? resolveUpload(previewOf(f.path)) : null }) : "";
+  await db.projectFile.update({ where: { id: f.id }, data: { text } });
+  return text;
+}
+
+async function factsByClaude(files: { kind: string; title: string; path: string }[]): Promise<ProjectFacts | null> {
+  const content: Anthropic.ContentBlockParam[] = [];
+  let bytes = 0;
+  for (const f of files) {
+    const media = mediaOf(f.path);
+    const abs = resolveUpload(f.path);
+    const buf = media && abs ? await readFile(abs).catch(() => null) : null;
+    if (!buf || bytes + buf.length > 24_000_000) continue;
+    bytes += buf.length;
+    const data = buf.toString("base64");
+    content.push({ type: "text", text: `File: ${f.title} (${f.kind.replace("_", " ")})` });
+    content.push(media === "application/pdf"
+      ? { type: "document", source: { type: "base64", media_type: "application/pdf", data } }
+      : { type: "image", source: { type: "base64", media_type: media as (typeof IMG)[number], data } });
+  }
+  if (!content.length) return null;
+  content.push({ type: "text", text: "These are a real-estate project's brochure and payment plan from Pakistan (prices in PKR; lakh = 100,000, crore = 10,000,000). Read them and give the project's facts for the sales team. Only use what the files say; leave a field empty or 0 when it isn't there." });
+  const client = new Anthropic();
+  const response = await client.messages.parse({
+    model: "claude-opus-5-5",
+    max_tokens: 16000,
+    output_config: { effort: "low", format: zodOutputFormat(Facts) },
+    messages: [{ role: "user", content }],
+  });
+  if (response.stop_reason === "refusal") return null;
+  return response.parsed_output ?? null;
+}
+
+// ─── Without Claude: rules over the files' text ──────────────────────────────
+
+const AMENITY_WORDS = ["mosque", "masjid", "park", "gym", "pool", "school", "hospital", "clinic", "security", "gated", "cctv", "parking", "lift", "elevator", "community", "play area", "kids", "mall", "cinema", "food court", "backup", "generator", "water", "jogging", "club", "sauna", "spa", "reception", "lobby", "rooftop", "garden", "solar", "fire"];
+const pct = (t: string, re: RegExp) => { const m = t.match(re); const n = m ? Number(m[1]) : 0; return n > 0 && n <= 100 ? n : 0; };
+const uniq = (a: string[]) => [...new Map(a.map((x) => [x.toLowerCase(), x])).values()];
+
+/** PKR amount from "1.85 crore", "85 lac", "Rs. 12,500,000". */
+function rupees(num: string, unit?: string) {
+  const n = Number(num.replace(/,/g, ""));
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  const u = (unit ?? "").toLowerCase();
+  return Math.round(u.startsWith("cr") ? n * 1e7 : u.startsWith("la") ? n * 1e5 : u.startsWith("mil") ? n * 1e6 : n);
+}
+
+export function factsFromText(text: string, base: { location?: string | null; developer?: string | null; kind?: string } = {}): ProjectFacts {
+  const t = text.replace(/\r/g, "");
+  const lines = t.split("\n").map((l) => l.trim()).filter(Boolean);
+  const down = pct(t, /(\d{1,2}(?:\.\d+)?)\s*%\s*(?:down|booking|advance)/i) || pct(t, /(?:down\s*payment|booking)[^\d%]{0,25}(\d{1,2}(?:\.\d+)?)\s*%/i);
+  const poss = pct(t, /(\d{1,2}(?:\.\d+)?)\s*%\s*(?:on|at)\s*possession/i) || pct(t, /possession[^\d%]{0,25}(\d{1,2}(?:\.\d+)?)\s*%/i);
+  const inst = t.match(/(\d{1,3})\s*(monthly|quarterly|half[- ]?yearly|bi-?annual|six[- ]monthly)?\s*install?ments?/i);
+  const freqWord = (inst?.[2] ?? (t.match(/\b(monthly|quarterly|half[- ]?yearly|bi-?annual)\s+install?ments?/i)?.[1] ?? "")).toLowerCase();
+  const frequency = freqWord.startsWith("month") ? "monthly" : freqWord.startsWith("quarter") ? "quarterly" : freqWord ? "biannual" : "";
+  const duration = t.match(/(\d{1,2}(?:\.\d)?)\s*(?:years?|yrs?)\s*(?:easy\s*)?(?:installment|payment)?\s*plan/i)?.[1] ?? t.match(/plan[^\d]{0,15}(\d{1,2})\s*years?/i)?.[1];
+  const possession = t.match(/possession[^\n]{0,30}?((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*,?\s*20\d{2}|20\d{2}|\d\s*years?)/i)?.[1] ?? "";
+  const prices = [...t.matchAll(/(?:PKR|Rs\.?)\s*([\d,]+(?:\.\d+)?)\s*(crore|cr|lacs?|lakhs?|million|mn)?/gi)].map((m) => rupees(m[1]!, m[2])).filter((n) => n >= 500_000);
+  const sizeRe = /(\d{1,2}(?:\.\d)?\s*(?:marla|kanal)|\d{2,4}\s*(?:sq\.?\s*(?:yd|yards?)|square yards?)|(?:\d{1,2},\d{3}|\d{3,5})\s*(?:sq\.?\s*ft|sqft|square feet))/gi;
+  const sizeOne = new RegExp(sizeRe.source, "i");
+  const unitTypes = uniq(lines.filter((l) => sizeOne.test(l) && l.length < 120)).slice(0, 10).map((l) => {
+    const size = l.match(sizeOne)?.[0] ?? "";
+    const bed = l.match(/(\d)\s*(?:bed|bd|br)\b/i)?.[0];
+    const shop = /shop|office|retail|commercial/i.test(l) ? "Commercial unit" : /plot/i.test(l) ? "Plot" : /villa|house|bungalow/i.test(l) ? "House" : bed ? `${bed} apartment` : "Unit";
+    const pm = l.match(/(?:PKR|Rs\.?)\s*([\d,]+(?:\.\d+)?)\s*(crore|cr|lacs?|lakhs?|million|mn)?/i);
+    return { type: shop, size, price: pm ? pm[0] : "" };
+  });
+  const amenities = uniq(lines.filter((l) => l.length < 60 && AMENITY_WORDS.some((w) => l.toLowerCase().includes(w))).map((l) => l.replace(/^(?:[•\-*]|\d{1,2}[.)])\s*/, ""))).slice(0, 16);
+  const overview = lines.filter((l) => l.length > 50 && !/%|install|rs\.|pkr/i.test(l)).slice(0, 2).join(" ").slice(0, 400);
+  const notes = lines.filter((l) => /balloon|discount|full payment|charges|transfer|token|1st|first/i.test(l) && l.length < 140).slice(0, 4).join(" · ");
+  return {
+    overview, location: base.location ?? "", developer: base.developer ?? "", kind: base.kind ?? "residential",
+    unitTypes, amenities, highlights: [], possession, downPaymentPct: down, installments: inst ? Number(inst[1]) : 0, frequency,
+    possessionPct: poss, planDuration: duration ? `${duration} years` : "", planNotes: notes, priceFrom: prices.length ? Math.min(...prices) : 0,
+  };
+}
+
+const fmtRs = (n: number) => (n >= 1e7 ? `PKR ${(n / 1e7).toFixed(2).replace(/\.?0+$/, "")} crore` : n >= 1e5 ? `PKR ${(n / 1e5).toFixed(1).replace(/\.0$/, "")} lakh` : `PKR ${n.toLocaleString("en-PK")}`);
+
+/** The facts as the text shown on the project page (and copied for WhatsApp). */
+export function summaryText(name: string, f: ProjectFacts) {
+  const out: string[] = [];
+  out.push(`*${name}*${f.location ? ` — ${f.location}` : ""}${f.developer ? ` · by ${f.developer}` : ""}`);
+  if (f.overview) out.push(f.overview);
+  if (f.priceFrom) out.push(`Starting from ${fmtRs(f.priceFrom)}`);
+  if (f.unitTypes.length) out.push(`Units:\n${f.unitTypes.map((u) => `• ${[u.type, u.size, u.price].filter(Boolean).join(" · ")}`).join("\n")}`);
+  const plan = [
+    f.downPaymentPct ? `${f.downPaymentPct}% down payment` : "",
+    f.installments ? `${f.installments}${f.frequency ? ` ${f.frequency}` : ""} installments` : "",
+    f.possessionPct ? `${f.possessionPct}% on possession` : "",
+    f.planDuration ? `over ${f.planDuration}` : "",
+  ].filter(Boolean);
+  if (plan.length || f.planNotes) out.push(`Payment plan: ${plan.join(", ")}${f.planNotes ? `${plan.length ? ". " : ""}${f.planNotes}` : ""}`);
+  if (f.possession) out.push(`Possession: ${f.possession}`);
+  if (f.amenities.length) out.push(`Amenities: ${f.amenities.join(", ")}`);
+  if (f.highlights.length) out.push(`Why buy:\n${f.highlights.map((h) => `• ${h}`).join("\n")}`);
+  return out.join("\n\n");
+}
+
+export const summaryAiOn = () => !!process.env.ANTHROPIC_API_KEY;
+
+/**
+ * Makes the project's summary from its latest brochure, payment plan and price list, and fills the project's empty
+ * fields (developer, location, payment plan, possession) from it. A hand-edited summary is kept unless `force`.
+ */
+export async function summarizeProject(projectId: string, opts: { force?: boolean } = {}) {
+  const project = await db.project.findUnique({ where: { id: projectId }, include: { files: { where: { kind: { in: [...SUMMARY_KINDS] } }, orderBy: { createdAt: "desc" } } } });
+  if (!project) return null;
+  if (project.summaryBy === "manual" && !opts.force) return null;
+  const latest = SUMMARY_KINDS.map((k) => project.files.find((f) => f.kind === k)).filter((f): f is NonNullable<typeof f> => !!f);
+  if (!latest.length) return null;
+  let facts: ProjectFacts | null = null;
+  let by = "text";
+  if (summaryAiOn()) {
+    try { facts = await factsByClaude(latest); by = "ai"; } catch (e) { console.error("Project summary (Claude) failed, using the text instead:", e instanceof Anthropic.APIError ? e.status : e); }
+  }
+  if (!facts) {
+    const texts: string[] = [];
+    for (const f of latest) texts.push(f.text ?? (await readProjectFileText(f.id)));
+    facts = factsFromText(texts.join("\n\n"), { location: project.location, developer: project.developer, kind: project.kind });
+    by = "text";
+  }
+  const kind = ["residential", "commercial", "mixed"].includes(facts.kind) ? facts.kind : project.kind;
+  await db.project.update({
+    where: { id: project.id },
+    data: {
+      summary: summaryText(project.name, facts), summaryFacts: JSON.stringify(facts), summaryAt: new Date(), summaryBy: by,
+      // Only blanks are filled; what someone typed stays.
+      developer: project.developer || facts.developer || null,
+      location: project.location || facts.location || null,
+      kind,
+      possession: project.possession || facts.possession || null,
+      planDownPct: project.planDownPct ?? (facts.downPaymentPct || null),
+      planInstallments: project.planInstallments ?? (facts.installments || null),
+      planFrequency: project.planFrequency ?? (facts.frequency || null),
+      planPossessionPct: project.planPossessionPct ?? (facts.possessionPct || null),
+      description: project.description || facts.overview || null,
+    },
+  });
+  return facts;
+}

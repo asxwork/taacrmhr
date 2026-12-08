@@ -50,7 +50,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   // Who may see which units, and the project / developer / area lists, in one round.
   const [visible, projects, developers, areas, kinds] = await Promise.all([
     unitWhere(user, "view"),
-    db.project.findMany({ include: { blocks: { orderBy: { sortOrder: "asc" } }, images: { orderBy: { sortOrder: "asc" }, take: 1 } }, orderBy: { name: "asc" } }),
+    db.project.findMany({ include: { blocks: { orderBy: { sortOrder: "asc" } }, images: { orderBy: { sortOrder: "asc" }, take: 1 }, _count: { select: { files: true } } }, orderBy: { name: "asc" } }),
     developerNames(), areaNames(), dealTypes(),
   ]);
   if (!visible && !canProjects) redirect("/no-access");
@@ -138,13 +138,14 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <p className="font-medium">{p.name}</p>
-                          <p className="text-sm text-muted">{[p.location, p.city].filter(Boolean).join(", ")}{p.developer ? ` · ${p.developer}` : ""}</p>
+                          <p className="text-sm text-muted">{[p.location, p.city].filter(Boolean).join(", ")}{p.developer ? ` · ${p.developer}` : ""}{p.possession ? ` · possession ${p.possession}` : ""}</p>
                         </div>
                         <Badge tone={p.status === "active" ? "green" : "neutral"}>{p.status}</Badge>
                       </div>
                       <StatusBar rows={rows.map((r) => ({ status: r.status, n: r._count }))} total={total} />
                       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-                        <span><b className="font-medium text-ink">{total}</b> units · {p.blocks.length} blocks</span>
+                        <span><b className="font-medium text-ink">{total}</b> units · {p.blocks.length} blocks · {p._count.files} file{p._count.files === 1 ? "" : "s"}</span>
+                        {p.summary ? <span className="text-emerald-700">Summary ready</span> : <span className="text-amber-700">No summary yet</span>}
                         {UNIT_STATUSES.map((s) => { const n = rows.find((r) => r.status === s.value)?._count; return n ? <span key={s.value}>{s.label} {n}</span> : null; })}
                       </div>
                     </div>

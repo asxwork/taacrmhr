@@ -34,6 +34,7 @@ async function referencedFiles() {
   add((await q(() => db.finEntry.findMany({ where: { receipt: { not: null } }, select: { receipt: true } }))).map((r) => ({ p: r.receipt })), "Finance receipt");
   add((await q(() => db.unitImage.findMany({ select: { path: true } }))).map((r) => ({ p: r.path })), "Unit photo");
   add((await q(() => db.employeeDocument.findMany({ select: { path: true } }))).map((r) => ({ p: r.path })), "Employee document");
+  add((await q(() => db.projectFile.findMany({ select: { path: true } }))).map((r) => ({ p: r.path })), "Project file");
   add((await q(() => db.expense.findMany({ where: { receipt: { not: null } }, select: { receipt: true } }))).map((r) => ({ p: r.receipt })), "Expense claim receipt");
   add((await q(() => db.projectImage.findMany({ select: { path: true } }))).map((r) => ({ p: r.path })), "Project photo");
   add((await q(() => db.finPayable.findMany({ where: { proof: { not: null } }, select: { proof: true } }))).map((r) => ({ p: r.proof })), "Supplier bill");

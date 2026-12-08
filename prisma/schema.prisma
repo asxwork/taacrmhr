@@ -503,6 +503,32 @@ model Project {
   leads             Lead[]
   /// Photos; the first (sortOrder) is the cover shown on project cards.
   images            ProjectImage[]
+  /// Brochure, payment plan, price list, floor plans, NOC… (Inventory → Projects → Files).
+  files             ProjectFile[]
+  /// Auto summary made from the brochure and payment plan (editable), with the facts read as JSON.
+  summary           String?        @db.Text
+  summaryFacts      String?        @db.Text
+  summaryAt         DateTime?
+  summaryBy         String? // "ai" | "text" | "manual"
+  possession        String?
+  /// The projects manager looking after this project (Projects Manager role).
+  managerId         String?
+}
+
+/// A file on a project. Brochures and payment plans are read (text kept) to make the project summary.
+model ProjectFile {
+  id           String   @id @default(cuid())
+  projectId    String
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  kind         String   @default("other") // brochure | payment_plan | price_list | floor_plan | noc | map | agreement | other
+  title        String
+  path         String
+  size         Int
+  text         String?  @db.LongText
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  @@index([projectId])
 }
 
 model ProjectImage {

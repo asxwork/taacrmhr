@@ -111,6 +111,13 @@ export const ROLE_PRESETS: RolePreset[] = [
     grants: { ...tpl("Marketing team"), "finance.marketing": "all", ...CHAT },
   },
   {
+    key: "projects", name: "Projects Manager", dept: "Sales",
+    description: "Runs the projects catalogue: developers, projects, blocks, files (brochures, payment plans) and their summaries.",
+    can: ["Add and edit developers, areas and projects", "Upload brochures, payment plans, price lists and floor plans", "Edit the auto-made project summary", "See all units and listings", "Upload to the creative library"],
+    cannot: ["See or work leads and deals", "Delete units or listings", "Open HR, Finance or Settings"],
+    grants: { "inventory.projects": "all", "inventory.units": { view: "all", export: "all" }, "marketing.library": "all", ...CHAT },
+  },
+  {
     key: "boss", name: "Owner (view everything)", dept: "Management",
     description: "Reads and exports everything in every app but changes nothing.",
     can: ["See and export everything, company-wide"],

@@ -73,3 +73,15 @@ export function buildSchedule(p: { total: number; downPct: number; installments:
 /** PKR in Cr / Lac for cards ("1.5 Cr", "90.0 Lac"). */
 export const pkShort = (n: number) => (n >= 1e7 ? `${(n / 1e7).toFixed(n >= 1e9 ? 0 : 1)} Cr` : n >= 1e5 ? `${(n / 1e5).toFixed(1)} Lac` : n.toLocaleString("en-PK"));
 export const pkRange = (a: number | null | undefined, b: number | null | undefined) => (a && b ? (a === b ? pkShort(a) : `${pkShort(a)} – ${pkShort(b)}`) : "—");
+
+/** Files kept on a project (Inventory → Projects → Files). Brochure, payment plan and price list make the summary. */
+export const PROJECT_FILE_KINDS = [
+  { value: "brochure", label: "Brochure" },
+  { value: "payment_plan", label: "Payment plan" },
+  { value: "price_list", label: "Price list" },
+  { value: "floor_plan", label: "Floor plan" },
+  { value: "map", label: "Map / master plan" },
+  { value: "noc", label: "NOC / approvals" },
+  { value: "agreement", label: "Agreement / booking form" },
+  { value: "other", label: "Other" },
+] as const;
