@@ -85,3 +85,6 @@ export const PROJECT_FILE_KINDS = [
   { value: "agreement", label: "Agreement / booking form" },
   { value: "other", label: "Other" },
 ] as const;
+
+/** Saved company page designs (our cover and back page), reused whenever a PDF's first / last page is replaced. */
+export const DESIGN_KEYS = { first: "pdf.design.first", last: "pdf.design.last" } as const;

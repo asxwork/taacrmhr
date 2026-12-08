@@ -4,13 +4,16 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, FileText, Layers, Pencil, Plus, Rows3, Sparkles, Trash2, UserCog } from "lucide-react";
 import { format } from "date-fns";
 import { fileUrl } from "@/lib/files";
-import { PROJECT_FILE_KINDS } from "@/lib/inventory-shared";
+import { DESIGN_KEYS, PROJECT_FILE_KINDS } from "@/lib/inventory-shared";
+import { readFile } from "node:fs/promises";
+import { resolveUpload } from "@/lib/files";
+import { pdfPageCount } from "@/lib/pdf-pages";
 import { summaryAiOn } from "@/lib/project-summary";
 import { disabledFeatures } from "@/lib/features";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { CopyButton } from "@/components/copy-button";
 import { ConfirmButton } from "@/components/confirm-button";
-import { deleteProjectFile, remakeProjectSummary, saveProjectSummary, setProjectManager, uploadProjectFile } from "../../project-actions";
+import { deleteProjectFile, replaceProjectFilePages, remakeProjectSummary, saveProjectSummary, setProjectManager, uploadProjectFile } from "../../project-actions";
 import { db } from "@/lib/db";
 import { can, requirePermission, scopeWhere } from "@/lib/permissions";
 import { color, fmtPKR } from "@/lib/crm";
@@ -24,7 +27,7 @@ import { PhotoManager } from "@/components/photo-manager";
 
 export const metadata = { title: "Project" };
 
-type SP = { edit?: string; blocks?: string; bulk?: string; add?: string; status?: string; photo?: string; summary?: string };
+type SP = { edit?: string; blocks?: string; bulk?: string; add?: string; status?: string; photo?: string; summary?: string; pages?: string };
 const fileInput = "block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-navy-900 file:px-3 file:py-1.5 file:text-white";
 
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
@@ -43,6 +46,10 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const managers = await db.user.findMany({ where: { active: true, OR: [{ roles: { some: { role: { name: "Projects Manager" } } } }, ...(project.managerId ? [{ id: project.managerId }] : [])] }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   const manager = managers.find((m) => m.id === project.managerId);
   const filesOn = !(await disabledFeatures()).has("inv-projectfiles");
+  // Replace pages drawer: the PDF's page count and whether company cover / back designs are saved.
+  const pagesFile = sp.pages && can(user, "inventory.projects", "edit") ? project.files.find((f) => f.id === sp.pages && /\.pdf$/i.test(f.path)) : undefined;
+  const pagesTotal = pagesFile ? await (async () => { const abs = resolveUpload(pagesFile.path); const b = abs ? await readFile(abs).catch(() => null) : null; return b ? await pdfPageCount(b).catch(() => null) : null; })() : null;
+  const saved = pagesFile ? new Set((await db.setting.findMany({ where: { key: { in: Object.values(DESIGN_KEYS) } }, select: { key: true } })).map((r) => r.key)) : new Set<string>();
 
   const path = `/inventory/projects/${id}`;
   const canEdit = can(user, "inventory.projects", "edit");
@@ -146,6 +153,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                       <a href={fileUrl(f.path)} target="_blank" rel="noreferrer" className="block truncate font-medium hover:underline">{f.title}</a>
                       <span className="block text-xs text-muted">{PROJECT_FILE_KINDS.find((k) => k.value === f.kind)?.label ?? "Other"} · {(f.size / 1_000_000).toFixed(1)} MB · {format(f.createdAt, "d MMM yyyy")}</span>
                     </span>
+                    {canEdit && /\.pdf$/i.test(f.path) && <Link href={`${path}?pages=${f.id}`} scroll={false} className="shrink-0 rounded-md border border-line px-2 py-1 text-xs hover:bg-canvas">Replace pages</Link>}
                     {canEdit && (
                       <form><input type="hidden" name="id" value={f.id} /><ConfirmButton formAction={deleteProjectFile} message={`Delete ${f.title}?`} title="Delete file" className="rounded-md p-1 text-muted hover:bg-canvas hover:text-red-600"><Trash2 className="size-4" /></ConfirmButton></form>
                     )}
@@ -269,6 +277,37 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             <textarea name="summary" rows={22} defaultValue={project.summary ?? ""} className="input font-mono text-xs" aria-label="Summary" />
             <p className="text-xs text-muted">Words between *stars* show in bold on WhatsApp. An edited summary isn&apos;t replaced by new uploads; press “Make the summary again” to replace it.</p>
             <SubmitButton>Save summary</SubmitButton>
+          </ActionForm>
+        </Drawer>
+      )}
+      {pagesFile && (
+        <Drawer title={`Replace pages · ${pagesFile.title}`} closeHref={path}>
+          <ActionForm action={replaceProjectFilePages} className="space-y-4" successHref={path}>
+            <input type="hidden" name="id" value={pagesFile.id} />
+            <p className="text-sm text-muted">{pagesTotal ? `This PDF has ${pagesTotal} pages.` : "This PDF couldn't be opened to count its pages."} Each design (PDF, PNG or JPG) is fitted to the page it replaces.</p>
+            {(["first", "last"] as const).map((w) => (
+              <div key={w} className="space-y-2 rounded-xl border border-line p-3">
+                <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name={w} defaultChecked /> Replace the {w} page{w === "last" && pagesTotal ? ` (page ${pagesTotal})` : ""}</label>
+                <input name={`${w}Design`} type="file" accept="application/pdf,image/png,image/jpeg" className={fileInput} aria-label={`${w} page design`} />
+                <p className="text-xs text-muted">{saved.has(DESIGN_KEYS[w]) ? `Leave empty to use the saved ${w === "first" ? "cover" : "back page"} design.` : `No saved ${w === "first" ? "cover" : "back page"} design yet — upload one.`}</p>
+                <label className="flex items-center gap-2 text-xs"><input type="checkbox" name={`${w}Save`} defaultChecked={!saved.has(DESIGN_KEYS[w])} /> Save this design for next time</label>
+              </div>
+            ))}
+            <div className="space-y-2 rounded-xl border border-line p-3">
+              <p className="text-sm font-medium">Custom pages</p>
+              <p className="text-xs text-muted">Page numbers like 3, or 3,5, or 4-6 — each row with its own design.</p>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="grid grid-cols-[90px_1fr] items-center gap-2">
+                  <input name={`custom${i}Pages`} className="input" placeholder="Page(s)" aria-label={`Custom pages ${i + 1}`} />
+                  <input name={`custom${i}Design`} type="file" accept="application/pdf,image/png,image/jpeg" className={fileInput} aria-label={`Custom design ${i + 1}`} />
+                </div>
+              ))}
+            </div>
+            <fieldset className="space-y-1 text-sm">
+              <label className="flex items-center gap-2"><input type="radio" name="mode" value="copy" defaultChecked /> Save as a new file (keep the original)</label>
+              <label className="flex items-center gap-2"><input type="radio" name="mode" value="replace" /> Replace the original file</label>
+            </fieldset>
+            <SubmitButton pendingText="Replacing pages…">Replace pages</SubmitButton>
           </ActionForm>
         </Drawer>
       )}
