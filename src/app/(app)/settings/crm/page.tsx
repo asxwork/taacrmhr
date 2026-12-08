@@ -5,12 +5,12 @@ import { COLOR_NAMES, color } from "@/lib/crm-shared";
 import { cn } from "@/lib/utils";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Card, LinkButton, PageHeader } from "@/components/ui";
-import { LayoutTemplate } from "lucide-react";
+import { ChevronDown, ChevronUp, LayoutTemplate } from "lucide-react";
 import { holdConfig } from "@/lib/lead-hold";
 import { HOLD_PAUSED } from "@/lib/lead-hold-core";
 import { dealTypes } from "@/lib/deal-types";
 import { stagePlan } from "@/lib/lead-stage-plan";
-import { applyLeadStagePlan, deleteStage, saveDealTypes, applyBitrixStageColors, saveHoldRules, saveLeadSource, saveLeadStatus, savePipeline, saveStage, saveUnitHoldDays } from "./actions";
+import { applyLeadStagePlan, deleteStage, moveLeadStatus, saveDealTypes, applyBitrixStageColors, saveHoldRules, saveLeadSource, saveLeadStatus, savePipeline, saveStage, saveUnitHoldDays } from "./actions";
 
 export const metadata = { title: "CRM Settings" };
 
@@ -59,7 +59,7 @@ export default async function CrmSettingsPage() {
     <>
       <PageHeader title="CRM Settings" description="Lead statuses, deal pipelines and lead sources. Lower order numbers come first. “Unit →” sets linked property units when a deal enters that stage; Lost always releases them."  actions={<><LinkButton href="/settings/crm/sales-team" variant="secondary">Sales team in reports</LinkButton>{user.isSuperAdmin && <LinkButton href="/crm/settings/layouts" variant="secondary"><LayoutTemplate className="size-4" /> CRM layouts</LinkButton>}</>} />
       <fieldset disabled={!editable} className="min-w-0 space-y-10">
-        <Section title="Lead statuses" hint="Open = active work. Converted = set automatically on convert. Junk = closed without a deal.">
+        <Section title="Lead statuses" hint="One sequence, top to bottom: leads show their stages in this order (1, 2, 3…) everywhere. Use the arrows to change it. Open = active work. Converted = set automatically on convert. Junk = closed without a deal.">
           {plan && !plan.applied && (
             <Card className="mb-4 overflow-hidden border-gold-400/60">
               <div className="border-b border-line bg-gold-400/10 px-4 py-3">
@@ -94,8 +94,18 @@ export default async function CrmSettingsPage() {
             <SubmitButton variant="secondary" className="h-8 px-3 text-xs">Use Bitrix colours</SubmitButton>
           </ActionForm>
           <Card className="divide-y divide-line">
-            {statuses.map((s) => (
-              <ActionForm key={s.id} action={saveLeadStatus} className="flex flex-wrap items-center gap-2 p-3">
+            {statuses.map((s, i) => (
+              <div key={s.id} className="flex items-center gap-1 pl-2">
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-navy-900/10 text-[11px] font-semibold tabular-nums" title="Position in the sequence">{i + 1}</span>
+              {editable && (
+                <span className="flex shrink-0 flex-col">
+                  <form action={moveLeadStatus}><input type="hidden" name="id" value={s.id} /><input type="hidden" name="dir" value="up" />
+                    <button disabled={i === 0} aria-label={`Move ${s.name} up`} title="Move up" className="rounded p-0.5 text-muted hover:bg-canvas hover:text-ink disabled:opacity-30"><ChevronUp className="size-3.5" /></button></form>
+                  <form action={moveLeadStatus}><input type="hidden" name="id" value={s.id} /><input type="hidden" name="dir" value="down" />
+                    <button disabled={i === statuses.length - 1} aria-label={`Move ${s.name} down`} title="Move down" className="rounded p-0.5 text-muted hover:bg-canvas hover:text-ink disabled:opacity-30"><ChevronDown className="size-3.5" /></button></form>
+                </span>
+              )}
+              <ActionForm action={saveLeadStatus} className="flex min-w-0 flex-1 flex-wrap items-center gap-2 p-3">
                 <input type="hidden" name="id" value={s.id} />
                 <Dot c={s.color} />
                 <input name="name" defaultValue={s.name} required className="input w-44" aria-label="Name" />
@@ -105,7 +115,6 @@ export default async function CrmSettingsPage() {
                   <option value="converted">Converted</option>
                   <option value="junk">Junk</option>
                 </select>
-                <Order value={s.sortOrder} />
                 <label className="flex items-center gap-1.5 px-1 text-sm text-muted">
                   <input type="checkbox" name="active" defaultChecked={s.active} className="accent-navy-900" /> Active
                 </label>
@@ -114,6 +123,7 @@ export default async function CrmSettingsPage() {
                 <Badge>{s._count.leads} leads</Badge>
                 <SubmitButton variant="secondary">Save</SubmitButton>
               </ActionForm>
+              </div>
             ))}
             <ActionForm action={saveLeadStatus} className="flex flex-wrap items-center gap-2 bg-canvas/50 p-3">
               <input name="name" required placeholder="New status" className="input w-44" />
@@ -122,7 +132,7 @@ export default async function CrmSettingsPage() {
                 <option value="open">Open</option>
                 <option value="junk">Junk</option>
               </select>
-              <Order value={(statuses.at(-1)?.sortOrder ?? 0) + 1} />
+              <span className="text-xs text-muted">Added at the end — use the arrows to place it.</span>
               <SubmitButton>Add status</SubmitButton>
             </ActionForm>
           </Card>

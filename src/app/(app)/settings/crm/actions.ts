@@ -44,7 +44,7 @@ export async function saveLeadStatus(_: FormState, fd: FormData): Promise<FormSt
   const clash = await db.leadStatus.findUnique({ where: { name } });
   if (clash && clash.id !== id) return { error: `“${name}” already exists.` };
 
-  const data = { name, kind, color: colorOf(fd), sortOrder: orderOf(fd), active: id ? fd.get("active") === "on" : true };
+  const data = { name, kind, color: colorOf(fd), active: id ? fd.get("active") === "on" : true };
   if (id) {
     const system = (await db.leadStatus.findUnique({ where: { id }, select: { systemKey: true } }))?.systemKey;
     if (system && (kind !== "open" || !data.active)) return { error: "The On-hold rules use this stage, so it must stay Open and Active. You can rename it." };
@@ -53,9 +53,35 @@ export async function saveLeadStatus(_: FormState, fd: FormData): Promise<FormSt
       if (!remainingOpen) return { error: "Keep at least one active open status — new leads start there." };
     }
     await db.leadStatus.update({ where: { id }, data });
-  } else await db.leadStatus.create({ data });
+  } else {
+    // A new stage goes at the end of the sequence; move it with the arrows.
+    const last = await db.leadStatus.aggregate({ _max: { sortOrder: true } });
+    await db.leadStatus.create({ data: { ...data, sortOrder: (last._max.sortOrder ?? 0) + 1 } });
+  }
+  await renumberLeadStatuses();
   await audit(user.id, id ? "update" : "create", "leadStatus", id || null, `${id ? "Updated" : "Added"} lead status ${name}`);
   return done();
+}
+
+/** Keeps lead stages in one clean sequence: 1, 2, 3… in their current order. */
+async function renumberLeadStatuses(ids?: string[]) {
+  const order = ids ?? (await db.leadStatus.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true } })).map((s) => s.id);
+  await db.$transaction(order.map((id, i) => db.leadStatus.update({ where: { id }, data: { sortOrder: i + 1 } })));
+}
+
+/** Settings → CRM: move a lead stage one step up or down in the sequence. */
+export async function moveLeadStatus(fd: FormData) {
+  const user = await requirePermission("settings.company", "edit");
+  const id = str(fd, "id");
+  const up = str(fd, "dir") === "up";
+  const ids = (await db.leadStatus.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true } })).map((s) => s.id);
+  const i = ids.indexOf(id);
+  const j = up ? i - 1 : i + 1;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  await renumberLeadStatuses(ids);
+  await audit(user.id, "update", "leadStatus", id, `Moved a lead stage ${up ? "up" : "down"}`);
+  done();
 }
 
 export async function savePipeline(_: FormState, fd: FormData): Promise<FormState> {
