@@ -97,6 +97,9 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             {tab === "listings" && (user.isSuperAdmin || (can(user, "inventory.units", "create") && scopeFor(user, "inventory.units", "edit") === "all")) && (
               <LinkButton href="/inventory/zameen" variant="secondary"><Globe className="size-4" /> Zameen sync</LinkButton>
             )}
+            {tab === "listings" && (user.isSuperAdmin || (can(user, "inventory.units", "edit") && scopeFor(user, "inventory.units", "edit") === "all")) && (
+              <LinkButton href="/inventory/logo-photos" variant="secondary"><ImageOff className="size-4" /> Logo photos</LinkButton>
+            )}
             {tab === "listings" && allowedTypes.some((t) => t !== "project") && (
               <LinkButton href="/inventory/import" variant="secondary"><Upload className="size-4" /> Import</LinkButton>
             )}

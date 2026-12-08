@@ -1,6 +1,7 @@
 // Listings coming in from outside (an Excel / CSV file, or the Zameen agency profile): reading prices and sizes as
 // written on portals, the property type, and saving each one — a listing seen before (same source + id) is updated,
 // not duplicated. Photos are downloaded once into AMS. Server only.
+import { isLogoPhoto } from "./listing-logos";
 import { db } from "./db";
 import { plainText } from "./listing-text";
 import { UNIT_TYPES, guessArea } from "./inventory-shared";
@@ -88,6 +89,8 @@ async function addPhotosFromUrls(unitId: string, urls: string[]) {
     await Promise.all(todo.slice(s, s + 4).map(async ({ url, i }) => {
       const buf = await fetchPhoto(url);
       if (!buf) return;
+      // A remembered logo (Inventory → Listings → Logo photos): skipped, the listing shows its default picture.
+      if (await isLogoPhoto(new Uint8Array(buf))) return;
       const saved = await saveUpload(new File([new Uint8Array(buf)], "photo.jpg"), `units/${unitId}`, { maxBytes: 8_000_000 });
       if (!("error" in saved)) got.push({ i, url, path: saved.path });
     }));

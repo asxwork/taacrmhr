@@ -57,6 +57,7 @@ export const FEATURES = [
   { key: "crm-dealdocs", label: "Deals: documents checklist", group: "CRM", app: "crm", paths: [], about: "Booking form, CNIC, token receipt, agreement and receipts on each deal, with what's missing" },
   { key: "crm-commissions", label: "Commission tracker", group: "CRM", app: "crm", paths: ["/crm/commissions"], about: "Each agent's commission on closed deals: pending, received from the developer, paid to the agent" },
   { key: "crm-contacts", label: "Contacts & companies", group: "CRM", app: "crm", paths: ["/crm/contacts"], about: "People and companies" },
+  { key: "inv-logophotos", label: "Inventory: logo photos clean-up", group: "CRM", app: "crm", paths: ["/inventory/logo-photos"], about: "Finds the same picture (a logo) on many listings and swaps it for the default picture; the Zameen sync skips it afterwards" },
   { key: "inv-projectfiles", label: "Inventory: project files & auto summary", group: "CRM", app: "crm", paths: [], about: "Brochures, payment plans, price lists and floor plans on each project, with a summary made from the brochure and payment plan, and a projects manager per project" },
   { key: "inv-share", label: "Inventory: share on WhatsApp", group: "CRM", app: "crm", paths: [], about: "Public listing page (photos, price, agent contact; no login) shared on WhatsApp" },
   { key: "inv-prices", label: "Inventory: price history & price drops", group: "CRM", app: "crm", paths: [], about: "Price per sq ft, each price change, and alerts to agents with matching leads when a price drops" },
