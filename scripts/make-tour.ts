@@ -34,7 +34,7 @@ for (const [key, title] of CHAPTERS) {
     // Same size, frame rate and sound format for every part (a silent part gets a quiet track), so they join cleanly.
     const out = path.join(tmp, `p${parts.length}.mp4`);
     sh("ffmpeg", ["-v", "error", "-y", "-i", f, ...(hasAudio(f) ? [] : ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono"]),
-      "-vf", "scale=1920:1080,fps=15,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-g", "30",
+      "-vf", "scale=1920:1080,fps=15,format=yuv420p", "-c:v", "libx264", "-preset", "medium", "-tune", "stillimage", "-crf", "30", "-g", "300",
       "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "1", "-shortest", out]);
     parts.push(`file '${out}'`);
     at += duration(out);

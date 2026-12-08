@@ -2,76 +2,76 @@
  {
   "key": "start",
   "title": "Getting started",
-  "start": 4
+  "start": 0
  },
  {
   "key": "leads",
   "title": "Leads",
-  "start": 32
+  "start": 117.6
  },
  {
   "key": "lead-page",
   "title": "Inside a lead",
-  "start": 80
+  "start": 260.5
  },
  {
   "key": "follow-ups",
   "title": "Follow-ups & tasks",
-  "start": 102
+  "start": 346.4
  },
  {
   "key": "deals",
   "title": "Deals & payments",
-  "start": 114
+  "start": 402.2
  },
  {
   "key": "property",
   "title": "Contacts & inventory",
-  "start": 127
+  "start": 595.2
  },
  {
   "key": "reports",
   "title": "Reports",
-  "start": 137
+  "start": 675.9
  },
  {
   "key": "calls",
   "title": "Calls",
-  "start": 144
+  "start": 748.5
  },
  {
   "key": "hr",
   "title": "HR & employees",
-  "start": 171
+  "start": 1062.3
  },
  {
   "key": "attendance",
   "title": "Attendance",
-  "start": 213
+  "start": 1133.7
  },
  {
   "key": "leave",
-  "title": "Leave & approvals",
-  "start": 249
+  "title": "Leave",
+  "start": 1232
  },
  {
   "key": "payroll",
   "title": "Payroll",
-  "start": 266
+  "start": 1285.5
  },
  {
   "key": "myspace",
   "title": "My Space",
-  "start": 286
+  "start": 1322.7
  },
  {
   "key": "profile",
-  "title": "My profile",
-  "start": 315
+  "title": "Your profile",
+  "start": 1402.4
  },
  {
   "key": "admin",
-  "title": "Admin: users, access & security",
-  "start": 323
+  "title": "Admin & settings",
+  "start": 1432.8
  }
 ]
