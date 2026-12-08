@@ -39,6 +39,8 @@ export type LeadRow = {
   /** Dates are formatted here, in the company time zone (APP_TIMEZONE), like every other page. */
   created: string;
   reshuffleCount: number | null;
+  /** Super Admin only: ids of other leads with the same phone (duplicates show in the main list, not a tab). */
+  dupIds?: string[];
   editable: boolean;
   next: NextActivity | null;
   /** Lead score 0–100 (lib/lead-score.ts) and why. */
@@ -139,6 +141,15 @@ export async function loadLeadList(user: SessionUser, filters: LeadFilters, view
     db.activity.findMany({ where: { leadId: { in: ids }, type: "visit", OR: [{ doneAt: { not: null } }, { checkInAt: { not: null } }] }, select: { leadId: true }, distinct: ["leadId"] }),
   ]);
   for (const a of planned) if (a.leadId && !next.has(a.leadId)) { next.set(a.leadId, nextActivity(a)); nextDue.set(a.leadId, a.dueAt!); }
+  // Duplicates (Super Admin): other leads sharing a phone with a lead on this page.
+  const dups = new Map<string, string[]>();
+  if (user.isSuperAdmin) {
+    const keys = [...new Set(leads.map((l) => l.phoneKey).filter((k): k is string => !!k))];
+    if (keys.length) {
+      const same = await db.lead.findMany({ where: { phoneKey: { in: keys } }, select: { id: true, phoneKey: true } });
+      for (const l of leads) if (l.phoneKey) { const others = same.filter((s) => s.phoneKey === l.phoneKey && s.id !== l.id).map((s) => s.id); if (others.length) dups.set(l.id, others); }
+    }
+  }
   const visited = new Set(visits.map((v) => v.leadId));
 
   return {
@@ -165,6 +176,7 @@ export async function loadLeadList(user: SessionUser, filters: LeadFilters, view
       ownerPhoto: l.owner?.employee?.photo ? `/api/files/${l.owner.employee.photo}?w=80` : null,
       created: format(l.createdAt, "d MMM yyyy"),
       reshuffleCount: l.reshuffledAt ? l.reshuffleCount : null,
+      ...(dups.has(l.id) && { dupIds: dups.get(l.id) }),
       editable: canEditRow({ ...l, ownerActive: l.owner?.active ?? null }),
       next: next.get(l.id) ?? null,
       email: shown(l.email, fields["lead.email"], maskEmail),

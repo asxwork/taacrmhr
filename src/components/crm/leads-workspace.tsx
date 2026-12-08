@@ -21,7 +21,7 @@ import { LEAD_FILTER_KEYS, type LeadFilters } from "@/lib/lead-filters-shared";
 import type { LeadListData, LeadRow } from "@/lib/lead-list";
 import { cn } from "@/lib/utils";
 import { Avatar, LinkButton } from "@/components/ui";
-import { Kanban } from "@/components/crm/kanban";
+import { Kanban, ReasonDialog } from "@/components/crm/kanban";
 import { StageProgress } from "@/components/crm/bits";
 import { LeadFilterBar, type FilterPreset } from "@/components/crm/lead-filter-bar";
 import { bulkLeadAction, changeLeadStage, fetchLeadList, quickLeadActivity, saveLeadColumns } from "@/app/(app)/crm/leads/list-actions";
@@ -32,13 +32,14 @@ export type AutomationOption = { id: string; name: string; steps: string[]; assi
 type View = "list" | "board";
 type Toast = { tone: "ok" | "error"; text: string } | null;
 type Menu = { kind: "stage" | "activity"; row: LeadRow; top: number; left: number } | null;
-type Dialog = { kind: "task" } | { kind: "automation"; id: string } | null;
+type Dialog = { kind: "task" } | { kind: "automation"; id: string } | { kind: "hold"; statusId: string; row?: LeadRow } | null;
+const HOLD_PROMPT = (name: string) => ({ title: `Why is this going ${name}?`, placeholder: "e.g. Client abroad until March, call after Eid", button: `Put ${name.toLowerCase()}` });
 
 const PAGE_SIZE = 50;
 const PAGE_SIZES = [10, 20, 50, 100, 200, 500] as const;
 // A download, not a page: plain <a>, built so the "use Link" lint rule leaves it alone.
 const FULL_BACKUP_HREF = ["/api/export/leads-full", "everything=1"].join("?");
-const ON_HOLD_HINT = "On-hold is set automatically when a new lead isn't worked in time.";
+const ON_HOLD_HINT = "Set by automations when a new lead isn't contacted in time.";
 
 function queryOf(f: LeadFilters) {
   const p = new URLSearchParams();
@@ -166,12 +167,14 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
   };
   const patchRow = (id: string, patch: Partial<LeadRow>) => setData((d) => ({ ...d, rows: d.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
 
-  async function moveStage(row: LeadRow, statusId: string) {
+  async function moveStage(row: LeadRow, statusId: string, note?: string) {
     setMenu(null);
     if (row.statusId === statusId) return;
+    // On Hold asks for remarks first.
+    if (!note && stageOf(statusId)?.systemKey === "hold") return setDialog({ kind: "hold", statusId, row });
     const before = row.statusId;
     patchRow(row.id, { statusId }); // instant; undone if the server refuses
-    const res = await changeLeadStage(row.id, statusId);
+    const res = await changeLeadStage(row.id, statusId, note);
     if (res.error) {
       patchRow(row.id, { statusId: before });
       setToast({ tone: "error", text: res.error });
@@ -373,7 +376,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
           <Kanban
             columns={stages
               .filter((s) => (!filters.group || filters.group === "all" || filters.stage ? true : s.kind === filters.group))
-              .map((s) => ({ id: s.id, name: s.name, dot: color(s.color).dot, ...(s.systemKey === "onhold" && { locked: true, lockedHint: ON_HOLD_HINT }) }))}
+              .map((s) => ({ id: s.id, name: s.name, dot: color(s.color).dot, ...(s.systemKey === "onhold" && { locked: true, lockedHint: ON_HOLD_HINT }), ...(s.systemKey === "hold" && { askReason: HOLD_PROMPT(s.name) }) }))}
             cards={data.rows.map((l) => ({
               id: l.id,
               columnId: l.statusId,
@@ -385,8 +388,8 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
               owner: l.owner ?? undefined,
               draggable: perms.canEdit && l.editable,
             }))}
-            onMove={async (id, statusId) => {
-              const res = await changeLeadStage(id, statusId);
+            onMove={async (id, statusId, reason) => {
+              const res = await changeLeadStage(id, statusId, reason);
               if (!res.error) patchRow(id, { statusId });
               return res;
             }}
@@ -436,6 +439,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                         <div className="flex items-start gap-2">
                           <Link href={`/crm/leads/${l.id}`} className="min-w-0 flex-1 truncate font-medium text-navy-900">{l.name}</Link>
                           {l.score >= 35 && <span className={cn("shrink-0 rounded-full px-1.5 py-px text-[10px] font-semibold", l.score >= 60 ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700")}>{scoreLabel(l.score)}</span>}
+{l.dupIds && <Link href={`/crm/duplicates/review?ids=${[l.id, ...l.dupIds].slice(0, 10).join(",")}`} title={`Same phone as ${l.dupIds.length} other lead(s) — review and merge`} className="ml-1.5 inline-flex shrink-0 rounded-full bg-violet-50 px-1.5 py-px align-middle text-[10px] font-bold text-violet-700 ring-1 ring-inset ring-violet-200 hover:bg-violet-100">Duplicate{l.dupIds.length > 1 ? ` ×${l.dupIds.length + 1}` : ""}</Link>}
                           <span className="shrink-0 text-xs tabular-nums text-muted">#{l.number ?? "—"}</span>
                         </div>
                         <p className="truncate text-xs text-muted">{[l.source, l.project, l.created].filter(Boolean).join(" · ")}</p>
@@ -503,6 +507,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                                 <div className="min-w-0">
                                   <Link href={`/crm/leads/${l.id}`} className="font-semibold text-ink [overflow-wrap:anywhere] hover:text-navy-900 hover:underline">{l.name}</Link>
                                   {l.score >= 35 && <span title={`Lead score ${l.score}/100\n${l.scoreWhy.join("\n")}`} className={cn("ml-1.5 rounded-full px-1.5 py-px align-middle text-[10px] font-bold ring-1 ring-inset", l.score >= 60 ? "bg-red-50 text-red-800 ring-red-200" : "bg-amber-50 text-amber-800 ring-amber-200")}>{scoreLabel(l.score)}</span>}
+{l.dupIds && <Link href={`/crm/duplicates/review?ids=${[l.id, ...l.dupIds].slice(0, 10).join(",")}`} title={`Same phone as ${l.dupIds.length} other lead(s) — review and merge`} className="ml-1.5 inline-flex shrink-0 rounded-full bg-violet-50 px-1.5 py-px align-middle text-[10px] font-bold text-violet-700 ring-1 ring-inset ring-violet-200 hover:bg-violet-100">Duplicate{l.dupIds.length > 1 ? ` ×${l.dupIds.length + 1}` : ""}</Link>}
                                   <p className="truncate text-xs font-medium text-ink/60">{[l.source, l.project].filter(Boolean).join(" · ") || "—"}</p>
                                 </div>
                               </div>
@@ -646,6 +651,13 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
         />
       )}
 
+      {dialog?.kind === "hold" && (
+        <ReasonDialog
+          prompt={HOLD_PROMPT(stageOf(dialog.statusId)?.name ?? "On Hold")}
+          onCancel={() => setDialog(null)}
+          onSubmit={(note) => { const d = dialog; setDialog(null); if (d.row) void moveStage(d.row, d.statusId, note); else void bulk("status", { statusId: d.statusId, note }); }}
+        />
+      )}
       {dialog?.kind === "task" && (
         <Modal title={`Add task to ${count} lead${count === 1 ? "" : "s"}`} onClose={() => setDialog(null)}>
           <TaskForm onSubmit={(subject, dueAt) => bulk("task", { subject, dueAt })} />
@@ -797,7 +809,7 @@ function SelectionBar({ count, total, forAll, onForAll, onClear, editHref, merge
                 </>
               )}
               {level === "stage" && stages.map((s) => (
-                <button key={s.id} type="button" onClick={() => run("status", { statusId: s.id })} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-canvas">
+                <button key={s.id} type="button" onClick={() => (s.systemKey === "hold" ? (setOpen(false), onDialog({ kind: "hold", statusId: s.id })) : run("status", { statusId: s.id }))} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-canvas">
                   <span className={cn("size-2.5 rounded-full", color(s.color).dot)} />{s.name}
                 </button>
               ))}

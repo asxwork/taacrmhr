@@ -132,7 +132,7 @@ async function apply(rule: { id: string; name: string; actions: string }, l: Lea
   }
   if (a.stageId && a.stageId !== l.statusId) {
     const st = await db.leadStatus.findFirst({ where: { id: a.stageId, kind: "open", active: true } });
-    if (st && st.systemKey !== "onhold") { await db.lead.update({ where: { id: l.id }, data: { statusId: st.id } }); done.push(`moved to ${st.name}`); }
+    if (st) { await db.lead.update({ where: { id: l.id }, data: { statusId: st.id } }); done.push(`moved to ${st.name}`); }
   }
   if (a.task.trim() && ownerId) {
     const owner = await db.user.findUnique({ where: { id: ownerId }, select: { branchId: true } });

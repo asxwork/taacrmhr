@@ -15,7 +15,7 @@ const HOUR = 3_600_000;
 /** Error to show when someone tries to move a lead to On-hold themselves; null when the stage is fine. */
 export async function manualHoldError(statusId: string) {
   const { onHoldId } = await systemStatuses(db);
-  return statusId && statusId === onHoldId ? "On-hold is set automatically when a new lead isn't worked in time. Choose another stage." : null;
+  return statusId && statusId === onHoldId ? "This stage is set automatically when a new lead isn't contacted in time. Choose another stage." : null;
 }
 
 const g = globalThis as unknown as { __holdRunning?: boolean; __holdLastRun?: number };

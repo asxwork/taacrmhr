@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils";
 import { fmtPKR } from "@/lib/crm-shared";
 
 /** locked: cards can't be dropped here (stages only the system sets, e.g. On-hold); `lockedHint` explains why. */
-export type KanbanColumn = { id: string; name: string; dot: string; askReason?: boolean; locked?: boolean; lockedHint?: string };
+export type ReasonPrompt = { title: string; placeholder: string; button: string };
+export type KanbanColumn = { id: string; name: string; dot: string; askReason?: boolean | ReasonPrompt; locked?: boolean; lockedHint?: string };
 export type KanbanCard = {
   id: string;
   columnId: string;
@@ -87,6 +88,7 @@ export function Kanban({
 
       {pendingReason && (
         <ReasonDialog
+          prompt={(() => { const a = columns.find((c) => c.id === pendingReason.columnId)?.askReason; return typeof a === "object" ? a : undefined; })()}
           onCancel={() => setPendingReason(null)}
           onSubmit={(reason) => {
             commit(pendingReason.id, pendingReason.columnId, reason);
@@ -143,7 +145,8 @@ function CardBody({ card, lifted }: { card: KanbanCard; lifted?: boolean }) {
   );
 }
 
-function ReasonDialog({ onSubmit, onCancel }: { onSubmit: (reason: string) => void; onCancel: () => void }) {
+const LOST: ReasonPrompt = { title: "Why was this deal lost?", placeholder: "e.g. Budget mismatch, bought elsewhere", button: "Mark lost" };
+export function ReasonDialog({ onSubmit, onCancel, prompt = LOST }: { onSubmit: (reason: string) => void; onCancel: () => void; prompt?: ReasonPrompt }) {
   const [reason, setReason] = useState("");
   return (
     <DrawerPortal>
@@ -155,11 +158,11 @@ function ReasonDialog({ onSubmit, onCancel }: { onSubmit: (reason: string) => vo
           if (reason.trim()) onSubmit(reason.trim());
         }}
       >
-        <p className="font-medium">Why was this deal lost?</p>
-        <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} className="input mt-3" placeholder="e.g. Budget mismatch, bought elsewhere" />
+        <p className="font-medium">{prompt.title}</p>
+        <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} className="input mt-3" placeholder={prompt.placeholder} />
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" onClick={onCancel} className="h-9 rounded-md px-3 text-sm text-muted hover:bg-canvas">Cancel</button>
-          <button className="h-9 rounded-md bg-navy-900 px-3.5 text-sm font-medium text-white">Mark lost</button>
+          <button disabled={!reason.trim()} className="h-9 rounded-md bg-navy-900 px-3.5 text-sm font-medium text-white disabled:opacity-50">{prompt.button}</button>
         </div>
       </form>
     </div>

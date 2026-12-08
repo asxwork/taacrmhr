@@ -148,7 +148,7 @@ export async function moveLead(id: string, statusId: string) {
 export async function setLeadStatus(fd: FormData) {
   const user = await requirePermission("crm.leads", "edit");
   const id = str(fd, "leadId");
-  await applyLeadStatus(user, id, str(fd, "stepId"));
+  await applyLeadStatus(user, id, str(fd, "stepId"), str(fd, "note"));
   revalidatePath(`/crm/leads/${id}`);
 }
 

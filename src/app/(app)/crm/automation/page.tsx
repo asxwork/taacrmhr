@@ -232,7 +232,7 @@ export default async function AutomationHub({ searchParams }: { searchParams: Pr
                 <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm">{developers.map((d) => <label key={d} className="flex items-center gap-1.5"><input type="checkbox" name="developers" value={d} defaultChecked={c.developers.includes(d)} className="accent-navy-900" />{d}</label>)}</div>
               </>}
               <p className="mb-1.5 text-sm font-medium">Stages <span className="font-normal text-muted">(for “moves to a stage”: the stage it moves to)</span></p>
-              <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm">{stages.filter((s) => s.systemKey !== "onhold").map((s) => <label key={s.id} className="flex items-center gap-1.5"><input type="checkbox" name="stageIds" value={s.id} defaultChecked={c.stageIds.includes(s.id)} className="accent-navy-900" />{s.name}</label>)}</div>
+              <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm">{stages.map((s) => <label key={s.id} className="flex items-center gap-1.5"><input type="checkbox" name="stageIds" value={s.id} defaultChecked={c.stageIds.includes(s.id)} className="accent-navy-900" />{s.name}</label>)}</div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Words in campaign / location / notes" hint="Comma separated, e.g. DHA, Bahria, 10 marla"><input name="words" defaultValue={c.words} className="input" /></Field>
                 <Field label="Areas (location, project or notes mention)" hint="Comma separated, e.g. DHA, Clifton, Bahria Town"><input name="areas" defaultValue={c.areas} className="input" /></Field>
@@ -245,7 +245,7 @@ export default async function AutomationHub({ searchParams }: { searchParams: Pr
                 <Field label="Give the lead to">
                   <select name="assign" defaultValue={a.assign} className="input"><option value="none">Keep the owner</option><option value="roundrobin">Next agent in turn (round-robin)</option><option value="leastloaded">The agent with the fewest open leads</option><option value="user">One person</option></select>
                 </Field>
-                <Field label="Move to stage"><select name="stageId" defaultValue={a.stageId} className="input"><option value="">Don&apos;t change</option>{stages.filter((s) => s.systemKey !== "onhold").map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+                <Field label="Move to stage"><select name="stageId" defaultValue={a.stageId} className="input"><option value="">Don&apos;t change</option>{stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
               </div>
               <p className="mb-1.5 mt-3 text-sm font-medium">Agents (for giving the lead)</p>
               <div className="mb-3 flex max-h-40 flex-wrap gap-x-4 gap-y-1.5 overflow-y-auto text-sm">{users.map((u) => <label key={u.id} className="flex items-center gap-1.5"><input type="checkbox" name="userIds" value={u.id} defaultChecked={a.userIds.includes(u.id)} className="accent-navy-900" />{u.name}</label>)}</div>

@@ -17,7 +17,7 @@ import { sizeLabel, unitLabel, unitOptions } from "@/lib/inventory";
 import { findLeadMatches, leadDefaults } from "@/lib/lead-matches";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Card, Drawer, EmptyState, Field, LinkButton } from "@/components/ui";
-import { CHEVRON_LAST, StageBar, hrefWith } from "@/components/crm/bits";
+import { StageBar, hrefWith } from "@/components/crm/bits";
 import { Composer } from "@/components/crm/composer";
 import { Timeline } from "@/components/crm/timeline";
 import { fieldAccess } from "@/lib/field-rules";
@@ -184,11 +184,12 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
           </div>
         </div>
         {/* At a glance: what's next, when they were last contacted, how old the lead is, what's been done */}
-        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-4 lg:grid-cols-4">
+        <div className={cn("mt-4 grid grid-cols-2 gap-2 border-t border-line pt-4", user.isSuperAdmin ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
           <Glance label="Next step" tone={nextAct && +nextAct.dueAt! < Date.now() ? "red" : nextAct ? "ink" : "amber"}
             value={nextAct ? nextAct.subject : "Nothing planned"} sub={nextAct ? `${+nextAct.dueAt! < Date.now() ? "Overdue · " : ""}${fmtDateTime(nextAct.dueAt)}` : canEdit ? "Plan a call or meeting on the right" : undefined} />
           <Glance label="Last contact" value={lastContact ? fmtAgo(lastContact.doneAt ?? lastContact.createdAt) : "Never"} sub={lastContact ? lastContact.subject : "No call, message or meeting yet"} tone={lastContact ? "ink" : "red"} />
-          <Glance label="Lead age" value={`${ageDays} day${ageDays === 1 ? "" : "s"}`} sub={`Since ${fmtDate(lead.createdAt)}`} />
+          {/* Lead age: Super Admin only (owner's rule, Dec 2026). */}
+          {user.isSuperAdmin && <Glance label="Lead age" value={`${ageDays} day${ageDays === 1 ? "" : "s"}`} sub={`Since ${fmtDate(lead.createdAt)}`} />}
           <Glance label="Activity" value={`${counts.call} call${counts.call === 1 ? "" : "s"}`} sub={`${counts.meeting} meeting${counts.meeting === 1 ? "" : "s"} · ${counts.visit} visit${counts.visit === 1 ? "" : "s"} · ${counts.note} note${counts.note === 1 ? "" : "s"}`} />
         </div>
         {dupes.length > 0 && (
@@ -214,21 +215,20 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
         ) : (
           // Working stages in the bar; closing the lead (Complete / Not Interested / Not Valid / Junk…) is one last
           // step with a menu, like Bitrix's Finish, so the bar never gets squeezed.
-          <div className="flex items-stretch">
+          <div className="flex items-start">
             <div className="min-w-0 flex-1">
               <StageBar
                 size="lg"
-                steps={statuses.map((s) => ({ ...s, locked: s.systemKey === "onhold" }))}
+                steps={statuses.filter((s) => s.systemKey !== "onhold" || s.id === lead.statusId).map((s) => ({ id: s.id, name: s.name, color: s.color, systemKey: s.systemKey, locked: s.systemKey === "onhold" }))}
                 currentId={isJunk ? "" : lead.statusId}
                 action={setLeadStatus}
                 hidden={{ leadId: id }}
                 disabled={!canEdit}
-                after={<></>}
               />
             </div>
             {(canConvert || closedStages.length > 0) && (
-              <details key={lead.statusId} className="group relative -ml-1 shrink-0">
-                <summary className={cn("flex h-full min-h-11 cursor-pointer list-none items-center gap-1.5 px-5 pl-6 text-[13px] font-medium transition [&::-webkit-details-marker]:hidden", CHEVRON_LAST,
+              <details key={lead.statusId} className="group relative ml-2 shrink-0">
+                <summary className={cn("flex h-[60px] cursor-pointer list-none items-center gap-1.5 rounded-xl px-4 text-[13px] font-medium transition [&::-webkit-details-marker]:hidden",
                   isJunk ? "bg-red-500 text-white" : "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 hover:bg-emerald-100", !canEdit && !canConvert && "pointer-events-none opacity-70")}>
                   {isJunk ? lead.status.name : "Close lead"}
                   <ChevronDown className="size-4 transition group-open:rotate-180" />

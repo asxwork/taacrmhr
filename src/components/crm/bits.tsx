@@ -84,62 +84,8 @@ export function StageProgress({ steps, currentId, name, colorName, kind }: { ste
 }
 
 /** Bitrix-style chevron progress bar. Each step is a submit button in a form bound to `action`. */
-export function StageBar({
-  steps,
-  currentId,
-  action,
-  hidden,
-  disabled,
-  size = "sm",
-  after,
-}: {
-  /** locked: shown but not clickable (stages only the system sets, e.g. On-hold). */
-  steps: { id: string; name: string; color: string; locked?: boolean }[];
-  currentId: string;
-  action: (fd: FormData) => Promise<void>;
-  hidden: Record<string, string>;
-  disabled?: boolean;
-  /** "lg" is the full-width bar at the top of a record page. */
-  size?: "sm" | "lg";
-  /** Extra steps after the regular ones (e.g. a "Convert" finish step). */
-  after?: React.ReactNode;
-}) {
-  const currentIndex = steps.findIndex((s) => s.id === currentId);
-  // Reached stages fill with the current stage's colour; the rest are grey with their own colour as an underline.
-  const active = color(steps[currentIndex]?.color ?? "slate");
-  return (
-    <form action={action} className="flex overflow-x-auto rounded-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {Object.entries(hidden).map(([k, v]) => (
-        <input key={k} type="hidden" name={k} value={v} />
-      ))}
-      {steps.map((s, i) => {
-        const reached = currentIndex >= 0 && i <= currentIndex;
-        return (
-          <button
-            key={s.id}
-            name="stepId"
-            value={s.id}
-            disabled={disabled || s.id === currentId || s.locked}
-            title={s.locked ? `${s.name}: set automatically` : s.name}
-            className={cn(
-              "relative flex min-w-0 flex-1 items-center font-medium leading-tight transition disabled:cursor-default",
-              // Full names: long ones wrap onto a second line instead of being cut off ("Follow-up cycle", "Not Answered").
-              size === "lg" ? "min-h-11 min-w-24 px-4 py-1.5 pl-5 text-left text-[13px]" : "min-w-24 px-4 py-2 text-xs",
-              // Hidden inputs come first in the form, so position is decided by index, not :first/:last.
-              i === 0 ? "rounded-l-lg [clip-path:polygon(0_0,calc(100%-8px)_0,100%_50%,calc(100%-8px)_100%,0_100%)]"
-                : i === steps.length - 1 && !after ? "-ml-1 rounded-r-lg [clip-path:polygon(0_0,100%_0,100%_100%,0_100%,8px_50%)]"
-                : "-ml-1 [clip-path:polygon(0_0,calc(100%-8px)_0,100%_50%,calc(100%-8px)_100%,0_100%,8px_50%)]",
-              reached ? cn(active.bar, active.on) : cn("border-b-[3px] bg-black/5 text-ink/70 enabled:hover:bg-black/10 enabled:hover:text-ink", color(s.color).line),
-            )}
-          >
-            <span className={size === "lg" ? "line-clamp-2 break-words" : "truncate"}>{s.name}</span>
-          </button>
-        );
-      })}
-      {after}
-    </form>
-  );
-}
+
+export { StageBar } from "./stage-bar";
 
 /** Chevron-shaped finish step that sits at the end of a StageBar (a link, not a stage change). */
 export const CHEVRON_LAST = "-ml-1 [clip-path:polygon(0_0,100%_0,100%_100%,0_100%,8px_50%)] rounded-r-lg";

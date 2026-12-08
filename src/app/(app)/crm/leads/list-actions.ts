@@ -16,9 +16,9 @@ export async function fetchLeadList(query: string, view: "list" | "board", page:
   return loadLeadList(user, filters, view === "board" ? "board" : "list", Math.max(1, Math.floor(page) || 1), size);
 }
 
-export async function changeLeadStage(id: string, statusId: string): Promise<{ error?: string }> {
+export async function changeLeadStage(id: string, statusId: string, note?: string): Promise<{ error?: string }> {
   const user = await requirePermission("crm.leads", "edit");
-  return applyLeadStatus(user, id, statusId);
+  return applyLeadStatus(user, id, statusId, note);
 }
 
 /** Bottom bar actions (stage, responsible person, task, automation, delete) on selected leads or "for all". */

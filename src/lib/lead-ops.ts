@@ -16,7 +16,8 @@ export async function editableLead(user: SessionUser, id: string) {
   return scope ? db.lead.findFirst({ where: { id, ...scope }, include: { status: true } }) : null;
 }
 
-export async function applyLeadStatus(user: SessionUser, id: string, statusId: string) {
+/** Moves a lead to a stage. `note` is required for On Hold (the reason goes on the lead's timeline). */
+export async function applyLeadStatus(user: SessionUser, id: string, statusId: string, note?: string) {
   const lead = await editableLead(user, id);
   if (!lead) return { error: "You can't change this lead." };
   const status = await db.leadStatus.findUnique({ where: { id: statusId } });
@@ -24,12 +25,17 @@ export async function applyLeadStatus(user: SessionUser, id: string, statusId: s
   if (status.kind === "converted") return { error: "Use “Convert” on the lead to create a deal." };
   if (lead.statusId === statusId) return {};
   // Moving backwards in the pipeline, or reopening a closed lead, is its own permission.
-  const back = lead.status.kind !== "open" || status.sortOrder < lead.status.sortOrder;
+  // On Hold sits beside the sequence: leaving it (or going into it) is not moving back.
+  const side = lead.status.systemKey === "hold" || status.systemKey === "hold";
+  const back = !side && (lead.status.kind !== "open" || status.sortOrder < lead.status.sortOrder);
   if (back && !can(user, "crm.leads", "reopen")) return { error: "Your role can't move leads back or reopen them." };
   const holdError = await manualHoldError(statusId);
   if (holdError) return { error: holdError };
+  const reason = (note ?? "").trim().slice(0, 1000);
+  if (status.systemKey === "hold" && !reason) return { error: `Write why “${lead.name}” is going ${status.name} (remarks are required).` };
   await db.lead.update({ where: { id }, data: { statusId } });
   await logSystem({ leadId: id }, `Status: ${lead.status.name} → ${status.name}`, user.id);
+  if (reason) await db.activity.create({ data: { type: "note", subject: `${status.name}: ${reason}`, body: reason, doneAt: new Date(), leadId: id, createdById: user.id, ownerId: user.id } });
   await (await import("./lead-rules")).leadEvent("stage", id);
   return {};
 }
@@ -94,7 +100,7 @@ export async function runBulkLeads(user: SessionUser, fd: FormData): Promise<For
 
   if (op === "status") {
     let changed = 0;
-    for (const l of leads) if (!(await applyLeadStatus(user, l.id, str(fd, "statusId"))).error) changed++;
+    for (const l of leads) if (!(await applyLeadStatus(user, l.id, str(fd, "statusId"), str(fd, "note"))).error) changed++;
     return { ok: true, message: `Updated ${changed} lead(s).` };
   }
   return { error: "Choose an action." };

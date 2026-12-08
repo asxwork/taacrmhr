@@ -178,3 +178,13 @@ export async function applyBitrixStageColors(_: FormState, fd: FormData): Promis
   revalidatePath("/settings/crm"); revalidatePath("/crm/leads");
   return { ok: true, message: `${colored} stage colour(s) changed${reorder ? ", stages put in Bitrix's order" : ""}.` };
 }
+
+/** Settings → CRM → "Apply this order": the suggested stage sequence, merges and new stages (Super Admin). */
+export async function applyLeadStagePlan(): Promise<FormState> {
+  const user = await requirePermission("settings.company", "edit");
+  if (!user.isSuperAdmin) return { error: "Only a Super Admin can change the stage order." };
+  const { applyStagePlan } = await import("@/lib/lead-stage-plan");
+  const r = await applyStagePlan();
+  await audit(user.id, "update", "settings", null, `Applied the suggested lead stage order (${r.merged} stage(s) merged, ${r.moved} lead(s) moved, ${r.created} new)`);
+  return done(`Stages are now in order.${r.merged ? ` ${r.merged} similar stage(s) merged, ${r.moved} lead(s) moved.` : ""}${r.created ? ` ${r.created} new stage(s) added.` : ""}`);
+}

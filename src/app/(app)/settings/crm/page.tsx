@@ -9,7 +9,8 @@ import { LayoutTemplate } from "lucide-react";
 import { holdConfig } from "@/lib/lead-hold";
 import { HOLD_PAUSED } from "@/lib/lead-hold-core";
 import { dealTypes } from "@/lib/deal-types";
-import { deleteStage, saveDealTypes, applyBitrixStageColors, saveHoldRules, saveLeadSource, saveLeadStatus, savePipeline, saveStage, saveUnitHoldDays } from "./actions";
+import { stagePlan } from "@/lib/lead-stage-plan";
+import { applyLeadStagePlan, deleteStage, saveDealTypes, applyBitrixStageColors, saveHoldRules, saveLeadSource, saveLeadStatus, savePipeline, saveStage, saveUnitHoldDays } from "./actions";
 
 export const metadata = { title: "CRM Settings" };
 
@@ -50,6 +51,7 @@ export default async function CrmSettingsPage() {
     holdDays(),
     dealTypes(),
   ]);
+  const plan = user.isSuperAdmin ? await stagePlan() : null;
   const newStage = statuses.find((s) => s.systemKey === "new");
   const holdStage = statuses.find((s) => s.systemKey === "onhold");
 
@@ -58,6 +60,33 @@ export default async function CrmSettingsPage() {
       <PageHeader title="CRM Settings" description="Lead statuses, deal pipelines and lead sources. Lower order numbers come first. “Unit →” sets linked property units when a deal enters that stage; Lost always releases them."  actions={<><LinkButton href="/settings/crm/sales-team" variant="secondary">Sales team in reports</LinkButton>{user.isSuperAdmin && <LinkButton href="/crm/settings/layouts" variant="secondary"><LayoutTemplate className="size-4" /> CRM layouts</LinkButton>}</>} />
       <fieldset disabled={!editable} className="min-w-0 space-y-10">
         <Section title="Lead statuses" hint="Open = active work. Converted = set automatically on convert. Junk = closed without a deal.">
+          {plan && !plan.applied && (
+            <Card className="mb-4 overflow-hidden border-gold-400/60">
+              <div className="border-b border-line bg-gold-400/10 px-4 py-3">
+                <p className="font-medium">Suggested stage order</p>
+                <p className="text-xs text-muted">One sequence from a new lead to a closed one. Similar stages are merged (their leads move, nothing is deleted), Broker is added, On Hold is open to everyone with remarks, and the 24-hour rule and automations use their own “Not Contacted” stage.</p>
+              </div>
+              <ol className="divide-y divide-line text-sm">
+                {plan.rows.map((r, i) => (
+                  <li key={r.name} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2", r.kind !== "open" && i > 0 && plan.rows[i - 1]!.kind === "open" && "border-t-2 border-t-line")}>
+                    <span className="w-6 text-right font-semibold tabular-nums text-muted">{i + 1}</span>
+                    <span className="w-36 font-medium">{r.name}</span>
+                    <span className="min-w-0 flex-1 text-xs text-muted">{r.why}</span>
+                    <span className="text-xs">
+                      {r.isNew ? <Badge tone="green">New stage</Badge> : r.existing.map((e, j) => (
+                        <span key={e.id} className="ml-1 inline-flex items-center gap-1">{j > 0 && <span className="text-muted">+</span>}<Badge tone={j ? "amber" : "neutral"}>{e.name === r.name ? "" : `${e.name} · `}{e.leads} leads</Badge></span>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+                {plan.extras.length > 0 && <li className="px-4 py-2 text-xs text-muted">Kept as they are: {plan.extras.map((e) => `${e.name} (${e.leads})`).join(", ")}.</li>}
+              </ol>
+              <ActionForm action={applyLeadStagePlan} className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
+                <SubmitButton pendingText="Applying…">Apply this order</SubmitButton>
+                <span className="text-xs text-muted">{plan.moves ? `${plan.moves} lead(s) move to their merged stage. ` : ""}Saved automations and filters are updated to match.</span>
+              </ActionForm>
+            </Card>
+          )}
           <ActionForm action={applyBitrixStageColors} className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-canvas/50 px-3 py-2 text-sm">
             <span className="flex gap-1" aria-hidden>{["yellow", "green", "sky", "blue", "pink", "cyan", "orange", "teal", "red", "lime"].map((c) => <span key={c} className={`size-3 rounded-full ${color(c).dot}`} />)}</span>
             <span className="flex-1">Bitrix colours: New Request yellow, In Progress green, Appointment light blue, Not Answered blue, Not Valid pink, Follow-up cyan, On-hold orange, Finalizing teal, Not Interested red, Complete lead lime.</span>
@@ -81,7 +110,7 @@ export default async function CrmSettingsPage() {
                   <input type="checkbox" name="active" defaultChecked={s.active} className="accent-navy-900" /> Active
                 </label>
                 <span className="flex-1" />
-                {s.systemKey && <Badge tone="gold">{s.systemKey === "onhold" ? "System: set automatically" : "System: start stage"}</Badge>}
+                {s.systemKey && <Badge tone="gold">{s.systemKey === "onhold" ? "Set by automations only" : s.systemKey === "hold" ? "Asks for remarks" : "System: start stage"}</Badge>}
                 <Badge>{s._count.leads} leads</Badge>
                 <SubmitButton variant="secondary">Save</SubmitButton>
               </ActionForm>

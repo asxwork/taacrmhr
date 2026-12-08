@@ -1,5 +1,7 @@
 "use client";
 
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "@/components/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -25,9 +27,30 @@ export function SectionTabs({ sections, app }: { sections: Section[]; app?: stri
   const section = hits.find((s) => s.app && path.startsWith("/me")) ?? hits.find((s) => !s.app || s.app === app) ?? hits[0];
   const tabs: SectionTab[] = section?.tabs ?? [];
   const active = activeTab(tabs, path, params);
+  // Arrows at the ends when the tabs don't fit, so hidden tabs can be reached with a click (not only a swipe).
+  const nav = useRef<HTMLElement | null>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const measure = useCallback(() => {
+    const el = nav.current;
+    if (el) setEdges({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+  }, []);
+  useEffect(() => {
+    const el = nav.current;
+    if (!el) return;
+    el.querySelector<HTMLElement>("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [path, tabs.length, measure]);
+  const slide = (dir: number) => nav.current?.scrollBy({ left: dir * Math.max(200, (nav.current.clientWidth ?? 400) * 0.6), behavior: "smooth" });
   if (tabs.length < 2) return null;
+  const arrow = "absolute top-1/2 z-10 grid size-8 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface text-ink/70 shadow-md transition hover:text-ink";
   return (
-    <nav aria-label="Section" ref={(el) => { el?.querySelector<HTMLElement>("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" }); }} className="section-tabs -mx-3 mb-3 overflow-x-auto bg-canvas/95 px-3 backdrop-blur [scrollbar-width:none] max-lg:sticky max-lg:top-14 max-lg:z-20 sm:-mx-1 sm:mb-5 sm:px-1 lg:bg-transparent lg:backdrop-blur-none [&::-webkit-scrollbar]:hidden">
+    <div className="section-tabs-wrap relative max-lg:sticky max-lg:top-14 max-lg:z-20">
+    {edges.left && <button type="button" onClick={() => slide(-1)} aria-label="Scroll tabs left" className={cn(arrow, "-left-1 sm:-left-3")}><ChevronLeft className="size-4" /></button>}
+    {edges.right && <button type="button" onClick={() => slide(1)} aria-label="Scroll tabs right" className={cn(arrow, "-right-1 sm:-right-3")}><ChevronRight className="size-4" /></button>}
+    <nav aria-label="Section" ref={nav} onScroll={measure} className="section-tabs -mx-3 mb-3 overflow-x-auto bg-canvas/95 px-3 backdrop-blur [scrollbar-width:none] sm:-mx-1 sm:mb-5 sm:px-1 lg:bg-transparent lg:backdrop-blur-none [&::-webkit-scrollbar]:hidden">
       <div className="flex min-w-max gap-1 py-0.5">
         {tabs.map((t) => {
           const on = active?.href === t.href;
@@ -41,5 +64,6 @@ export function SectionTabs({ sections, app }: { sections: Section[]; app?: stri
         })}
       </div>
     </nav>
+    </div>
   );
 }
