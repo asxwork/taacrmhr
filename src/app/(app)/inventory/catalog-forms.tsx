@@ -4,7 +4,7 @@ import { KNOWN_AREAS } from "@/lib/inventory-shared";
 import { saveArea, saveDeveloper } from "./catalog-actions";
 
 type Dev = { id: string; name: string; contactName: string | null; phone: string | null; email: string | null; website: string | null; notes: string | null };
-type Area = { id: string; name: string; city: string; notes: string | null };
+type Area = { id: string; name: string; city: string; notes: string | null; parent?: string | null; mapUrl?: string | null; landmarks?: string | null; tags?: string | null };
 
 export function DeveloperForm({ d }: { d?: Dev | null }) {
   return (
@@ -23,14 +23,23 @@ export function DeveloperForm({ d }: { d?: Dev | null }) {
   );
 }
 
-export function AreaForm({ a }: { a?: Area | null }) {
+export function AreaForm({ a, areas = [] }: { a?: Area | null; areas?: string[] }) {
   return (
     <ActionForm action={saveArea} className="space-y-4">
       {a && <input type="hidden" name="id" value={a.id} />}
       <Field label="Area / society"><input name="name" required list="area-suggest" defaultValue={a?.name} placeholder="e.g. DHA Phase 8" className="input" autoFocus /></Field>
       <datalist id="area-suggest">{KNOWN_AREAS.map((n) => <option key={n} value={n} />)}</datalist>
-      <Field label="City"><input name="city" defaultValue={a?.city ?? "Karachi"} className="input" /></Field>
-      <Field label="Notes" hint="What sells here, typical sizes and prices, landmarks…"><textarea name="notes" rows={4} defaultValue={a?.notes ?? ""} className="input" /></Field>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="City"><input name="city" defaultValue={a?.city ?? "Karachi"} className="input" /></Field>
+        <Field label="Part of (optional)" hint="e.g. DHA for DHA Phase 8">
+          <select name="parent" defaultValue={a?.parent ?? ""} className="input"><option value="">— None —</option>{areas.filter((n) => n !== a?.name).map((n) => <option key={n}>{n}</option>)}</select>
+        </Field>
+      </div>
+      <Field label="Google Maps link"><input name="mapUrl" defaultValue={a?.mapUrl ?? ""} placeholder="https://maps.app.goo.gl/…" className="input" /></Field>
+      <Field label="Good for" hint="Comma-separated, e.g. Family, Investment, Rental yield"><input name="tags" defaultValue={a?.tags ?? ""} className="input" /></Field>
+      <Field label="Nearby places" hint="One per line: schools, hospitals, malls, main roads"><textarea name="landmarks" rows={4} defaultValue={a?.landmarks ?? ""} className="input" /></Field>
+      <Field label="Notes" hint="What sells here, typical sizes and prices, tips for agents…"><textarea name="notes" rows={4} defaultValue={a?.notes ?? ""} className="input" /></Field>
+      <Field label="Cover photo (optional)"><input name="photo" type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-navy-900 file:px-3 file:py-1.5 file:text-white" /></Field>
       <SubmitButton>{a ? "Save area" : "Add area"}</SubmitButton>
     </ActionForm>
   );

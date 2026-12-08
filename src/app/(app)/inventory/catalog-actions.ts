@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { str, type FormState } from "@/lib/utils";
+import { deleteUpload, saveImage } from "@/lib/files";
 
 async function editor() {
   const user = await requireUser();
@@ -53,12 +54,28 @@ export async function saveArea(_: FormState, fd: FormData): Promise<FormState> {
   if (!name) return { error: "Area name is required." };
   const clash = await db.inventoryArea.findUnique({ where: { name } });
   if (clash && clash.id !== id) return { error: `“${name}” already exists.` };
-  const data = { name, city: str(fd, "city").slice(0, 60) || "Karachi", notes: opt(fd, "notes", 2000) };
   const old = id ? await db.inventoryArea.findUnique({ where: { id } }) : null;
+  const parent = opt(fd, "parent", 80);
+  const mapUrl = opt(fd, "mapUrl", 500);
+  const tags = str(fd, "tags").split(",").map((t) => t.trim()).filter(Boolean).slice(0, 12).join(", ") || null;
+  const data: { name: string; city: string; notes: string | null; parent: string | null; mapUrl: string | null; landmarks: string | null; tags: string | null; photo?: string | null } = {
+    name, city: str(fd, "city").slice(0, 60) || "Karachi", notes: opt(fd, "notes", 4000),
+    parent: parent && parent !== name ? parent : null,
+    mapUrl: mapUrl && /^https?:\/\//.test(mapUrl) ? mapUrl : mapUrl ? `https://${mapUrl}` : null,
+    landmarks: opt(fd, "landmarks", 4000), tags,
+  };
+  const photo = fd.get("photo");
+  if (photo instanceof File && photo.size > 0) {
+    const res = await saveImage(photo, "areas", 8_000_000);
+    if ("error" in res) return { error: res.error };
+    data.photo = res.path;
+    if (old?.photo) await deleteUpload(old.photo);
+  }
   const a = old ? await db.inventoryArea.update({ where: { id: old.id }, data }) : await db.inventoryArea.create({ data });
   if (old && old.name !== name) {
     await db.project.updateMany({ where: { location: old.name }, data: { location: name } });
     await db.unit.updateMany({ where: { area: old.name }, data: { area: name } });
+    await db.inventoryArea.updateMany({ where: { parent: old.name }, data: { parent: name } });
   }
   await audit(user.id, old ? "update" : "create", "area", a.id, `Area ${name}`);
   revalidatePath("/inventory", "layout");

@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { can, scopeFor } from "@/lib/permissions";
 import { color, fmtPKR, parseAmount } from "@/lib/crm";
 import { LISTING_TYPES, UNIT_STATUSES, UNIT_TYPES, areaNames, areaOf, areaWhere, developerNames, guessArea, sizeLabel, syncInventoryCatalog, unitStatus, unitWhere } from "@/lib/inventory";
+import { toSqft } from "@/lib/inventory-shared";
 import { AreaForm, DeveloperForm } from "./catalog-forms";
 import { fileUrl } from "@/lib/files";
 import { cn } from "@/lib/utils";
@@ -31,7 +32,7 @@ type SP = {
   kind?: string;
   tab?: string; q?: string; project?: string; type?: string; status?: string; listing?: string; purpose?: string;
   min?: string; max?: string; view?: string; page?: string; new?: string;
-  developer?: string; area?: string; beds?: string; feat?: string; sort?: string; add?: string;
+  developer?: string; area?: string; beds?: string; feat?: string; sort?: string; add?: string; city?: string;
   owner?: string; stale?: string; src?: string; preview?: string;
 };
 // Listings = properties for sale / rent (Zameen and agents' own); project units = off-plan units inside a project.
@@ -71,7 +72,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   if (tab === "developers" || tab === "areas") await syncInventoryCatalog();
   const [devRecs, areaRecs] = tab === "developers" || tab === "areas" ? await Promise.all([db.developer.findMany(), db.inventoryArea.findMany()]) : [[], []];
   const addDrawer = sp.add && canCatalog && (tab === "developers" || tab === "areas") ? (
-    <Drawer title={tab === "developers" ? "Add developer" : "Add area"} closeHref={`/inventory?tab=${tab}`}>{tab === "developers" ? <DeveloperForm /> : <AreaForm />}</Drawer>
+    <Drawer title={tab === "developers" ? "Add developer" : "Add area"} closeHref={`/inventory?tab=${tab}`}>{tab === "developers" ? <DeveloperForm /> : <AreaForm areas={areaRecs.map((a) => a.name).sort()} />}</Drawer>
   ) : null;
   const header = (
     <>
@@ -228,48 +229,78 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   if (tab === "areas") {
     const since = subDays(new Date(), 90);
     const [all, leads] = await Promise.all([
-      db.unit.findMany({ where: visible ?? { id: "" }, select: { status: true, price: true, type: true, area: true, address: true, purpose: true, project: { select: { id: true, name: true, location: true } } } }),
+      db.unit.findMany({ where: visible ?? { id: "" }, select: { status: true, price: true, type: true, area: true, address: true, purpose: true, size: true, sizeUnit: true, createdAt: true, project: { select: { id: true, name: true, location: true } } } }),
       db.lead.findMany({ where: { createdAt: { gte: since }, OR: [{ location: { not: null } }, { projectId: { not: null } }] }, select: { location: true, project: { select: { location: true } } } }),
     ]);
     const map = new Map<string, typeof all>(areaRecs.map((a) => [a.name, []]));
     for (const u of all) { const a = areaOf(u) ?? guessArea(u.address, areas) ?? "Other / not set"; map.set(a, [...(map.get(a) ?? []), u]); }
     const leadArea = leads.map((l) => (l.project?.location ?? l.location ?? "").toLowerCase()).filter(Boolean);
+    const week = subDays(new Date(), 7);
+    const q = (sp.q ?? "").trim().toLowerCase();
+    const cities = [...new Set(areaRecs.map((a) => a.city))].sort();
     const rows = [...map.entries()].map(([area, us]) => {
+      const rec = areaRecs.find((a) => a.name === area);
       const free = us.filter((u) => u.status === "available");
       const prices = free.map((u) => u.price).filter((x): x is number => !!x);
+      const perSqft = free.filter((u) => u.purpose !== "rent").map((u) => { const ft = toSqft(u.size, u.sizeUnit); return ft && u.price ? u.price / ft : null; }).filter((x): x is number => !!x);
       const types = [...new Set(free.map((u) => u.type))];
       const projs = [...new Map(us.filter((u) => u.project).map((u) => [u.project!.id, u.project!.name])).entries()];
       const want = area === "Other / not set" ? 0 : leadArea.filter((l) => l.includes(area.toLowerCase())).length;
-      return { area, total: us.length, free: free.length, rent: free.filter((u) => u.purpose === "rent").length, min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null, types, projs, want };
-    }).sort((a, b) => (a.area === "Other / not set" ? 1 : b.area === "Other / not set" ? -1 : b.free - a.free || b.want - a.want));
+      const subs = areaRecs.filter((a) => a.parent === area).length;
+      return { area, rec, total: us.length, free: free.length, rent: free.filter((u) => u.purpose === "rent").length, min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null,
+        sqft: perSqft.length ? Math.round(perSqft.reduce((a, b) => a + b, 0) / perSqft.length) : null, fresh: us.filter((u) => u.createdAt >= week).length, types, projs, want, subs };
+    })
+      .filter((r) => (!q || r.area.toLowerCase().includes(q) || (r.rec?.parent ?? "").toLowerCase().includes(q) || (r.rec?.tags ?? "").toLowerCase().includes(q)) && (!sp.city || r.rec?.city === sp.city))
+      .sort((a, b) => (a.area === "Other / not set" ? 1 : b.area === "Other / not set" ? -1
+        : sp.sort === "demand" ? b.want - a.want : sp.sort === "name" ? a.area.localeCompare(b.area) : sp.sort === "price" ? (a.sqft ?? 9e15) - (b.sqft ?? 9e15) : sp.sort === "new" ? b.fresh - a.fresh : b.free - a.free || b.want - a.want));
     return (
       <>
         {header}
+        <AutoFilterForm className="mb-4 flex flex-wrap items-center gap-2">
+          <input type="hidden" name="tab" value="areas" />
+          <label className="relative min-w-52 flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input name="q" defaultValue={sp.q} placeholder="Find an area or tag, e.g. DHA, Family" className="input pl-9" /></label>
+          {cities.length > 1 && <select name="city" defaultValue={sp.city ?? ""} className="input w-40" aria-label="City"><option value="">All cities</option>{cities.map((c) => <option key={c}>{c}</option>)}</select>}
+          <select name="sort" defaultValue={sp.sort ?? ""} className="input w-48" aria-label="Sort">
+            <option value="">Most free stock</option><option value="demand">Most demand</option><option value="price">Cheapest per sq ft</option><option value="new">Newest listings</option><option value="name">Name A–Z</option>
+          </select>
+        </AutoFilterForm>
         <p className="mb-4 text-sm text-muted">Stock per area, with how many leads asked for that area in the last 90 days. <Flame className="inline size-3.5 text-orange-500" /> = more demand than free stock.</p>
-        {rows.length === 0 ? <Card><EmptyState title="No units yet" /></Card> : (
+        {rows.length === 0 ? <Card><EmptyState title={q || sp.city ? "No areas match" : "No units yet"} /></Card> : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {rows.map((r) => {
               const hot = r.want > 0 && r.want > r.free;
+              const tags = (r.rec?.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
               return (
-                <Card key={r.area} className="flex flex-col p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="flex min-w-0 items-center gap-1.5 font-semibold"><MapPin className="size-4 shrink-0 text-muted" />{(() => { const rec = areaRecs.find((a) => a.name === r.area); return rec ? <Link href={`/inventory/areas/${rec.id}`} className="truncate hover:underline">{r.area}</Link> : <span className="truncate">{r.area}</span>; })()}</p>
-                    {hot && <Badge tone="amber"><Flame className="mr-1 inline size-3" />Hot</Badge>}
-                  </div>
-                  <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-                    {([["Free", r.free], ["All units", r.total], ["Leads 90d", r.want]] as const).map(([k, v]) => (
-                      <div key={k} className="rounded-lg bg-canvas py-1.5"><dt className="text-[10px] uppercase tracking-wide text-muted">{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>
-                    ))}
-                  </dl>
-                  <p className="mt-3 text-xs text-muted">Price: <b className="text-ink">{range(r.min, r.max)}</b>{r.rent ? ` · ${r.rent} for rent` : ""}</p>
-                  {r.types.length > 0 && <p className="mt-1 text-xs text-muted">{r.types.join(" · ")}</p>}
-                  {r.projs.length > 0 && <p className="mt-1 truncate text-xs text-muted">Projects: {r.projs.map(([, n]) => n).join(", ")}</p>}
-                  {r.area !== "Other / not set" && (
-                    <div className="mt-auto flex gap-2 pt-3">
-                      <Link href={hrefWith("/inventory", {}, { area: r.area, status: "available" })} className="flex-1 rounded-lg border border-line px-3 py-1.5 text-center text-sm hover:bg-canvas">Free units</Link>
-                      <Link href={hrefWith("/inventory", {}, { area: r.area })} className="flex-1 rounded-lg px-3 py-1.5 text-center text-sm text-muted hover:bg-canvas">All units</Link>
+                <Card key={r.area} className="flex flex-col overflow-hidden">
+                  {r.rec?.photo && <SafeImg src={fileUrl(r.rec.photo, 800)} alt="" className="aspect-[16/6] w-full object-cover" loading="lazy" />}
+                  <div className="flex flex-1 flex-col p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="flex min-w-0 items-center gap-1.5 font-semibold"><MapPin className="size-4 shrink-0 text-muted" />{r.rec ? <Link href={`/inventory/areas/${r.rec.id}`} className="truncate hover:underline">{r.area}</Link> : <span className="truncate">{r.area}</span>}</p>
+                        {(r.rec?.parent || r.subs > 0) && <p className="mt-0.5 text-xs text-muted">{r.rec?.parent ? `in ${r.rec.parent}` : ""}{r.rec?.parent && r.subs ? " · " : ""}{r.subs ? `${r.subs} sub-area${r.subs === 1 ? "" : "s"}` : ""}</p>}
+                      </div>
+                      <div className="flex shrink-0 gap-1">
+                        {r.fresh > 0 && <Badge tone="green">{r.fresh} new</Badge>}
+                        {hot && <Badge tone="amber"><Flame className="mr-1 inline size-3" />Hot</Badge>}
+                      </div>
                     </div>
-                  )}
+                    {tags.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{tags.map((t) => <span key={t} className="rounded-full bg-gold-400/15 px-2 py-0.5 text-[11px] font-medium text-navy-900">{t}</span>)}</div>}
+                    <dl className="mt-3 grid grid-cols-4 gap-2 text-center">
+                      {([["Free", r.free], ["All", r.total], ["Leads 90d", r.want], ["Per sq ft", r.sqft ? short(r.sqft) : "—"]] as const).map(([k, v]) => (
+                        <div key={k} className="rounded-lg bg-canvas py-1.5"><dt className="text-[10px] uppercase tracking-wide text-muted">{k}</dt><dd className="text-sm font-semibold tabular-nums">{v}</dd></div>
+                      ))}
+                    </dl>
+                    <p className="mt-3 text-xs text-muted">Price: <b className="text-ink">{range(r.min, r.max)}</b>{r.rent ? ` · ${r.rent} for rent` : ""}</p>
+                    {r.types.length > 0 && <p className="mt-1 text-xs text-muted">{r.types.join(" · ")}</p>}
+                    {r.projs.length > 0 && <p className="mt-1 truncate text-xs text-muted">Projects: {r.projs.map(([, n]) => n).join(", ")}</p>}
+                    {r.area !== "Other / not set" && (
+                      <div className="mt-auto flex gap-2 pt-3">
+                        <Link href={hrefWith("/inventory", {}, { area: r.area, status: "available" })} className="flex-1 rounded-lg border border-line px-3 py-1.5 text-center text-sm hover:bg-canvas">Free units</Link>
+                        {r.rec?.mapUrl && <a href={r.rec.mapUrl} target="_blank" rel="noreferrer" className="rounded-lg px-3 py-1.5 text-center text-sm text-muted hover:bg-canvas">Map</a>}
+                        {r.rec && <Link href={`/inventory/areas/${r.rec.id}`} className="flex-1 rounded-lg px-3 py-1.5 text-center text-sm text-muted hover:bg-canvas">Details</Link>}
+                      </div>
+                    )}
+                  </div>
                 </Card>
               );
             })}

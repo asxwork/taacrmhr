@@ -88,3 +88,10 @@ export const PROJECT_FILE_KINDS = [
 
 /** Saved company page designs (our cover and back page), reused whenever a PDF's first / last page is replaced. */
 export const DESIGN_KEYS = { first: "pdf.design.first", last: "pdf.design.last" } as const;
+
+/** Size in square feet (marla taken as 225 sq ft, kanal as 20 marla) — for price per sq ft across units. */
+export function toSqft(size: number | null | undefined, unit: string | null | undefined) {
+  if (!size || size <= 0) return null;
+  const f = unit === "sqyd" ? 9 : unit === "marla" ? 225 : unit === "kanal" ? 4500 : 1;
+  return size * f;
+}

@@ -2900,6 +2900,14 @@ model InventoryArea {
   name      String   @unique
   city      String   @default("Karachi")
   notes     String? @db.Text // @text
+  /// Bigger area this one sits in (e.g. "DHA" for "DHA Phase 8"), by name.
+  parent    String?
+  mapUrl    String?
+  /// Nearby places, one per line (schools, hospitals, malls, main roads).
+  landmarks String?  @db.Text
+  /// Comma-separated, e.g. "Family, Investment, Rental yield".
+  tags      String?
+  photo     String?
   createdAt DateTime @default(now())
 }
 
