@@ -191,6 +191,7 @@ export const FEATURES = [
   { key: "boss-crm", label: "CRM report", group: "Boss dashboard", app: "boss", paths: ["/boss?tab=crm"], about: "Detailed sales report tab" },
   { key: "boss-agent", label: "Agent detail", group: "Boss dashboard", app: "boss", paths: ["/boss?tab=agent"], about: "Pick an agent: leads by stage, calls, follow-ups, closed deals and commission" },
   { key: "boss-hr", label: "HR report", group: "Boss dashboard", app: "boss", paths: ["/boss?tab=hr"], about: "Detailed HR report tab" },
+  { key: "boss-tv", label: "Boss TV", group: "Boss dashboard", app: "boss", paths: ["/tv"], about: "Live all-in-one screen for a TV: today's leads, calls, visits, deals, agent leaderboard, pipeline, office and money; private TV link" },
   { key: "boss-layouts", label: "Boss layouts", group: "Boss dashboard", app: "boss", paths: ["/boss/layouts"], about: "What the boss dashboard shows" },
 ] as const;
 export type FeatureKey = (typeof FEATURES)[number]["key"];

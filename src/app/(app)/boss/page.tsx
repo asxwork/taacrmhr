@@ -13,6 +13,10 @@ import { BossOverview } from "./overview";
 import { BossCrmReport } from "./crm-report";
 import { BossHrReport } from "./hr-report";
 import { BossAgentReport } from "./agent-report";
+import { Tv } from "lucide-react";
+import { CopyLink } from "@/components/copy-link";
+import { APP_URL } from "@/lib/notify";
+import { renewTvLink } from "./tv-actions";
 
 export const metadata = { title: "Boss dashboard" };
 
@@ -31,10 +35,19 @@ export default async function BossPage({ searchParams }: { searchParams: Promise
   const { from, to } = resolvePeriod(sp.period, sp.from, sp.to);
   const links = await bossLinks(from, to);
   const keep = { period: sp.period, from: sp.from, to: sp.to };
+  const tvOn = !off.has("boss-tv");
+  const tvUrl = tvOn ? `${APP_URL().replace(/\/$/, "")}/tv?key=${await (await import("@/lib/boss-tv")).tvKey(true)}` : null;
 
   return (
     <>
-      <PageHeader title="Boss dashboard" description={`${format(from, "d MMM")} – ${format(to, "d MMM yyyy")}`} />
+      <PageHeader title="Boss dashboard" description={`${format(from, "d MMM")} – ${format(to, "d MMM yyyy")}`}
+        actions={tvUrl ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <a href="/tv" target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy-900 px-3 text-sm font-medium text-white hover:bg-navy-800"><Tv className="size-4" /> Boss TV</a>
+            <CopyLink url={tvUrl} label="Copy TV link" />
+            <form action={renewTvLink}><button className="h-9 rounded-lg px-2 text-xs text-muted hover:text-ink" title="Make a new TV link; the old one stops working">New link</button></form>
+          </div>
+        ) : undefined} />
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <div className="flex max-w-full overflow-x-auto rounded-lg bg-black/5 p-0.5">
           {tabs.map(([t, label]) => (

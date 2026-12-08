@@ -44,6 +44,15 @@ export default async function FinanceReport({ searchParams }: { searchParams: Pr
     db.finBudget.findMany(),
     db.finAccount.findMany({ select: { id: true, name: true } }),
   ]);
+  // Extra views (Dec 2026): 6-month trend, money in by category, supplier bills still unpaid, new payees.
+  const trendFrom = startOfMonth(subMonths(month, 5));
+  const [trendOut, trendIn, inByCat, payables, earlierPayees] = await Promise.all([
+    db.finEntry.findMany({ where: T(companyExpense({ date: range(trendFrom, mTo) })), select: { date: true, amount: true } }),
+    db.finEntry.findMany({ where: T({ kind: "in", status: "approved", personal: false, date: range(trendFrom, mTo) }), select: { date: true, amount: true } }),
+    db.finEntry.groupBy({ by: ["categoryId"], where: T({ kind: "in", status: "approved", personal: false, date: range(mFrom, mTo) }), _sum: { amount: true }, _count: true }),
+    db.finPayable.findMany({ where: { status: "open", OR: [{ dueDate: { lte: mTo } }, { dueDate: null, billDate: { lte: mTo } }] }, orderBy: [{ dueDate: "asc" }], take: 12 }),
+    db.finEntry.findMany({ where: T(companyExpense({ date: { lt: mFrom }, party: { in: byPayee.map((r) => r.party).filter((x): x is string => !!x) } })), select: { party: true }, distinct: ["party"] }),
+  ]);
 
   const company = tree.filter((c) => !c.personal);
   const ids = (c: (typeof company)[number]) => [c.id, ...c.subs.map((s) => s.id)];
@@ -72,11 +81,34 @@ export default async function FinanceReport({ searchParams }: { searchParams: Pr
     const bad = invert ? d > 0 : d < 0;
     return <span className={cn("text-xs font-semibold tabular-nums", d === 0 ? "text-muted" : bad ? "text-red-600" : "text-emerald-600")}>{d > 0 ? "▲" : d < 0 ? "▼" : ""} {Math.abs(d)}%</span>;
   };
+  // 6 months, money in vs out.
+  const trend = Array.from({ length: 6 }, (_, i) => { const m = subMonths(month, 5 - i); const k = mk(m);
+    return { key: k, label: format(m, "MMM yy"), out: trendOut.filter((e) => mk(e.date) === k).reduce((a, e) => a + e.amount, 0), in: trendIn.filter((e) => mk(e.date) === k).reduce((a, e) => a + e.amount, 0) }; });
+  const trendMax = Math.max(1, ...trend.flatMap((t) => [t.in, t.out]));
+  // Week by week (1–7, 8–14, 15–21, 22–28, 29+).
+  const weeks = [1, 8, 15, 22, 29].filter((d) => d <= getDaysInMonth(month)).map((d, i, all) => { const end = all[i + 1] ? all[i + 1]! - 1 : getDaysInMonth(month);
+    const list = byDay.filter((e) => e.date.getDate() >= d && e.date.getDate() <= end); return { label: `${d}–${end} ${format(month, "MMM")}`, total: list.reduce((a, e) => a + e.amount, 0), n: list.length }; });
+  const catName = new Map(tree.flatMap((c) => [[c.id, c.name] as const, ...c.subs.map((x) => [x.id, `${c.name} › ${x.name}`] as const)]));
+  const known = new Set(earlierPayees.map((p) => p.party));
+  const newPayees = byPayee.filter((r) => r.party && !known.has(r.party));
+  const avgExpense = count ? total / count : 0;
+  const unusual = rows.filter((e) => avgExpense && e.amount >= Math.max(avgExpense * 4, 1)).sort((a, b) => b.amount - a.amount).slice(0, 3);
+  // What changed: the few things worth a look, written out.
+  const highlights: { tone: "red" | "green" | "amber" | "ink"; text: string; href?: string }[] = [];
+  for (const r of catRows.filter((r) => r.prev && r.now - r.prev > Math.max(5000, r.prev * 0.25)).sort((a, b) => (b.now - b.prev) - (a.now - a.prev)).slice(0, 3)) highlights.push({ tone: "red", text: `${r.c.name} up ${pkr(r.now - r.prev)} (+${change(r.now, r.prev)}%) on ${format(pFrom, "MMMM")}`, href: `/finance/entries?cat=${r.c.id}&month=${mk(month)}` });
+  for (const r of catRows.filter((r) => r.prev && r.prev - r.now > Math.max(5000, r.prev * 0.25)).sort((a, b) => (b.prev - b.now) - (a.prev - a.now)).slice(0, 2)) highlights.push({ tone: "green", text: `${r.c.name} down ${pkr(r.prev - r.now)} (${change(r.now, r.prev)}%)`, href: `/finance/entries?cat=${r.c.id}&month=${mk(month)}` });
+  for (const r of catRows.filter((r) => r.budget && r.now > r.budget)) highlights.push({ tone: "red", text: `${r.c.name} is over budget: ${pkr(r.now)} of ${pkr(r.budget)} (${pct(r.now, r.budget)}%)`, href: `/finance/budgets` });
+  for (const e of unusual) highlights.push({ tone: "amber", text: `Large expense: ${pkr(e.amount)} · ${e.description} (${format(e.date, "d MMM")}), ${Math.round(e.amount / avgExpense)}× the average`, href: `/finance/entries/${e.id}` });
+  if (newPayees.length) highlights.push({ tone: "ink", text: `New payee${newPayees.length > 1 ? "s" : ""} this month: ${newPayees.slice(0, 4).map((r) => `${r.party} (${pkr(r._sum.amount ?? 0)})`).join(", ")}` });
+  if (total && income) highlights.push({ tone: income >= total ? "green" : "red", text: income >= total ? `More came in than went out: ${pkr(income - total)} ahead` : `Spent ${pkr(total - income)} more than came in` });
+  const unpaid = payables.reduce((a, b) => a + b.amount, 0);
   const text = [
     `💰 *Finance report — ${format(month, "MMMM yyyy")}*`, "",
     `Spent: ${pkr(total)} (${count} expenses) · ${change(total, prevTotal) >= 0 ? "▲" : "▼"} ${Math.abs(change(total, prevTotal))}% vs ${format(pFrom, "MMMM")}`,
     `Money in: ${pkr(income)} · Net: ${pkr(income - total)}`, `Average per day: ${pkr(perDay)} · Year so far: ${pkr(yearTotal)}`,
     noProof._count ? `⚠️ ${noProof._count} expenses (${pkr(noProof._sum.amount ?? 0)}) have no bill` : "✅ Every expense has a bill", "",
+    ...(highlights.length ? ["*What changed*", ...highlights.map((h) => `• ${h.text}`), ""] : []),
+    ...(payables.length ? [`📄 Supplier bills unpaid: ${payables.length} · ${pkr(unpaid)}`, ""] : []),
     "*By category*", ...catRows.filter((r) => r.now).map((r) => `• ${r.c.name}: ${pkr(r.now)}${r.prev ? ` (${change(r.now, r.prev) >= 0 ? "+" : ""}${change(r.now, r.prev)}%)` : ""}`),
   ].join("\n");
 
@@ -113,6 +145,50 @@ export default async function FinanceReport({ searchParams }: { searchParams: Pr
             <FileWarning className="size-5 shrink-0" /><span className="flex-1"><b>{noProof._count} expenses ({pkr(noProof._sum.amount ?? 0)})</b> have no bill — {pct(noProof._count, count)}% of the month. Bills attached: {pct(count - noProof._count, count)}%.</span><ChevronRight className="size-4" />
           </Link>
         )}
+
+        {highlights.length > 0 && (
+          <Card className="p-5">
+            <h2 className="mb-2 font-semibold">What changed</h2>
+            <ul className="space-y-1.5 text-sm">
+              {highlights.map((h, i) => {
+                const dot = { red: "bg-red-500", green: "bg-emerald-500", amber: "bg-amber-500", ink: "bg-navy-800" }[h.tone];
+                const body = <><span className={cn("mt-1.5 size-2 shrink-0 rounded-full", dot)} /><span>{h.text}</span></>;
+                return <li key={i}>{h.href ? <Link href={h.href} className="flex items-start gap-2 hover:underline">{body}</Link> : <span className="flex items-start gap-2">{body}</span>}</li>;
+              })}
+            </ul>
+          </Card>
+        )}
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+          <Card className="p-5 lg:col-span-2">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-semibold">Last 6 months</h2>
+              <p className="flex items-center gap-3 text-xs text-muted"><span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-emerald-500" />Money in</span><span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-navy-800" />Spent</span></p>
+            </div>
+            <div className="flex h-44 items-end gap-3 border-b border-line">
+              {trend.map((t) => (
+                <Link key={t.key} href={`/finance/report?month=${t.key}`} title={`${t.label}\nMoney in: ${pkr(t.in)}\nSpent: ${pkr(t.out)}\nNet: ${pkr(t.in - t.out)}`} className={cn("group flex h-full flex-1 items-end justify-center gap-[2px] rounded-t-md px-1 hover:bg-canvas", t.key === mk(month) && "bg-canvas/70")}>
+                  <span className="w-1/3 max-w-6 rounded-t bg-emerald-500" style={{ height: `${Math.max(t.in ? 2 : 0, (t.in / trendMax) * 100)}%` }} />
+                  <span className="w-1/3 max-w-6 rounded-t bg-navy-800" style={{ height: `${Math.max(t.out ? 2 : 0, (t.out / trendMax) * 100)}%` }} />
+                </Link>
+              ))}
+            </div>
+            <div className="mt-1.5 flex gap-3 text-center text-[11px]">
+              {trend.map((t) => <div key={t.key} className="flex-1"><p className={cn("font-medium", t.key === mk(month) ? "text-ink" : "text-muted")}>{t.label}</p><p className={cn("tabular-nums", t.in - t.out >= 0 ? "text-emerald-700" : "text-red-600")}>{t.in || t.out ? `${t.in - t.out >= 0 ? "+" : "−"}${pkr(Math.abs(t.in - t.out))}` : "—"}</p></div>)}
+            </div>
+          </Card>
+          <Card className="p-5">
+            <h2 className="mb-3 font-semibold">Week by week</h2>
+            <ul className="space-y-2 text-sm">
+              {weeks.map((w) => (
+                <li key={w.label}>
+                  <div className="flex justify-between"><span className="text-muted">{w.label}</span><span className="font-medium tabular-nums">{pkr(w.total)}</span></div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-canvas"><div className="h-full rounded-full bg-navy-800" style={{ width: `${pct(w.total, Math.max(1, ...weeks.map((x) => x.total)))}%` }} /></div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
 
         <Card className="p-5">
           <div className="mb-3 flex items-baseline justify-between"><h2 className="font-semibold">Spending by day</h2>{biggest && <p className="text-xs text-muted">Biggest: <Link href={`/finance/entries/${biggest.id}`} className="font-medium text-ink hover:underline">{pkr(biggest.amount)} · {biggest.description}</Link> ({format(biggest.date, "d MMM")})</p>}</div>
@@ -154,6 +230,20 @@ export default async function FinanceReport({ searchParams }: { searchParams: Pr
           </Card>
           <Card className="p-5"><h2 className="mb-3 font-semibold">Paid to</h2>
             <BarList rows={byPayee.map((r) => ({ name: r.party ?? "—", value: r._sum.amount ?? 0, display: pkr(r._sum.amount ?? 0), sub: `${r._count}×`, href: `/finance/entries?party=${encodeURIComponent(r.party ?? "")}&month=${mk(month)}` }))} empty="No payees." />
+          </Card>
+          <Card className="p-5"><h2 className="mb-3 font-semibold">Money in by category</h2>
+            <BarList rows={inByCat.map((r) => ({ name: r.categoryId ? catName.get(r.categoryId) ?? "—" : "No category", value: r._sum.amount ?? 0, display: pkr(r._sum.amount ?? 0), sub: `${r._count} entr${r._count === 1 ? "y" : "ies"}` })).sort((a, b) => b.value - a.value)} empty="Nothing came in this month." />
+          </Card>
+          <Card className="p-5"><h2 className="mb-1 font-semibold">Supplier bills unpaid</h2>
+            <p className="mb-3 text-xs text-muted">{payables.length ? `${pkr(unpaid)} due by the end of ${format(month, "MMMM")}` : "Nothing due."}</p>
+            <ul className="divide-y divide-line text-sm">
+              {payables.map((b) => (
+                <li key={b.id} className="flex items-center justify-between gap-2 py-1.5">
+                  <span className="min-w-0"><span className="block truncate font-medium">{b.party}</span><span className={cn("text-xs", b.dueDate && b.dueDate < new Date() ? "text-red-600" : "text-muted")}>{b.dueDate ? `due ${format(b.dueDate, "d MMM")}` : `billed ${format(b.billDate, "d MMM")}`}</span></span>
+                  <span className="shrink-0 tabular-nums">{pkr(b.amount)}</span>
+                </li>
+              ))}
+            </ul>
           </Card>
           <Card className="p-5"><h2 className="mb-3 font-semibold">By tag</h2>
             <BarList rows={[...tagTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([t, v]) => ({ name: t, value: v, display: pkr(v), href: `/finance/entries?tag=${encodeURIComponent(t)}&month=${mk(month)}` }))} empty="No tags used this month." />
