@@ -70,7 +70,7 @@ export default async function PeriodReportPage({ searchParams }: { searchParams:
       <SnapHeader title={`${span === "week" ? "Weekly" : "Monthly"} leads report`} sub={r.period.label} />
       {best && best.converted > 0 && <div className="mb-4 flex items-center gap-3 rounded-xl border border-gold-300 bg-gold-100 px-4 py-2.5 text-sm"><span className="text-lg">🏆</span><span>Top agent this {word}: <b>{best.name}</b> · {best.converted} converted from {best.leads} leads ({best.contactRate}% contacted)</span></div>}
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {tiles.map(([l, v, d], i) => <Card key={l} className={cn("p-4", i === 0 && "border-navy-950 bg-navy-950 text-white [&_.text-muted]:text-white/60")}><p className="text-xs text-muted">{l}</p><p className="mt-1 text-3xl font-semibold tabular-nums">{v}</p>{d}</Card>)}
+        {tiles.map(([l, v, d], i) => <Card key={l} className={cn("p-4", i === 0 && "border-navy-950 bg-navy-950 text-white [&_.text-muted]:text-white/60 [&_.text-red-600]:text-red-300 [&_.text-emerald-700]:text-emerald-300")}><p className="text-xs text-muted">{l}</p><p className="mt-1 text-3xl font-semibold tabular-nums">{v}</p>{d}</Card>)}
       </div>
 
       <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
