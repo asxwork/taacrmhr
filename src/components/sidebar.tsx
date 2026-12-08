@@ -409,7 +409,7 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
           return (
             <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={cn("flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] transition-colors", active ? "font-medium text-navy-900" : "text-muted")}>
               <Icon className={cn("size-5", active && "text-gold-600")} />
-              <span className="max-w-full truncate px-1">{item.label.split(" & ")[0]!.replace(/^(HR|CRM) /, "")}</span>
+              <span className="max-w-full truncate px-1">{item.label.split(" & ")[0]!.replace(/^(HR|CRM) /, "").replace(/^./, (c) => c.toUpperCase())}</span>
             </Link>
           );
         })}

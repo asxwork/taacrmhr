@@ -22,7 +22,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader eyebrow="Payroll" title="Employee accounts" description="One running statement per employee: opening balance, advances and loans given, payroll deductions and repayments, adjustments."
-        actions={canEdit && <><LinkButton href="?import=1" variant="secondary">Import opening balances</LinkButton><LinkButton href="?add=1">Add balance / adjustment</LinkButton></>} />
+        actions={canEdit && <><LinkButton href="?import=1" variant="secondary">Import balances</LinkButton><LinkButton href="?add=1">Add / adjust</LinkButton></>} />
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card className="p-4"><p className="text-xs font-medium uppercase tracking-wide text-muted">Employees owe the company</p><p className="mt-1 text-2xl font-semibold tabular-nums text-amber-700">{rs(owed)}</p></Card>
         <Card className="p-4"><p className="text-xs font-medium uppercase tracking-wide text-muted">Company owes employees</p><p className="mt-1 text-2xl font-semibold tabular-nums text-sky-700">{rs(owing)}</p></Card>

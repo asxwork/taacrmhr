@@ -24,6 +24,8 @@ export async function addAccountEntry(_: FormState, fd: FormData): Promise<FormS
   const signed = str(fd, "direction") === "company_owes" ? -Math.abs(raw) : Math.abs(raw);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(str(fd, "date")) ? new Date(`${str(fd, "date")}T12:00:00`) : new Date();
   const kind = str(fd, "kind") === "opening" ? "opening" : "adjustment";
+  // One opening balance per employee: a new one replaces the old one instead of adding to it.
+  if (kind === "opening") await db.employeeAccountEntry.deleteMany({ where: { employeeId: emp.id, kind: "opening" } });
   await db.employeeAccountEntry.create({ data: { employeeId: emp.id, date, kind, amount: signed, note: str(fd, "note").slice(0, 300) || null, createdById: u.id } });
   await audit(u.id, "create", "employeeAccount", emp.id, `${kind === "opening" ? "Opening balance" : "Adjustment"} ${signed.toLocaleString()} for ${emp.fullName}`);
   revalidatePath("/hr/payroll/accounts", "layout");
@@ -55,10 +57,11 @@ export async function importOpeningBalances(_: FormState, fd: FormData): Promise
     if (!emp) { const n = col(r, "name", "employee", "code"); if (n) missing.push(n); continue; }
     if (!Number.isFinite(amt) || !amt) continue;
     const neg = /^-|\(|cr\b|payable/i.test(col(r, "balance", "amount", "net", "opening", "type"));
+    await db.employeeAccountEntry.deleteMany({ where: { employeeId: emp.id, kind: "opening" } }); // importing again replaces, never doubles
     await db.employeeAccountEntry.create({ data: { employeeId: emp.id, date: parseDay(col(r, "date", "as of")) ?? new Date(), kind: "opening", amount: neg ? -amt : amt, note: col(r, "note", "remarks", "description") || "Opening balance (imported)", createdById: u.id } });
     added++;
   }
   await audit(u.id, "create", "employeeAccount", null, `Imported ${added} opening balance(s)`);
   revalidatePath("/hr/payroll/accounts", "layout");
-  return { ok: true, message: `${added} opening balance(s) added.${missing.length ? ` Not found: ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? "…" : ""}.` : ""}` };
+  return { ok: true, message: `${added} opening balance(s) saved (an earlier opening balance is replaced).${missing.length ? ` Not found: ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? "…" : ""}.` : ""}` };
 }

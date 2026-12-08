@@ -56,7 +56,7 @@ export default async function MyRequestsPage({ searchParams }: { searchParams: P
                   <span className="ml-auto text-xs text-muted">sent {format(r.createdAt, "d MMM yyyy, h:mm a")}</span>
                 </div>
                 {/* The steps: submitted → each approver → done. */}
-                <ol className="flex flex-wrap items-start gap-y-3">
+                <ol className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-0 sm:gap-y-3">
                   <Step state="done" title="Sent" sub={format(r.createdAt, "d MMM")} />
                   {steps.map((s, i) => {
                     const act = decided.find((a) => a.step === i);
@@ -84,12 +84,15 @@ function Step({ state, title, sub, last }: { state: "done" | "current" | "todo" 
   const Icon = state === "done" ? Check : state === "rejected" ? X : Clock;
   return (
     <li className="flex min-w-0 items-start">
-      <div className="flex w-36 flex-col items-center text-center">
-        <span className={cn("flex size-7 items-center justify-center rounded-full border-2", state === "done" ? "border-emerald-500 bg-emerald-500 text-white" : state === "rejected" ? "border-red-500 bg-red-500 text-white" : state === "current" ? "border-amber-500 bg-amber-50 text-amber-600" : "border-line text-muted")}><Icon className="size-3.5" /></span>
-        <span className={cn("mt-1 text-xs font-medium", state === "todo" && "text-muted")}>{title}</span>
-        {sub && <span className={cn("text-[11px]", state === "current" ? "text-amber-700" : "text-muted")}>{sub}</span>}
+      {/* Phones: a vertical list (icon, then the step). Wider screens: steps side by side with a line between. */}
+      <div className="flex items-center gap-3 sm:w-36 sm:flex-col sm:gap-0 sm:text-center">
+        <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-full border-2", state === "done" ? "border-emerald-500 bg-emerald-500 text-white" : state === "rejected" ? "border-red-500 bg-red-500 text-white" : state === "current" ? "border-amber-500 bg-amber-50 text-amber-600" : "border-line text-muted")}><Icon className="size-3.5" /></span>
+        <span className="flex min-w-0 flex-col sm:items-center">
+          <span className={cn("text-xs font-medium sm:mt-1", state === "todo" && "text-muted")}>{title}</span>
+          {sub && <span className={cn("text-[11px]", state === "current" ? "text-amber-700" : "text-muted")}>{sub}</span>}
+        </span>
       </div>
-      {!last && <span className={cn("mt-3.5 h-0.5 w-6 shrink-0", state === "done" ? "bg-emerald-400" : "bg-line")} />}
+      {!last && <span className={cn("mt-3.5 hidden h-0.5 w-6 shrink-0 sm:block", state === "done" ? "bg-emerald-400" : "bg-line")} />}
     </li>
   );
 }

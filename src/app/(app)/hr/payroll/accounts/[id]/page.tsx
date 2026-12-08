@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
 import { Trash2 } from "lucide-react";
-import Link from "@/components/link";
 import { db } from "@/lib/db";
 import { requirePermission, scopeFor } from "@/lib/permissions";
 import { employeeStatement } from "@/lib/employee-accounts";
@@ -23,7 +22,6 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
   const s = await employeeStatement(id);
   return (
     <>
-      <Link href="/hr/payroll/accounts" className="mb-3 inline-block text-sm text-muted hover:text-ink" data-print-hide>← Employee accounts</Link>
       <PageHeader eyebrow="Account statement" title={emp.fullName} description={[emp.code, emp.designation?.name, emp.department?.name].filter(Boolean).join(" · ")} actions={<PrintButton />} />
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card className="p-4"><p className="text-xs uppercase tracking-wide text-muted">Given (advances, loans, opening)</p><p className="mt-1 text-xl font-semibold tabular-nums">{rs(s.debit) || "Rs 0"}</p></Card>

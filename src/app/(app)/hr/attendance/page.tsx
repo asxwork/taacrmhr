@@ -76,7 +76,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           {sp.view && <input type="hidden" name="view" value={sp.view} />}
           {sp.date && <input type="hidden" name="date" value={sp.date} />}
           {sp.month && <input type="hidden" name="month" value={sp.month} />}
-          <select name="branch" defaultValue={sp.branch ?? ""} className="input w-40" aria-label="Branch">
+          <select name="branch" defaultValue={sp.branch ?? ""} className="input w-40 shrink-0" aria-label="Branch">
             <option value="">All branches</option>
             {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>

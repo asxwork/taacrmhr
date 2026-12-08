@@ -17,7 +17,7 @@ export default async function SettlementsPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const canEdit = user.isSuperAdmin || scopeFor(user, "hr.payroll", "edit") === "all";
   const leavers = await db.employee.findMany({
-    where: { OR: [{ status: "notice" }, { status: "left", leftAt: { gte: subMonths(new Date(), 6) } }] },
+    where: { OR: [{ status: "notice" }, { status: "left", leftAt: { gte: subMonths(new Date(), 6) } }, { status: "left", leftAt: null, lastWorkingDay: { gte: subMonths(new Date(), 6) } }] },
     include: { settlements: true, designation: { select: { name: true } } },
     orderBy: [{ status: "asc" }, { lastWorkingDay: "asc" }],
   });

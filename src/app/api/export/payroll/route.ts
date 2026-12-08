@@ -20,7 +20,7 @@ export async function GET(req: Request) {
 
   let rows: (string | number | null)[][];
   if (type === "bank") {
-    rows = [["Employee code", "Name", "Account title", "Bank", "Account / IBAN", "Net pay"], ...slips.map((p) => [p.employee.code, p.employee.fullName, p.accountTitle, p.bankName, p.accountNumber, Math.round(p.net)])];
+    rows = [["Employee code", "Name", "Account title", "Bank", "Account / IBAN", "Net pay"], ...slips.map((p) => p.accountNumber ? [p.employee.code, p.employee.fullName, p.accountTitle, p.bankName, p.accountNumber, Math.round(p.net)] : [p.employee.code, p.employee.fullName, p.accountTitle || p.employee.accountTitle, p.bankName || p.employee.bankName, p.employee.accountNumber, Math.round(p.net)])];
   } else {
     const labels = [...new Set(slips.flatMap((p) => p.lines.map((l) => `${l.kind === "earning" ? "+" : "-"} ${l.label.replace(/ \(.*\)$/, "")}`)))];
     rows = [

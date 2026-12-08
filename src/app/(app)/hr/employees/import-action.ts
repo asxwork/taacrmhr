@@ -27,6 +27,7 @@ const COLS: Record<string, string[]> = {
   designation: ["designation", "job title", "title", "position"],
   manager: ["reports to", "manager", "reporting manager", "line manager", "supervisor"],
   joiningDate: ["joining date", "date of joining", "doj", "join date", "hire date"],
+  leftDate: ["left date", "leaving date", "date of leaving", "last working day", "lwd", "exit date", "resignation date"],
   employmentType: ["employment type", "type", "job type"],
   status: ["status", "employee status"],
   gross: ["gross salary", "gross", "salary", "monthly salary"],
@@ -114,6 +115,9 @@ export async function importEmployees(_: FormState, fd: FormData): Promise<FormS
         departmentId: await findOrCreate(depts, get("department"), (name) => db.department.create({ data: { name } })),
         designationId: await findOrCreate(desigs, get("designation"), (name) => db.designation.create({ data: { name } })),
         joiningDate, status,
+        // Someone imported as left gets a left date (their leaving date, else today) so payroll and reports know they've gone.
+        ...(status === "left" && { leftAt: parseDate(get("leftDate")) ?? new Date(), lastWorkingDay: parseDate(get("leftDate")) }),
+        ...(status === "notice" && parseDate(get("leftDate")) && { lastWorkingDay: parseDate(get("leftDate")) }),
         employmentType: ["permanent", "contract", "intern", "consultant"].includes(get("employmentType").toLowerCase()) ? get("employmentType").toLowerCase() : "permanent",
         probationEnd: probationMonths ? addMonths(joiningDate, probationMonths) : null,
         confirmedAt: status === "active" ? (probationMonths ? addMonths(joiningDate, probationMonths) : joiningDate) : null,

@@ -45,9 +45,9 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
               {rows.map((e) => (
                 <li key={e.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
                   <PersonAvatar name={e.employee.fullName} photo={e.employee.photo} />
-                  <span className="min-w-0 flex-1"><span className="block font-medium">{e.employee.fullName} · {e.category}</span><span className="block text-xs text-muted">{format(e.date, "d MMM yyyy")}{e.description ? ` · ${e.description}` : ""}</span></span>
+                  <span className="min-w-[11rem] flex-1"><span className="block font-medium">{e.employee.fullName} · {e.category}</span><span className="block text-xs text-muted">{format(e.date, "d MMM yyyy")}{e.description ? ` · ${e.description}` : ""}</span></span>
                   {e.receipt && <a href={fileUrl(e.receipt)} target="_blank" rel="noreferrer" aria-label="Open receipt" title="Receipt" className="text-muted hover:text-ink"><Paperclip className="size-4" /></a>}
-                  <span className="w-28 text-right font-medium tabular-nums">{fmtPKR(e.amount)}</span>
+                  <span className="ml-11 font-medium tabular-nums sm:ml-0 sm:w-28 sm:text-right">{fmtPKR(e.amount)}</span>
                   <Badge tone={TONE[e.status as keyof typeof TONE] ?? "neutral"}>{e.status}</Badge>
                   {e.status === "pending" && e.approvalId && <Link href={`/approvals?tab=waiting&open=${e.approvalId}`} className="text-xs font-medium text-navy-900 hover:underline">Review</Link>}
                 </li>

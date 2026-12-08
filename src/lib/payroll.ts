@@ -180,7 +180,9 @@ export async function generateRun(runId: string, onlyEmployeeId?: string) {
     where: {
       ...(onlyEmployeeId && { id: onlyEmployeeId }),
       joiningDate: { lte: end },
-      OR: [{ leftAt: null }, { leftAt: { gte: start } }],
+      // Still here, or left this month or later. Someone marked "left" without a left date (e.g. from an import)
+      // counts by their last working day, and is never paid when neither date says they worked this month.
+      OR: [{ leftAt: null, status: { not: "left" } }, { leftAt: { gte: start } }, { leftAt: null, status: "left", lastWorkingDay: { gte: start } }],
       // "Do Not Use in Payroll" on the profile's salary tab.
       NOT: { salary: { is: { excludeFromPayroll: true } } },
     },

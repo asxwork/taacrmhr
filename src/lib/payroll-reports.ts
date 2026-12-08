@@ -12,11 +12,14 @@ export const REPORT_TYPES = [
 export type ReportType = (typeof REPORT_TYPES)[number]["value"];
 
 export async function payslipsFor(month: string, scope: object = {}) {
-  return db.payslip.findMany({
+  const slips = await db.payslip.findMany({
     where: { run: { month }, employee: scope },
-    include: { employee: { select: { fullName: true, code: true, cnic: true, salary: { select: { paymentMethod: true } } } }, lines: true },
+    include: { employee: { select: { fullName: true, code: true, cnic: true, bankName: true, accountTitle: true, accountNumber: true, salary: { select: { paymentMethod: true } } } }, lines: true },
     orderBy: { employee: { fullName: "asc" } },
   });
+  // A payslip keeps the bank account it was made with; one made before the account was added to the profile falls
+  // back to the profile's account, so vouchers and bank files don't show "No bank on file" for people who have one.
+  return slips.map((s) => s.accountNumber ? s : { ...s, bankName: s.bankName || s.employee.bankName, accountTitle: s.accountTitle || s.employee.accountTitle, accountNumber: s.employee.accountNumber });
 }
 
 /** Header + rows for a report type (numbers rounded to rupees). */
