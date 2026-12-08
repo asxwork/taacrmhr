@@ -3359,3 +3359,22 @@ model RecycleItem {
   @@index([model])
   @@index([recordId])
 }
+
+/// Reports → HR: a report someone saved with its filters (and, for a custom report, its chosen columns).
+/// base = an HR report key (e.g. "joiners") or "custom" for one made in the report builder.
+model SavedReport {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  base      String
+  /// Filters as a query string (from=…&department=…).
+  query     String   @default("") @db.Text
+  /// Custom reports: JSON array of column keys in order.
+  columns   String?  @db.Text
+  /// Everyone who can open HR reports sees it in the library.
+  shared    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}

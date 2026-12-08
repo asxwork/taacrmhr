@@ -9,8 +9,11 @@ import { Card, LinkButton, PageHeader } from "@/components/ui";
 import { BarList, ColumnChart } from "@/components/charts";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { hrefWith } from "@/components/crm/bits";
-import Link from "@/components/link";
 import { HR_REPORTS, HR_REPORT_GROUPS, isPayrollReport } from "@/lib/hr-report-tables";
+import { ATT_REPORTS } from "@/lib/attendance-reports";
+import { REPORT_TYPES } from "@/lib/payroll-reports";
+import { disabledFeatures } from "@/lib/features";
+import { HrReportLibrary, type LibraryItem } from "@/components/hr-report-library";
 
 export const metadata = { title: "HR Reports" };
 type SP = { period?: string; from?: string; to?: string; branch?: string };
@@ -22,6 +25,24 @@ export default async function HrReportsPage({ searchParams }: { searchParams: Pr
   const scope = scopeFor(user, "reports.hr");
   const branches = scope === "all" ? await db.branch.findMany({ where: { active: true }, orderBy: { name: "asc" } }) : [];
   const r = (await hrReport(user, { from, to, branchId: scope === "all" ? sp.branch : undefined }))!;
+  const payroll = can(user, "hr.payroll");
+  const savedRows = await db.savedReport.findMany({ where: { OR: [{ userId: user.id }, { shared: true }] }, orderBy: { updatedAt: "desc" }, take: 200 });
+  const owners = new Map((await db.user.findMany({ where: { id: { in: [...new Set(savedRows.map((r) => r.userId))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+  const library: LibraryItem[] = [
+    ...HR_REPORTS.filter((t) => payroll || !isPayrollReport(t.value)).map((t) => ({ key: t.value, name: t.label.replace(/ Reports?$/, ""), category: t.group, about: t.about, href: `/reports/hr/${t.value}`, dated: t.dated, payroll: "payroll" in t && t.payroll })),
+    ...(can(user, "hr.attendance") ? ATT_REPORTS.map((t) => ({ key: `att-${t.value}`, name: `${t.label} (attendance)`, category: "Attendance", about: t.description, href: `/hr/attendance/reports/${t.value}`, dated: true })) : []),
+    ...(payroll ? REPORT_TYPES.map((t) => ({ key: `pay-${t.value}`, name: t.label, category: "Payroll", about: "Payroll for a month, from the approved run", href: `/hr/payroll/reports?type=${t.value}`, payroll: true })) : []),
+    ...savedRows
+      .filter((r) => r.base === "custom" || payroll || !isPayrollReport(r.base))
+      .map((r) => {
+        const def = HR_REPORTS.find((t) => t.value === r.base);
+        const href = r.base === "custom"
+          ? `/reports/hr/builder?saved=${r.id}${r.query ? `&${r.query}` : ""}`
+          : `/reports/hr/${r.base}?saved=${r.id}${r.query ? `&${r.query}` : ""}`;
+        return { key: `saved-${r.id}`, name: r.name, category: def?.group ?? "Custom", about: "", href, dated: def?.dated,
+          saved: { by: r.userId === user.id ? "you" : owners.get(r.userId) ?? "someone", shared: r.shared, base: def ? def.label.replace(/ Reports?$/, "") : "Custom report", removableId: r.userId === user.id || user.isSuperAdmin ? r.id : undefined } };
+      }),
+  ];
   const keep = { period: sp.period, from: sp.from, to: sp.to, branch: sp.branch };
   const pct = (n: number | null) => (n == null ? "—" : `${Math.round(n * 100)}%`);
   const hrs = (min: number) => (min ? `${Math.round(min / 60)}h` : "—");
@@ -45,28 +66,10 @@ export default async function HrReportsPage({ searchParams }: { searchParams: Pr
         )}
       />
 
-      {/* Report library: every HR report in one place, grouped, each opening as a table with CSV download. */}
-      <Card className="mb-6 p-5">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold">Report library</h2>
-          <span className="text-xs text-muted">Open any report as a table and download it as CSV for Excel. Attendance and payroll have their own reports too.</span>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          {HR_REPORT_GROUPS.map((g) => (
-            <div key={g}>
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{g}</p>
-              <ul className="space-y-0.5">
-                {HR_REPORTS.filter((t) => t.group === g && (!isPayrollReport(t.value) || can(user, "hr.payroll"))).map((t) => (
-                  <li key={t.value}><Link href={`/reports/hr/${t.value}`} title={t.about} className="block rounded-md px-2 py-1 text-sm hover:bg-canvas">{t.label.replace(/ Reports?$/, "")}</Link></li>
-                ))}
-                {g === "Leave & time" && <li><Link href="/hr/attendance/reports" className="block rounded-md px-2 py-1 text-sm hover:bg-canvas">Attendance reports →</Link></li>}
-                {g === "Money" && can(user, "hr.payroll") && <li><Link href="/hr/payroll/reports" className="block rounded-md px-2 py-1 text-sm hover:bg-canvas">Payroll reports →</Link></li>}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </Card>
+      {/* Report library: every HR report (and saved / custom ones) with a category sidebar and search. */}
+      <div className="mb-8"><HrReportLibrary items={library} builder={!(await disabledFeatures()).has("hr-report-builder")} categories={[...HR_REPORT_GROUPS.filter((g) => g !== "Money"), "Attendance", "Payroll", "Money"]} /></div>
 
+      <h2 className="mb-3 text-sm font-semibold">Overview</h2>
       <AutoFilterForm className="mb-6 flex flex-wrap items-end gap-2">
         <select name="period" defaultValue={sp.period ?? "month"} className="input w-40">
           {PERIODS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
