@@ -60,6 +60,10 @@ export async function missingUploads() {
  */
 export async function restoreMissingFromBackup(maxZips = 15) {
   const { driveFileStream, filesZips } = await import("./backup");
+  // The live copy in Drive first: exact and fast, and it has files uploaded after the last daily backup.
+  const live = await (await import("./file-safety")).restoreFromLiveCopy().catch(() => ({ restored: 0 }));
+  { const miss = (await missingUploads()).missing.map((m) => m.path.replace(/^\/+/, "")); if (miss.length) live.restored += (await (await import("./file-safety")).restoreFromLiveCopy(miss).catch(() => ({ restored: 0 }))).restored; }
+  if (!(await missingUploads()).missing.length) return { ok: true as const, restored: live.restored, still: 0, from: "the live copy in Google Drive" };
   const zips = await filesZips(maxZips).catch((e: Error) => { throw e; });
   if (!zips.length) return { error: "No backup with files was found in Google Drive (Settings → Backup → include files)." };
   const want = new Set((await missingUploads()).missing.map((m) => m.path.replace(/^\/+/, "")));

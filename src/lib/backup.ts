@@ -110,7 +110,7 @@ export async function exchangeCode(code: string) {
   await saveBackupConfig({ refreshToken: j.refresh_token, email, folderId: null });
 }
 
-async function accessToken(c: BackupConfig) {
+export async function accessToken(c: BackupConfig) {
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: c.clientId ?? "", client_secret: c.clientSecret ?? "", refresh_token: c.refreshToken ?? "", grant_type: "refresh_token" }),
@@ -134,13 +134,13 @@ function driveProblem(status: number, body: string) {
   return `Google Drive: ${status} ${msg.slice(0, 300)}`;
 }
 
-async function drive(token: string, url: string, init: RequestInit = {}) {
+export async function drive(token: string, url: string, init: RequestInit = {}) {
   const res = await fetch(url, { ...init, headers: { authorization: `Bearer ${token}`, ...(init.headers ?? {}) } });
   if (!res.ok) throw new Error(driveProblem(res.status, await res.text()));
   return res;
 }
 
-async function ensureFolder(token: string, c: BackupConfig) {
+export async function ensureFolder(token: string, c: BackupConfig) {
   if (c.folderId) {
     const r = await fetch(`https://www.googleapis.com/drive/v3/files/${c.folderId}?fields=id,trashed`, { headers: { authorization: `Bearer ${token}` } });
     if (r.ok && !((await r.json()) as { trashed?: boolean }).trashed) return c.folderId;
@@ -154,7 +154,7 @@ async function ensureFolder(token: string, c: BackupConfig) {
   return id;
 }
 
-async function subFolder(token: string, parent: string, name: string) {
+export async function subFolder(token: string, parent: string, name: string) {
   const res = await drive(token, "https://www.googleapis.com/drive/v3/files?fields=id", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.folder", parents: [parent] }),
@@ -162,7 +162,7 @@ async function subFolder(token: string, parent: string, name: string) {
   return ((await res.json()) as { id: string }).id;
 }
 
-async function upload(token: string, folderId: string, file: string, name: string, mime: string) {
+export async function upload(token: string, folderId: string, file: string, name: string, mime: string) {
   const size = (await stat(file)).size;
   const start = await drive(token, "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id", {
     method: "POST", headers: { "content-type": "application/json", "x-upload-content-type": mime, "x-upload-content-length": String(size) },
@@ -276,7 +276,8 @@ async function zipUploads(file: string) {
     stream.on("close", ok);
     zip.on("error", fail);
     zip.pipe(stream);
-    zip.directory(UPLOAD_ROOT, false);
+    // Everything except the small preview copies (made again on demand) and the recycle bin.
+    zip.glob("**/*", { cwd: UPLOAD_ROOT, dot: false, ignore: [".thumbs/**", ".trash/**"] });
     void zip.finalize();
   });
 }

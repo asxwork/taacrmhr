@@ -2261,6 +2261,20 @@ model PushSubscription {
 }
 
 /// One backup run (daily to Google Drive). status: running | ok | failed
+/// The live copy of each uploaded file in Google Drive ("AMS files" folder), so a file lost on the server comes back.
+model FileCopy {
+  id       String    @id @default(cuid())
+  path     String
+  size     Int
+  driveId  String
+  copiedAt DateTime  @default(now())
+  /// Set when the file is no longer on the server (and wasn't deleted through AMS): it can be brought back from Drive.
+  goneAt   DateTime?
+
+  @@index([path])
+  @@index([goneAt])
+}
+
 model BackupRun {
   id          String    @id @default(cuid())
   trigger     String    @default("auto")

@@ -10,6 +10,8 @@ export const JOBS = [
   { key: "backup", label: "Google Drive backup", url: "/api/cron/backup", maxHours: 26 },
   { key: "machines", label: "Attendance machine sync", url: "/api/cron/machines", maxHours: 3 },
   { key: "ping", label: "Keep-awake ping", url: "/api/cron/ping", maxHours: 1 },
+  { key: "filesync", label: "Live copy of files to Google Drive", url: "every 15 minutes (with the ping)", maxHours: 2 },
+  { key: "localdb", label: "Database copy on the server", url: "daily (with the ping)", maxHours: 50 },
 ] as const;
 
 export async function beat(job: string, ok = true, note?: string) {
@@ -29,7 +31,8 @@ export async function problems() {
   const [b, cfg, lastBackup] = await Promise.all([beats(), backupConfig(), db.backupRun.findFirst({ where: { status: { not: "running" } }, orderBy: { startedAt: "desc" } })]);
   const list: string[] = [];
   for (const j of JOBS) {
-    if (j.key === "backup" && !cfg.refreshToken) continue;
+    if ((j.key === "backup" || j.key === "filesync") && !cfg.refreshToken) continue;
+    if (j.key === "localdb") continue; // reported by safetyProblems()
     const x = b[j.key];
     // Machine sync is optional: only watched once it has run at least once.
     if (!x) { if (j.key === "daily" || j.key === "backup") list.push(`${j.label} has never run — add the cron job in hPanel.`); continue; }
@@ -40,6 +43,7 @@ export async function problems() {
   if (process.env.AMS_RECOVERY) list.push("The emergency sign-in key (AMS_RECOVERY) is still set in the hosting settings: remove it now that you can sign in.");
   const starts = await (await import("./app-starts")).recentStarts(24);
   if (starts.length > 6) list.push(`The app restarted ${starts.length} times in the last 24 hours — the host is stopping it (often too little memory on the plan). Every restart makes the next click wait.`);
+  list.push(...(await (await import("./file-safety")).safetyProblems(!!cfg.refreshToken).catch(() => [] as string[])));
   if (lastBackup?.status === "failed") list.push(`Last backup failed: ${lastBackup.error ?? ""}`.slice(0, 300));
   // Attendance that stopped arriving (machine offline / not linked) makes everyone look absent.
   const [staff, lastPunch, lastDay] = await Promise.all([

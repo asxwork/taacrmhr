@@ -52,3 +52,44 @@ export async function restoreMissingFiles(): Promise<FormState> {
     return { error: `Couldn't restore: ${e instanceof Error ? e.message.slice(0, 300) : "unknown error"}` };
   }
 }
+
+/** Copy new uploads to Google Drive now (normally every 15 minutes). */
+export async function syncFilesNow(): Promise<FormState> {
+  await superAdmin();
+  const r = await (await import("@/lib/file-safety")).syncFileCopies(50_000);
+  revalidatePath("/settings/health");
+  if (!r) return { error: "Connect Google Drive in Settings → Backup first." };
+  if (!r.ok) return { error: `Copying failed: ${r.error}` };
+  return { ok: true, message: `Copied ${r.uploaded} file(s).${r.waiting ? ` ${r.waiting} more will follow in the next runs.` : " Every file has a copy in Google Drive."}` };
+}
+
+/** Files that disappeared from the server: download them back from their live copy in Drive. */
+export async function restoreLostFiles(): Promise<FormState> {
+  const user = await superAdmin();
+  const r = await (await import("@/lib/file-safety")).restoreFromLiveCopy();
+  await audit(user.id, "update", "settings", null, `Brought back ${r.restored} lost file(s) from the live copy`);
+  revalidatePath("/settings/health");
+  return { ok: true, message: r.restored ? `Brought back ${r.restored} file(s).` : "Nothing to bring back." };
+}
+
+/** Put a deleted file back from the recycle bin. */
+export async function undeleteFile(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await superAdmin();
+  const day = str(fd, "day"), rel = str(fd, "rel");
+  const ok = await (await import("@/lib/file-safety")).restoreFromTrash(day, rel);
+  if (!ok) return { error: "Couldn't put it back (already back, or a file with that name exists)." };
+  await audit(user.id, "update", "settings", null, `Restored deleted file ${rel}`);
+  revalidatePath("/settings/health");
+  return { ok: true, message: "File is back where it was." };
+}
+
+/** A database copy on the server right now. */
+export async function snapshotNow(): Promise<FormState> {
+  const user = await superAdmin();
+  try {
+    const name = await (await import("@/lib/file-safety")).localDbSnapshot();
+    await audit(user.id, "create", "settings", null, `Saved a database copy on the server (${name})`);
+    revalidatePath("/settings/health");
+    return { ok: true, message: `Saved ${name}.` };
+  } catch (e) { return { error: `Couldn't save: ${(e as Error).message.slice(0, 200)}` }; }
+}

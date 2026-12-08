@@ -10,8 +10,9 @@ import { smtpConfigured } from "@/lib/mail";
 import { APP_VERSION } from "@/lib/version";
 import { recentStarts } from "@/lib/app-starts";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
-import { clearErrors, restoreMissingFiles, removeBrokenFileLinks, saveBanner } from "./actions";
+import { Badge, Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
+import { clearErrors, restoreMissingFiles, removeBrokenFileLinks, saveBanner, syncFilesNow, restoreLostFiles, undeleteFile, snapshotNow } from "./actions";
+import { LOCAL_BACKUP_DIR, diskSpace, driveSpace, localSnapshots, syncStatus, trashList } from "@/lib/file-safety";
 import { OLD_UPLOAD_ROOT, UPLOAD_ROOT } from "@/lib/files";
 import { missingUploads } from "@/lib/upload-safety";
 
@@ -42,6 +43,14 @@ export default async function HealthPage() {
   const memMb = Math.round(process.memoryUsage().rss / 1048576);
   const files = await missingUploads().catch(() => ({ total: 0, missing: [] as { path: string; what: string }[] }));
   const safeFolder = UPLOAD_ROOT !== OLD_UPLOAD_ROOT || !url.startsWith("mysql://");
+  const [sync, snaps, bin, disk, dspace, lost, lastFailed] = await Promise.all([
+    syncStatus(), localSnapshots(), trashList(30), diskSpace(), cfg.refreshToken ? driveSpace() : null,
+    db.fileCopy.count({ where: { goneAt: { not: null } } }),
+    db.backupRun.findFirst({ where: { status: "failed" }, orderBy: { startedAt: "desc" } }),
+  ]);
+  const gb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
+  const ago = (d: Date | string) => formatDistanceToNowStrict(new Date(d), { addSuffix: true });
+  const fresh = (d: Date | string | null | undefined, h: number) => !!d && Date.now() - +new Date(d) < h * 3600_000;
 
   return (
     <>
@@ -60,6 +69,54 @@ export default async function HealthPage() {
         ))}
       </div>
 
+
+      {/* Data safety: every copy of the data that exists, and whether each is up to date. */}
+      <Card className="mb-4 overflow-hidden">
+        <div className="border-b border-line px-4 py-3">
+          <h2 className="font-medium">Data safety</h2>
+          <p className="text-xs text-muted">Three copies of everything: the live server, Google Drive (daily backup + a live copy of every file within 15 minutes) and a daily database copy on the server. Deleted files wait 30 days in the recycle bin.</p>
+        </div>
+        <div className="grid grid-cols-1 divide-y divide-line text-sm sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+          {([
+            ["Database → Google Drive", lastBackup ? `Last backup ${ago(lastBackup.startedAt)}` : cfg.refreshToken ? "No backup yet" : "Drive not connected", fresh(lastBackup?.startedAt, 26), lastBackup?.sizeBytes ? `${gb(lastBackup.sizeBytes)} · kept ${cfg.keepDays} days${lastFailed && (!lastBackup || lastFailed.startedAt > lastBackup.startedAt) ? " · last try failed" : ""}` : "Settings → Backup"],
+            ["Files → Google Drive (live copy)", sync ? `${sync.copied.toLocaleString()} of ${sync.onServer.toLocaleString()} copied` : cfg.refreshToken ? "Starting…" : "Drive not connected", !!sync && sync.ok && sync.waiting === 0, sync ? `${sync.ok ? `checked ${ago(sync.at)}` : `failed: ${sync.error}`}${sync.waiting ? ` · ${sync.waiting} waiting` : ""}` : "copies every new file within 15 minutes"],
+            ["Database copy on the server", snaps[0] ? `Last copy ${ago(snaps[0].at)}` : "None yet", fresh(snaps[0]?.at, 50), snaps[0] ? `${snaps.length} kept · ${gb(snaps[0].size)} each` : "made once a day"],
+            ["Space", disk ? `${gb(disk.free)} free on the server` : "—", !disk || disk.free > 1e9, dspace ? `Google Drive: ${gb(dspace.used)}${dspace.limit ? ` of ${gb(dspace.limit)} (${Math.round((dspace.used / dspace.limit) * 100)}%)` : " used"}` : "Google Drive space unknown"],
+          ] as const).map(([k, v, good, sub]) => (
+            <div key={k} className="space-y-1 p-4">
+              <p className="flex items-center gap-1.5 text-xs text-muted">{good ? <CheckCircle2 className="size-3.5 text-emerald-600" /> : <AlertTriangle className="size-3.5 text-amber-600" />}{k}</p>
+              <p className="font-semibold">{v}</p>
+              <p className="break-words text-xs text-muted">{sub}</p>
+            </div>
+          ))}
+        </div>
+        {lost > 0 && (
+          <ActionForm action={restoreLostFiles} className="flex flex-wrap items-center gap-3 border-t border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <AlertTriangle className="size-4 shrink-0" /><span className="min-w-0 flex-1"><b>{lost}</b> file(s) disappeared from the server. Each has a copy in Google Drive.</span>
+            <SubmitButton pendingText="Bringing them back…">Bring them back</SubmitButton>
+          </ActionForm>
+        )}
+        <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
+          {cfg.refreshToken && <ActionForm action={syncFilesNow}><SubmitButton variant="secondary" pendingText="Copying…">Copy new files to Drive now</SubmitButton></ActionForm>}
+          <ActionForm action={snapshotNow}><SubmitButton variant="secondary" pendingText="Saving…">Save a database copy now</SubmitButton></ActionForm>
+          <LinkButton href="/settings/backup" variant="secondary">Backup settings</LinkButton>
+          <span className="text-xs text-muted">Server copies are kept in <code className="break-all">{LOCAL_BACKUP_DIR}</code></span>
+        </div>
+        <details className="border-t border-line px-4 py-3 text-sm">
+          <summary className="cursor-pointer font-medium">Recycle bin · {bin.total} deleted file(s) in the last 30 days</summary>
+          {bin.items.length === 0 ? <p className="mt-2 text-xs text-muted">Empty. Files deleted in AMS (photos, bills, documents) wait here for 30 days.</p> : (
+            <ul className="mt-2 divide-y divide-line">
+              {bin.items.map((f) => (
+                <li key={f.day + f.rel} className="flex flex-wrap items-center gap-2 py-1.5">
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs">{f.rel}</span>
+                  <span className="text-xs text-muted">deleted {f.day} · {gb(f.size)}</span>
+                  <ActionForm action={undeleteFile}><input type="hidden" name="day" value={f.day} /><input type="hidden" name="rel" value={f.rel} /><SubmitButton variant="secondary" pendingText="…">Put back</SubmitButton></ActionForm>
+                </li>
+              ))}
+            </ul>
+          )}
+        </details>
+      </Card>
       <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="overflow-hidden">
           <h2 className="border-b border-line px-4 py-3 font-medium">Scheduled jobs</h2>

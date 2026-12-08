@@ -1,4 +1,4 @@
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { accessSync, constants, mkdirSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
@@ -84,9 +84,23 @@ async function imageToPdf(buf: Buffer) {
   return { pdf: Buffer.from(doc.output("arraybuffer")), preview };
 }
 
+/**
+ * "Deletes" an upload: the file goes to the recycle bin (.trash/<date>/…) for 30 days instead of being removed, so a
+ * wrong delete can be undone (Settings → System health). Its Google Drive copy follows it.
+ */
 export async function deleteUpload(rel: string) {
   const abs = resolveUpload(rel);
-  if (abs) await unlink(abs).catch(() => {});
+  if (!abs) return;
+  const clean = path.relative(UPLOAD_ROOT, abs);
+  if (clean.startsWith(".trash" + path.sep)) { await unlink(abs).catch(() => {}); return; }
+  const binRel = path.join(".trash", new Date().toISOString().slice(0, 10), clean);
+  const bin = path.join(UPLOAD_ROOT, binRel);
+  try {
+    await mkdir(path.dirname(bin), { recursive: true });
+    await rename(abs, bin);
+    const { db } = await import("./db");
+    await db.fileCopy.updateMany({ where: { path: clean.split(path.sep).join("/") }, data: { path: binRel.split(path.sep).join("/") } }).catch(() => {});
+  } catch { await unlink(abs).catch(() => {}); }
 }
 
 /** Maps a relative upload path to disk, refusing anything that escapes UPLOAD_ROOT. */

@@ -40,6 +40,8 @@ export async function runDaily(forceWeekly = false) {
   await (await import("./zameen")).zameenDaily().catch((e) => console.error("Zameen daily failed:", e));
   // Deleted leads older than 30 days leave the Trash for good.
   await (await import("./lead-trash")).purgeTrash().catch((e) => console.error("Trash purge failed:", e));
+  // Deleted files older than 30 days leave the recycle bin.
+  await (await import("./file-safety")).purgeFileTrash().catch((e) => console.error("File bin purge failed:", e));
   // 0. Approved salary revisions whose effective date has arrived.
   await applyDueRevisions();
   const employees = await db.employee.findMany({ where: { status: { not: "left" } }, select: { id: true, userId: true, fullName: true, probationEnd: true, status: true } });
@@ -140,6 +142,11 @@ export async function runDueJobs() {
   if (Date.now() - +last("machines") > 10 * 60_000) await once("machines", runMachines);
   const lastDailyPk = new Date(+last("daily") + 5 * 3600_000).toISOString().slice(0, 10);
   if (lastDailyPk !== pkDay && pkHour >= 7) await once("daily", () => runDaily());
+  // Data safety: new uploads copied to Google Drive every 15 minutes; a database copy on the server once a day.
+  const fs = await db.setting.findUnique({ where: { key: "filesync.status" } });
+  let fsAt = 0; try { fsAt = fs ? +new Date(JSON.parse(fs.value).at) : 0; } catch {}
+  if (Date.now() - fsAt > 15 * 60_000) await once("filesync", async () => { await (await import("./file-safety")).syncFileCopies(); });
+  await once("localdb", async () => { await (await import("./file-safety")).localSnapshotIfDue(); });
   if (pkHour >= 2) await once("backup", async () => {
     const { backupIfDue } = await import("./backup");
     await backupIfDue();
