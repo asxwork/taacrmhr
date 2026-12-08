@@ -22,5 +22,8 @@
 - Hostinger runs `prisma db push` without accept-data-loss: only new nullable/defaulted columns or new tables; no new
   `@unique` on existing tables.
 - Forms inside a Drawer close after a successful save (AfterSave context); create dialogs pass `successHref`.
+- **Owner's rule (Dec 2026): do NOT push or merge to `main` until the owner says so.** Never during office hours,
+  11 am–2 pm and 3 pm–7 pm Pakistan time, even when told to push (then wait for the gap or after 7 pm). The scheduled
+  dev → main deploy is switched off until the owner asks for it back.
 - The owner has auto-deployment on push to `main`: don't tell them to press Redeploy. Changes on `dev` go live with
   the next 7 am / 7 pm merge.
