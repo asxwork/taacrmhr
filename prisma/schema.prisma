@@ -1386,6 +1386,8 @@ model Shift {
   mode        String    @default("fixed")
   /// Fixed shifts: every N lates = 1 day's salary deducted (empty = the payroll setting).
   latesPerDay Int?
+  /// Fixed shifts only: also count time after the shift end as overtime (off = staying late adds nothing, like ResourceInn "fixed").
+  fixedOvertime Boolean @default(false)
   employees  Employee[]
 }
 

@@ -182,7 +182,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                       <td className="td">{st ? <StatusPill name={st.label} colorName={st.color} /> : <span className="text-muted">Not joined</span>}{d?.note && <span className="block text-xs text-muted">{d.note}</span>}</td>
                       <td className="td tabular-nums">{d?.checkIn ? format(d.checkIn, "h:mm a") : "—"}</td>
                       <td className="td tabular-nums">{d?.checkOut ? format(d.checkOut, "h:mm a") : "—"}</td>
-                      <td className="td tabular-nums">{fmtMinutes(d?.workedMin ?? 0)}</td>
+                      <td className="td tabular-nums">{fmtMinutes(d?.workedMin ?? 0)}{d?.stayMin && d.stayMin - d.workedMin >= 5 ? <span className="block text-[11px] text-muted" title="Fixed shift: only hours inside the shift count">{fmtMinutes(d.stayMin)} in office</span> : null}</td>
                       <td className={cn("td tabular-nums", d?.lateMin && "text-amber-700")}>{d?.lateMin ? `${d.lateMin}m` : "—"}</td>
                       <td className="td tabular-nums">{fmtMinutes(d?.overtimeMin ?? 0)}</td>
                     </tr>

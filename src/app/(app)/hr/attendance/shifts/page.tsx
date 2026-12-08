@@ -46,7 +46,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
       <datalist id="shift-names">{["Default", "Sales", "Marketing", "Admin & accounts", "Peon / office boy", "Security guard", "Night shift", "Part time"].map((n) => <option key={n} value={n} />)}</datalist>
       <fieldset className="grid gap-2 sm:col-span-4 sm:grid-cols-2">
         <legend className="mb-1 text-sm font-medium">Timing type</legend>
-        {([["fixed", "Fixed time", "Must arrive by the start time. After the grace minutes it counts as late; every N lates cut 1 day's salary."], ["flexible", "Flexible hours", "Any time of day; only the hours count. In at 12:30, out at 21:30 = a full 9h day, never late."]] as const).map(([v, t, d]) => (
+        {([["fixed", "Fixed time", "Only the hours inside the shift count: 11:00–20:00 and staying till 21:00 is still 9h. After the grace minutes it is late; every N lates cut 1 day's salary."], ["flexible", "Flexible hours", "Every hour worked counts and extra hours are added: in 11:00, out 21:00 on a 9h day = 10h (1h overtime). Never late."]] as const).map(([v, t, d]) => (
           <label key={v} className="flex cursor-pointer gap-3 rounded-lg border border-line p-3 has-[:checked]:border-navy-900 has-[:checked]:bg-navy-900/[0.04]">
             <input type="radio" name="mode" value={v} defaultChecked={(s?.mode ?? "fixed") === v} className="mt-1 accent-navy-900" />
             <span><span className="block text-sm font-medium">{t}</span><span className="block text-xs text-muted">{d}</span></span>
@@ -61,6 +61,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
       <fieldset className="flex flex-wrap gap-x-3 gap-y-1 sm:col-span-4">
         <legend className="mb-1 text-sm font-medium">Working days</legend>
         {WEEKDAYS.map((d) => <label key={d.value} className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="workDays" value={d.value} defaultChecked={(s?.workDays ?? "1,2,3,4,5,6").split(",").includes(String(d.value))} className="accent-navy-900" /> {d.label}</label>)}
+        <label className="flex items-center gap-1.5 text-sm" title="Fixed time only"><input type="checkbox" name="fixedOvertime" defaultChecked={s?.fixedOvertime} className="accent-navy-900" /> Fixed time: pay overtime after the end time</label>
         <label className="ml-auto flex items-center gap-1.5 text-sm font-medium"><input type="checkbox" name="isDefault" defaultChecked={s?.isDefault} className="accent-navy-900" /> Default shift (new staff and anyone without a shift)</label>
       </fieldset>
       <div className="flex gap-2 sm:col-span-4"><SubmitButton>{s ? "Save shift" : "Add shift"}</SubmitButton><Link href="/hr/attendance/shifts" className="rounded-lg px-3 py-2 text-sm text-muted hover:bg-canvas">Close</Link></div>
@@ -80,7 +81,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
       </div>
       <p className="mt-3 text-xs text-muted">
         <span className={cn("mr-1.5 rounded px-1.5 py-0.5 font-medium", s.mode === "flexible" ? "bg-sky-50 text-sky-700" : "bg-canvas text-ink")}>{s.mode === "flexible" ? "Flexible hours" : "Fixed time"}</span>
-        {days(s.workDays)} · {s.mode === "flexible" ? `${hours(s.start, s.end)} a day, any time` : `late after ${s.graceMin} min · ${s.latesPerDay ?? globalLates ?? 0 ? `${s.latesPerDay ?? globalLates} lates = 1 day salary` : "no late deduction"}`} · half day under {s.halfDayMin / 60}h
+        {days(s.workDays)} · {s.mode === "flexible" ? `${hours(s.start, s.end)} a day, any time, extra hours count` : `hours inside the shift only${s.fixedOvertime ? " + overtime" : ""} · late after ${s.graceMin} min · ${s.latesPerDay ?? globalLates ?? 0 ? `${s.latesPerDay ?? globalLates} lates = 1 day salary` : "no late deduction"}`} · half day under {s.halfDayMin / 60}h
       </p>
       <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
         <div className="flex items-center -space-x-2">
