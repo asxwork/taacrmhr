@@ -6,11 +6,12 @@ import { requirePermission } from "@/lib/permissions";
 import { callAgentScope, isCallSupervisor } from "@/lib/calls";
 import { db } from "@/lib/db";
 import { agentStats, campaignStats, hourStats, outcomeStats } from "@/lib/call-reports";
-import { agentsDetailed, type CallNumbers } from "@/lib/call-agent-report";
+import { agentsDetailed, dailyTrend, type CallNumbers } from "@/lib/call-agent-report";
 import { callReportText, callTotalsText, pkDay, type DaySummary } from "@/lib/call-daily";
 import { CopyText } from "@/components/calls/copy-text";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
-import { BarList } from "@/components/charts";
+import { BarList, ColumnChart } from "@/components/charts";
+import { DrillTiles } from "@/components/drill-tiles";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { ReportTable } from "@/components/hr/report-table";
 import { HourChart } from "@/components/calls/day-report";
@@ -37,6 +38,8 @@ export default async function CallReports({ searchParams }: { searchParams: Prom
   const end = new Date(to.getTime() + 86_400_000);
   const range = { from: format(from, "yyyy-MM-dd"), to: format(to, "yyyy-MM-dd") };
   const campaignOptions = tab === "agents" ? await db.callCampaign.findMany({ orderBy: { createdAt: "desc" }, take: 200, select: { id: true, name: true } }) : [];
+  const recentCallers = (await db.callLog.groupBy({ by: ["agentId"], where: { startedAt: { gte: new Date(Date.now() - 90 * 86_400_000) }, ...(only ? { agentId: { in: only } } : {}) } })).map((g) => g.agentId);
+  const pickAgents = await db.user.findMany({ where: { id: { in: recentCallers } }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   const tabLink = (t: string) => `/calls/reports?tab=${t}&from=${range.from}&to=${range.to}`;
 
   const header = (
@@ -57,6 +60,17 @@ export default async function CallReports({ searchParams }: { searchParams: Prom
           {tab === "overview" && <a href={`/api/calls/export?from=${range.from}&to=${range.to}`} className="inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm hover:bg-surface"><Download className="size-4" /> CSV</a>}
         </div>
       } />
+      {pickAgents.length > 1 && (
+        <form action="/calls/reports/go" className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-3">
+          <span className="text-sm font-medium">Agent report:</span>
+          <input type="hidden" name="from" value={range.from} /><input type="hidden" name="to" value={range.to} />
+          <select name="agent" required className="input h-9 min-w-0 flex-1 sm:max-w-xs" aria-label="Pick an agent" defaultValue="">
+            <option value="" disabled>Pick an agent…</option>
+            {pickAgents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+          <button className="h-9 rounded-lg bg-navy-900 px-3 text-sm font-medium text-white">Open report</button>
+        </form>
+      )}
       <div className="mb-5 flex w-fit rounded-lg bg-black/5 p-0.5">
         {([["overview", "Overview"], ["agents", "Agents (detailed)"], ["daily", "Daily reports"]] as const).map(([t, l]) => (
           <Link key={t} href={tabLink(t)} className={cn("rounded-md px-3 py-1.5 text-sm", t === tab ? "bg-surface font-medium shadow-xs" : "text-muted")}>{l}</Link>
@@ -151,11 +165,26 @@ export default async function CallReports({ searchParams }: { searchParams: Prom
     );
   }
 
-  const [agents, outcomes, campaigns, hours] = await Promise.all([agentStats(from, end, only), outcomeStats(from, end, only), campaignStats(from, end, only), hourStats(from, end, only)]);
+  const [agents, outcomes, campaigns, hours, trend, sum] = await Promise.all([agentStats(from, end, only), outcomeStats(from, end, only), campaignStats(from, end, only), hourStats(from, end, only), dailyTrend(from, end, { agentIds: only }), agentsDetailed(from, end, { agentIds: only }).then((x) => x.total)]);
   const today = pkDay().date;
+  const best = agents[0];
   return (
     <>
       {header}
+      <DrillTiles className="mb-5 lg:grid-cols-6 xl:grid-cols-6" tiles={[
+        { key: "c", label: "Calls", tone: "navy", value: sum.calls, sub: `${sum.perDay}/day · ${agents.length} agent(s)` },
+        { key: "r", label: "Connected", tone: "green", value: sum.reached, sub: `${sum.reachPct}% of calls` },
+        { key: "i", label: "Interested", tone: "gold", value: sum.interested, sub: `${sum.interestedPct}% of connected` },
+        { key: "cb", label: "Callbacks", tone: "sky", value: sum.callbacks },
+        { key: "w", label: "Wrong / off", tone: "amber", value: sum.wrong + sum.switchedOff, sub: `${sum.wrong} wrong · ${sum.switchedOff} off` },
+        { key: "t", label: "Talk time", tone: "slate", value: sum.talkMin >= 120 ? `${(sum.talkMin / 60).toFixed(1)} h` : `${sum.talkMin} min`, sub: `avg call ${mmss(sum.avgSec)}` },
+      ]} />
+      <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card className="p-5 lg:col-span-2"><h2 className="mb-3 text-sm font-semibold">Calls per day</h2><ColumnChart unit="calls" data={trend.map((d) => ({ label: format(new Date(`${d.date}T12:00:00`), "EEE d MMM"), short: format(new Date(`${d.date}T12:00:00`), "d"), value: d.calls }))} /></Card>
+        <Card className="p-5"><h2 className="mb-3 text-sm font-semibold">Top agents</h2>
+          {best ? <BarList rows={agents.slice(0, 6).map((a) => ({ name: a.name, value: a.calls, display: `${a.calls} · ${a.interested} int.`, sub: `${a.reachRate}% connected`, href: `/calls/reports/agent/${a.id}?from=${range.from}&to=${range.to}` }))} /> : <p className="text-sm text-muted">No calls yet.</p>}
+        </Card>
+      </div>
       <Card className="mb-6 overflow-x-auto">
         <ReportTable head={["Agent", "Calls", "Reached", "Reach %", "Interested", "Callbacks", "WhatsApp", "Talk min", "Avg call", "Today"]}
           rows={agents.map((a) => [<Link key={`n${a.id}`} href={`/calls/reports/agent/${a.id}?from=${range.from}&to=${range.to}`} className="font-medium hover:underline">{a.name}</Link>, a.calls, a.reached, `${a.reachRate}%`, a.interested, a.callbacks, a.whatsapp, a.talkMin, mmss(a.avgSec),
