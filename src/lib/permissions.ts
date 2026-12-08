@@ -4,8 +4,13 @@ import { memo } from "./memo";
 import { requireUser, type SessionUser } from "./auth";
 import { scopeOf, type Action, type Scope } from "./rbac";
 
+/** Owner's rule: everyone signed in can see every listing and every project. Changing them still goes by role
+ *  (agents their own listings, Listings Manager all listings, Projects Manager projects, Super Admin everything). */
+const OPEN_TO_READ = new Set(["inventory.units", "inventory.projects"]);
+
 export function scopeFor(user: SessionUser, module: string, action: Action = "view"): Scope {
-  return user.isSuperAdmin ? "all" : scopeOf(user.perms, module, action);
+  if (user.isSuperAdmin || (action === "view" && OPEN_TO_READ.has(module))) return "all";
+  return scopeOf(user.perms, module, action);
 }
 
 export function can(user: SessionUser, module: string, action: Action = "view") {

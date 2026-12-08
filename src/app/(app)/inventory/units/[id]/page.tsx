@@ -199,7 +199,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               <div className="mt-3 flex gap-2">
                 {canCreateDeal && <LinkButton href={`/crm/deals/new?unit=${unit.id}${unit.purpose === "rent" ? "&pipeline=" + (rentalPipelineId ?? "") : ""}`} className="flex-1 justify-center"><Handshake className="size-4" /> Deal</LinkButton>}
                 {publicUrl && <a href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-medium text-white"><MessageCircle className="size-4" /> Share</a>}
-                {unit.propertyOwnerPhone && <a href={`tel:${unit.propertyOwnerPhone}`} aria-label="Call owner" className="inline-flex h-9 items-center justify-center rounded-lg border border-line px-3"><Phone className="size-4" /></a>}
+                {canEdit && unit.propertyOwnerPhone && <a href={`tel:${unit.propertyOwnerPhone}`} aria-label="Call owner" className="inline-flex h-9 items-center justify-center rounded-lg border border-line px-3"><Phone className="size-4" /></a>}
               </div>
             </div>
           </section>
@@ -383,7 +383,8 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                 {unit.owner.phone && <a href={`tel:${unit.owner.phone}`} aria-label="Call agent" className="rounded-full border border-line p-2 hover:bg-canvas"><Phone className="size-4" /></a>}
               </div>
             )}
-            {unit.propertyOwner && (
+            {/* Owner (seller) details: only for people who may edit this listing — its agent, Listings Manager, Super Admin. */}
+            {canEdit && unit.propertyOwner && (
               <div className="flex items-center gap-3 p-4">
                 <div className="flex size-10 items-center justify-center rounded-full bg-amber-50 text-amber-700"><Tag className="size-4" /></div>
                 <div className="min-w-0 flex-1"><p className="text-xs text-muted">Property owner</p><p className="truncate text-sm font-medium">{unit.propertyOwner}</p>{unit.propertyOwnerPhone && <p className="text-xs text-muted">{unit.propertyOwnerPhone}</p>}</div>
