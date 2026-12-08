@@ -3339,3 +3339,23 @@ model ReportSchedule {
   createdById String?
   createdAt   DateTime  @default(now())
 }
+
+/// Recycle bin (Settings → Recycle bin): a full copy of every important record taken just before it is deleted,
+/// with the things removed along with it (one level of attached lists), kept 90 days so a Super Admin can restore it.
+model RecycleItem {
+  id            String    @id @default(cuid())
+  model         String
+  recordId      String
+  label         String
+  data          String    @db.LongText // @longtext
+  children      Int       @default(0)
+  deletedById   String?
+  deletedByName String?
+  deletedAt     DateTime  @default(now())
+  restoredAt    DateTime?
+  restoredById  String?
+
+  @@index([deletedAt])
+  @@index([model])
+  @@index([recordId])
+}
