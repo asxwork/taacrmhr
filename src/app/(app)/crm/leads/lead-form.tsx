@@ -1,5 +1,6 @@
-import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Field, LinkButton } from "@/components/ui";
+import { ActionForm } from "@/components/action-form";
+import { Field } from "@/components/ui";
+import { FormBody, FormSection, LiveSummary, SaveBar } from "@/components/form-kit";
 import { ProjectPicker } from "@/components/crm/project-picker";
 import { INTERESTS, PROPERTY_TYPES } from "@/lib/crm-shared";
 import { EmailList, PhoneList, UnitPicker, type UnitOption } from "@/components/crm/contact-lists";
@@ -15,7 +16,7 @@ type LeadValues = {
 
 type Opt = { id: string; name: string };
 
-/** Bitrix-style "Lead information" panel form: one column, grouped, with the save bar stuck to the bottom. */
+/** Lead form in the "Add new" layout: numbered sections, live summary on wide screens, save bar at the bottom. */
 export function LeadForm({
   lead,
   sources,
@@ -49,7 +50,7 @@ export function LeadForm({
   cancelHref: string;
 }) {
   return (
-    <ActionForm action={saveLead} className="space-y-4">
+    <ActionForm action={saveLead}>
       {lead && <input type="hidden" name="id" value={lead.id} />}
       {!lead && prefill?.visitId && <input type="hidden" name="visitId" value={prefill.visitId} />}
       {canConfigure && (
@@ -62,7 +63,14 @@ export function LeadForm({
         </div>
       )}
 
-      <Group title="Lead">
+      <FormBody summary={
+        <LiveSummary heading={lead ? "Lead" : "New lead"} main={{ name: "name" }} mainEmpty="Client name not entered" sub={["statusId"]}
+          rows={[{ name: "sourceId", label: "Source" }, { name: "interest", label: "Interest" }, { name: "propertyType", label: "Property type" }, { name: "location", label: "Location" },
+            ...(!locked.budget ? [{ name: "budgetMin", label: "Budget from", money: true }, { name: "budgetMax", label: "Budget to", money: true }] : []),
+            ...(owners.length > 1 ? [{ name: "ownerId", label: "Responsible" }] : [])]}
+          note="After saving, plan the next call or visit on the lead so the client is never forgotten." />
+      }>
+      <FormSection n={1} title="Lead">
         {stages && stages.length > 0 && (
           <Field label="Stage">
             <select name="statusId" defaultValue={stages[0]!.id} className="input">
@@ -82,9 +90,9 @@ export function LeadForm({
           {locked.email ? <p className="input flex items-center bg-canvas/60 text-muted">{lead?.email ?? "Hidden"}</p> : <EmailList name="emails" initial={entries(lead?.emails, [lead?.email], "Work")} />}
         </div>
         <CustomFieldInputs fields={custom.filter((f) => f.section === "lead")} />
-      </Group>
+      </FormSection>
 
-      <Group title="Where it came from">
+      <FormSection n={2} title="Where it came from">
         <Field label="Source">
           <select name="sourceId" defaultValue={lead?.sourceId ?? ""} className="input">
             <option value="">—</option>
@@ -98,16 +106,16 @@ export function LeadForm({
           <input name="campaign" defaultValue={lead?.campaign ?? ""} className="input" />
         </Field>
         <CustomFieldInputs fields={custom.filter((f) => f.section === "source")} />
-      </Group>
+      </FormSection>
 
-      <Group title="Requirement">
+      <FormSection n={3} title="Requirement">
         <Field label="Property" hint="The exact unit or listing this enquiry is about, if any.">
           <UnitPicker name="unitId" options={units} initial={lead?.unitId} />
         </Field>
         <Field label="Project">
           <ProjectPicker projects={projects} projectId={lead?.projectId} projectName={lead?.projectName} />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Interest">
             <select name="interest" defaultValue={lead?.interest ?? "buy"} className="input">
               {INTERESTS.map((i) => <option key={i.value} value={i.value}>{i.label}</option>)}
@@ -123,7 +131,7 @@ export function LeadForm({
         <Field label="Preferred location">
           <input name="location" defaultValue={lead?.location ?? ""} className="input" placeholder="e.g. DHA Phase 8" />
         </Field>
-        {!locked.budget && <div className="grid grid-cols-2 gap-3">
+        {!locked.budget && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Budget from" hint="e.g. 1.5 cr, 45 lac">
             <input name="budgetMin" defaultValue={lead?.budgetMin ?? ""} className="input" />
           </Field>
@@ -132,9 +140,9 @@ export function LeadForm({
           </Field>
         </div>}
         <CustomFieldInputs fields={custom.filter((f) => f.section === "requirement")} />
-      </Group>
+      </FormSection>
 
-      <Group title="More">
+      <FormSection n={4} title="Team & notes" optional>
         {owners.length > 1 && (
           <Field label="Responsible">
             <select name="ownerId" defaultValue={lead?.ownerId ?? currentUserId} className="input">
@@ -146,22 +154,11 @@ export function LeadForm({
         <Field label="Notes">
           <textarea name="notes" rows={3} defaultValue={lead?.notes ?? ""} className="input resize-y" />
         </Field>
-      </Group>
+      </FormSection>
 
-      <div className="sticky bottom-0 -mx-5 -mb-5 flex gap-2 rounded-b-xl border-t border-line bg-surface px-5 py-3">
-        <SubmitButton>{lead ? "Save" : "Create lead"}</SubmitButton>
-        <LinkButton href={cancelHref} variant="ghost">Cancel</LinkButton>
-      </div>
+      </FormBody>
+      <SaveBar submitLabel={lead ? "Save" : "Create lead"} pendingText={lead ? "Saving…" : "Creating…"} cancelHref={cancelHref} />
     </ActionForm>
-  );
-}
-
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <fieldset className="min-w-0 space-y-3 rounded-xl border border-line bg-[color-mix(in_srgb,var(--color-canvas)_45%,var(--color-surface))] p-4">
-      <legend className="-ml-1 rounded-md bg-surface px-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink/70">{title}</legend>
-      {children}
-    </fieldset>
   );
 }
 

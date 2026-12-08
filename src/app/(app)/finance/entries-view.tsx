@@ -1,7 +1,7 @@
 import { memo } from "@/lib/memo";
 import Link from "@/components/link";
 import { format, parse } from "date-fns";
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Download, Paperclip, Plus, Search, ShieldCheck, Trash2, Copy, Lock, FileText } from "lucide-react";
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarDays, Download, Paperclip, Plus, Search, ShieldCheck, Tag, Trash2, Copy, Lock, FileText, UserRound, Wallet } from "lucide-react";
 import { ProofInputs } from "./proof-inputs";
 import { EdgeScrollBox } from "@/components/edge-scroll-box";
 import { db } from "@/lib/db";
@@ -10,8 +10,9 @@ import type { SessionUser } from "@/lib/auth";
 import type { Prisma } from "@prisma/client";
 import { categoryTree, ensureFinanceDefaults, entryWhere, financeConfig, holderPick, isClosed, listLimit, pkr, tagList } from "@/lib/finance";
 import { cn } from "@/lib/utils";
-import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Card, Drawer, EmptyState, Field, PageHeader } from "@/components/ui";
+import { ActionForm } from "@/components/action-form";
+import { Card, Dialog, EmptyState, Field, PageHeader } from "@/components/ui";
+import { BigAmount, SaveWithAmount } from "./entry-pop";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { deleteEntry, saveEntry, setDefaultView } from "./actions";
@@ -164,58 +165,114 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
         )}
       </Card>
 
-      {formKind && (canAdd || canEdit) && (
-        <Drawer title={editing ? "Edit entry" : copy ? "Duplicate entry" : formKind === "in" ? "Money in" : formKind === "transfer" ? "Transfer between holders" : personal ? "Sir personal expense" : "New expense"} closeHref={href({})} width="max-w-md">
-          {formKind === "transfer" && <p className="mb-4 rounded-lg bg-sky-50 p-3 text-sm text-sky-900">Money moving inside the company, e.g. Bushra gives Samad Rs 6,000. It changes both balances but isn&apos;t spending: Samad then adds the actual expense.</p>}
-          {bill && <p className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Paying the monthly bill “{bill.name}”. Check the amount on this month&apos;s bill and attach it.</p>}
-          {copy && <p className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Copied from “{copy.description}” ({format(copy.date, "d MMM yyyy")}). Change the date, amount and attach this month&apos;s bill.</p>}
-          <ActionForm action={saveEntry} className="space-y-4">
-            {editing && <input type="hidden" name="id" value={editing.id} />}
-            <input type="hidden" name="kind" value={formKind} />
-            {bill && <input type="hidden" name="recurringId" value={bill.id} />}
-            <input type="hidden" name="back" value={href({})} />
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Date"><input name="date" type="date" required defaultValue={format(editing?.date ?? new Date(), "yyyy-MM-dd")} className="input" /></Field>
-              <Field label="Amount (Rs)"><input name="amount" inputMode="decimal" required defaultValue={src?.amount ?? ""} className="input" autoFocus /></Field>
+      {formKind && (canAdd || canEdit) && (() => {
+        const title = editing ? "Edit entry" : copy ? "Duplicate entry" : formKind === "in" ? "Money in" : formKind === "transfer" ? "Transfer between holders" : personal ? "Sir personal expense" : "New expense";
+        const kinds = ([["expense", "− Expense", "bg-red-700"], ["in", "+ Money in", "bg-emerald-700"], ...(personal ? [] : [["transfer", "⇄ Transfer", "bg-sky-700"]])] as const);
+        const canSwitch = !editing && !copy && !bill;
+        const control = "block w-full truncate bg-transparent text-sm font-semibold text-ink outline-none";
+        const tile = "flex min-h-14 items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2 focus-within:border-navy-900 focus-within:ring-2 focus-within:ring-navy-900/10";
+        const ico = "grid size-8 shrink-0 place-items-center rounded-lg";
+        return (
+          <Dialog title={title} closeHref={href({})} top={canSwitch ? (
+            <div className="flex gap-1 rounded-full bg-canvas p-1" role="tablist" aria-label="Type">
+              {kinds.map(([k, l, on]) => (
+                <Link key={k} href={href({ new: k })} scroll={false} role="tab" aria-selected={formKind === k} className={cn("rounded-full px-3.5 py-1.5 text-[13px] font-medium", formKind === k ? `${on} text-white` : "text-ink/75 hover:text-ink")}>{l}</Link>
+              ))}
             </div>
-            <Field label={formKind === "in" ? "Received by" : formKind === "transfer" ? "From" : "Paid by"}>
-              <select name="accountId" required defaultValue={src?.accountId ?? sp.holder ?? ""} className="input"><option value="">Choose…</option>{holders.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>
-            </Field>
-            {formKind === "transfer" && (
-              <Field label="To"><select name="toAccountId" required defaultValue={src?.toAccountId ?? ""} className="input"><option value="">Choose…</option>{holders.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select></Field>
-            )}
-            {formKind === "expense" && (
-              <Field label="Category">
-                <select name="categoryId" required defaultValue={src?.categoryId ?? ""} className="input">
-                  <option value="">Choose…</option>
-                  {tree.filter((c) => c.personal === personal || (!personal && !c.personal)).map((c) => (
-                    <optgroup key={c.id} label={c.name}>
-                      <option value={c.id}>{c.name} (general)</option>
-                      {c.subs.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </optgroup>
-                  ))}
-                </select>
-              </Field>
-            )}
-            <Field label={formKind === "in" ? "What for" : "Description"}><input name="description" required defaultValue={src?.description} className="input" placeholder={formKind === "in" ? "e.g. Petty cash top-up" : "e.g. Lunch for guest"} /></Field>
-            {formKind !== "transfer" && <Field label={formKind === "in" ? "Received from" : "Paid to (payee)"} hint="Pick from the list so the same payee is always spelled the same"><input name="party" list="fin-payees" autoComplete="off" defaultValue={src?.party ?? ""} className="input" placeholder={formKind === "in" ? "e.g. Mubeen sir" : "e.g. K-Electric, Meta, Imtiaz"} /><datalist id="fin-payees">{payees.map((p) => <option key={p.party} value={p.party!} />)}</datalist></Field>}
-            <Field label="Tags (optional)" hint={allTags.length ? `Comma separated. Used: ${allTags.slice(0, 8).join(", ")}` : "Comma separated, e.g. DHA office, Skyline project"}><input name="tags" defaultValue={(src && "tags" in src ? src.tags : null) ?? ""} className="input" /></Field>
-            {formKind === "expense" && cards.some((c) => c.active) && (
-              <Field label="Paid with card (optional)">
-                <select name="cardId" defaultValue={(src && "cardId" in src ? src.cardId : null) ?? ""} className="input">
-                  <option value="">Not a card / cash</option>
-                  {cards.filter((c) => c.active || c.id === (src && "cardId" in src ? src.cardId : null)).map((c) => <option key={c.id} value={c.id}>{cardName.get(c.id)}{c.holder ? ` · ${c.holder}` : ""}</option>)}
-                </select>
-              </Field>
-            )}
-            <Field label="Notes (optional)"><input name="notes" defaultValue={src?.notes ?? ""} className="input" /></Field>
-            <ProofInputs required={proofRequired} />
-            {formKind !== "transfer" && <BillFields d={src && "billNo" in src ? src : null} />}
-            {personal && <input type="hidden" name="personal" value="on" />}
-            <SubmitButton>{editing ? "Save" : "Add"}</SubmitButton>
-          </ActionForm>
-        </Drawer>
-      )}
+          ) : <h2 className="font-semibold">{title}</h2>}>
+            <ActionForm action={saveEntry}>
+              {editing && <input type="hidden" name="id" value={editing.id} />}
+              <input type="hidden" name="kind" value={formKind} />
+              {bill && <input type="hidden" name="recurringId" value={bill.id} />}
+              <input type="hidden" name="back" value={href({})} />
+              {personal && <input type="hidden" name="personal" value="on" />}
+              {(formKind === "transfer" || bill || copy) && (
+                <p className={cn("mx-4 mt-3 rounded-lg p-3 text-sm sm:mx-6", formKind === "transfer" ? "bg-sky-50 text-sky-900" : "bg-emerald-50 text-emerald-900")}>
+                  {formKind === "transfer" ? <>Money moving inside the company, e.g. Bushra gives Samad Rs 6,000. It changes both balances but isn&apos;t spending: Samad then adds the actual expense.</>
+                    : bill ? <>Paying the monthly bill “{bill.name}”. Check the amount on this month&apos;s bill and attach it.</>
+                    : copy ? <>Copied from “{copy.description}” ({format(copy.date, "d MMM yyyy")}). Change the date, amount and attach this month&apos;s bill.</> : null}
+                </p>
+              )}
+
+              <BigAmount defaultValue={src?.amount} />
+
+              <div className="grid grid-cols-1 gap-2.5 px-4 py-3 sm:grid-cols-2 sm:px-6">
+                {formKind === "expense" && (
+                  <label className={tile}>
+                    <span className={cn(ico, "bg-gold-100 text-gold-700")}><Tag className="size-4" /></span>
+                    <span className="min-w-0 flex-1"><span className="block text-[11px] text-muted">Category</span>
+                      <select name="categoryId" required defaultValue={src?.categoryId ?? ""} className={control}>
+                        <option value="">Choose…</option>
+                        {tree.filter((c) => c.personal === personal || (!personal && !c.personal)).map((c) => (
+                          <optgroup key={c.id} label={c.name}>
+                            <option value={c.id}>{c.name} (general)</option>
+                            {c.subs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                          </optgroup>
+                        ))}
+                      </select>
+                    </span>
+                  </label>
+                )}
+                <label className={tile}>
+                  <span className={cn(ico, "bg-sky-50 text-sky-800")}><Wallet className="size-4" /></span>
+                  <span className="min-w-0 flex-1"><span className="block text-[11px] text-muted">{formKind === "in" ? "Received by" : formKind === "transfer" ? "From" : "Paid by"}</span>
+                    <select name="accountId" required defaultValue={src?.accountId ?? sp.holder ?? ""} className={control}><option value="">Choose…</option>{holders.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>
+                  </span>
+                </label>
+                {formKind === "transfer" && (
+                  <label className={tile}>
+                    <span className={cn(ico, "bg-sky-50 text-sky-800")}><ArrowRight className="size-4" /></span>
+                    <span className="min-w-0 flex-1"><span className="block text-[11px] text-muted">To</span>
+                      <select name="toAccountId" required defaultValue={src?.toAccountId ?? ""} className={control}><option value="">Choose…</option>{holders.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>
+                    </span>
+                  </label>
+                )}
+                <label className={tile}>
+                  <span className={cn(ico, "bg-canvas text-ink/70")}><CalendarDays className="size-4" /></span>
+                  <span className="min-w-0 flex-1"><span className="block text-[11px] text-muted">Date</span>
+                    <input name="date" type="date" required defaultValue={format(editing?.date ?? new Date(), "yyyy-MM-dd")} className={control} />
+                  </span>
+                </label>
+                {formKind !== "transfer" && (
+                  <label className={tile}>
+                    <span className={cn(ico, "bg-canvas text-ink/70")}><UserRound className="size-4" /></span>
+                    <span className="min-w-0 flex-1"><span className="block text-[11px] text-muted">{formKind === "in" ? "Received from" : "Paid to"}</span>
+                      <input name="party" list="fin-payees" autoComplete="off" defaultValue={src?.party ?? ""} className={control} placeholder={formKind === "in" ? "e.g. Mubeen sir" : "e.g. K-Electric, Imtiaz"} />
+                      <datalist id="fin-payees">{payees.map((p) => <option key={p.party} value={p.party!} />)}</datalist>
+                    </span>
+                  </label>
+                )}
+                <input name="description" required defaultValue={src?.description} aria-label={formKind === "in" ? "What for" : "Description"}
+                  placeholder={formKind === "in" ? "What for? e.g. Petty cash top-up" : "What was it for? e.g. Lunch for guest"} className="input h-12 rounded-xl sm:col-span-2" />
+              </div>
+
+              <div className="space-y-3 border-t border-line px-4 py-4 sm:px-6">
+                <ProofInputs required={proofRequired} />
+                <details className="group rounded-xl border border-line px-3 py-2" open={!!(src && ((("tags" in src) && src.tags) || src.notes || (("cardId" in src) && src.cardId)))}>
+                  <summary className="cursor-pointer select-none text-sm font-medium">More details <span className="font-normal text-muted">· tags, card, notes{formKind !== "transfer" ? ", bill no. & tax" : ""}</span></summary>
+                  <div className="mt-3 space-y-3">
+                    <Field label="Tags" hint={allTags.length ? `Comma separated. Used: ${allTags.slice(0, 8).join(", ")}` : "Comma separated, e.g. DHA office, Skyline project"}><input name="tags" defaultValue={(src && "tags" in src ? src.tags : null) ?? ""} className="input" /></Field>
+                    {formKind === "expense" && cards.some((c) => c.active) && (
+                      <Field label="Paid with card">
+                        <select name="cardId" defaultValue={(src && "cardId" in src ? src.cardId : null) ?? ""} className="input">
+                          <option value="">Not a card / cash</option>
+                          {cards.filter((c) => c.active || c.id === (src && "cardId" in src ? src.cardId : null)).map((c) => <option key={c.id} value={c.id}>{cardName.get(c.id)}{c.holder ? ` · ${c.holder}` : ""}</option>)}
+                        </select>
+                      </Field>
+                    )}
+                    <Field label="Notes"><input name="notes" defaultValue={src?.notes ?? ""} className="input" /></Field>
+                    {formKind !== "transfer" && <BillFields d={src && "billNo" in src ? src : null} />}
+                  </div>
+                </details>
+              </div>
+
+              <div className="sticky bottom-0 border-t border-line bg-canvas/80 px-4 py-4 backdrop-blur sm:px-6">
+                <SaveWithAmount label={editing ? "Save changes" : formKind === "in" ? "Save money in" : formKind === "transfer" ? "Save transfer" : "Save expense"} />
+              </div>
+            </ActionForm>
+          </Dialog>
+        );
+      })()}
     </>
   );
 }

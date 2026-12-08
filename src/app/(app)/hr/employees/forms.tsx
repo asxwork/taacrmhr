@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Field, LinkButton } from "@/components/ui";
+import { FormBody, FormSection, LiveSummary, SaveBar } from "@/components/form-kit";
 import { BLOOD_GROUPS, DOC_TYPES, EMPLOYMENT_TYPES } from "@/lib/hr-shared";
 import { changeAssignment, recordResignation, saveEmployee, uploadDocument } from "./actions";
 
@@ -26,14 +27,20 @@ export function EmployeeForm({
 }) {
   const e = employee;
   return (
-    <ActionForm action={saveEmployee} className="space-y-5">
+    <ActionForm action={saveEmployee}>
       {e && <input type="hidden" name="id" value={e.id} />}
-      <Group title="Personal">
-        <div className="grid grid-cols-2 gap-3">
+      <FormBody summary={
+        <LiveSummary heading={e ? "Employee" : "New employee"} main={{ name: "fullName" }} mainEmpty="Name not entered" sub={["designationId", "departmentId"]}
+          rows={[{ name: "joiningDate", label: "Joining" }, { name: "employmentType", label: "Type" }, { name: "branchId", label: "Branch" }, { name: "managerId", label: "Reports to" },
+            { name: "shiftId", label: "Shift" }, { name: "phone", label: "Phone" }, { name: "accountNumber", label: "Bank account", empty: "Not added", warn: true }]}
+          note="An employee code is given on saving. Salary is set on the profile afterwards." />
+      }>
+      <FormSection n={1} title="Personal">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Full name"><input name="fullName" required defaultValue={e?.fullName} className="input" autoFocus /></Field>
           <Field label="Father / husband name"><input name="fatherName" defaultValue={e?.fatherName ?? ""} className="input" /></Field>
         </div>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Gender">
             <select name="gender" defaultValue={e?.gender ?? ""} className="input">
               <option value="">—</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option>
@@ -46,7 +53,7 @@ export function EmployeeForm({
             </select>
           </Field>
         </div>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="CNIC"><input name="cnic" defaultValue={e?.cnic ?? ""} className="input" placeholder="42101-1234567-1" /></Field>
           <Field label="CNIC expiry"><input name="cnicExpiry" type="date" defaultValue={d(e?.cnicExpiry)} className="input" /></Field>
           <Field label="Blood group">
@@ -57,30 +64,30 @@ export function EmployeeForm({
             </select>
           </Field>
         </div>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Passport number"><input name="passportNo" defaultValue={e?.passportNo ?? ""} className="input" /></Field>
           <Field label="Passport expiry"><input name="passportExpiry" type="date" defaultValue={d(e?.passportExpiry)} className="input" /></Field>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Phone"><input name="phone" defaultValue={e?.phone ?? ""} className="input" /></Field>
           <Field label="Personal email"><input name="personalEmail" type="email" defaultValue={e?.personalEmail ?? ""} className="input" /></Field>
         </div>
-        <div className="grid grid-cols-[2fr_1fr] gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr]">
           <Field label="Address"><input name="address" defaultValue={e?.address ?? ""} className="input" /></Field>
           <Field label="City"><input name="city" defaultValue={e?.city ?? "Karachi"} className="input" /></Field>
         </div>
-      </Group>
+      </FormSection>
 
-      <Group title="Emergency contact">
-        <div className="grid grid-cols-3 gap-3">
+      <FormSection n={2} title="Emergency contact" optional>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Name"><input name="emergencyName" defaultValue={e?.emergencyName ?? ""} className="input" /></Field>
           <Field label="Relation"><input name="emergencyRelation" defaultValue={e?.emergencyRelation ?? ""} className="input" /></Field>
           <Field label="Phone"><input name="emergencyPhone" defaultValue={e?.emergencyPhone ?? ""} className="input" /></Field>
         </div>
-      </Group>
+      </FormSection>
 
-      <Group title="Employment">
-        <div className="grid grid-cols-2 gap-3">
+      <FormSection n={3} title="Employment">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Joining date"><input name="joiningDate" type="date" required defaultValue={d(e?.joiningDate) || d(new Date())} className="input" /></Field>
           <Field label="Type">
             <select name="employmentType" defaultValue={e?.employmentType ?? "permanent"} className="input">
@@ -90,32 +97,32 @@ export function EmployeeForm({
         </div>
         {org && (
           <>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <OrgSelect name="designationId" label="Designation" options={org.designations} />
               <OrgSelect name="departmentId" label="Department" options={org.departments} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <OrgSelect name="branchId" label="Branch" options={org.branches} />
               <OrgSelect name="managerId" label="Reports to" options={org.managers} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <OrgSelect name="shiftId" label="Shift" options={org.shifts} />
               <Field label="Device ID (ZKTeco)"><input name="deviceUserId" inputMode="numeric" className="input" /></Field>
             </div>
           </>
         )}
-      </Group>
+      </FormSection>
 
-      <Group title="Bank (salary transfer)">
-        <div className="grid grid-cols-3 gap-3">
+      <FormSection n={4} title="Bank (salary transfer)" optional>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Bank"><input name="bankName" defaultValue={e?.bankName ?? ""} className="input" /></Field>
           <Field label="Account title"><input name="accountTitle" defaultValue={e?.accountTitle ?? ""} className="input" /></Field>
           <Field label="Account / IBAN"><input name="accountNumber" defaultValue={e?.accountNumber ?? ""} className="input" /></Field>
         </div>
-      </Group>
+      </FormSection>
 
       {!e && (
-        <Group title="System login (optional)">
+        <FormSection n={5} title="System login" optional>
           {freeUsers && freeUsers.length > 0 && (
             <Field label="Link an existing login">
               <select name="linkUserId" defaultValue="" className="input">
@@ -134,13 +141,11 @@ export function EmployeeForm({
               </div>
             </details>
           )}
-        </Group>
+        </FormSection>
       )}
 
-      <div className="flex gap-2">
-        <SubmitButton>{e ? "Save changes" : "Add employee"}</SubmitButton>
-        <LinkButton href={cancelHref} variant="ghost" scroll={false}>Cancel</LinkButton>
-      </div>
+      </FormBody>
+      <SaveBar submitLabel={e ? "Save changes" : "Add employee"} pendingText={e ? "Saving…" : "Adding…"} cancelHref={cancelHref} />
     </ActionForm>
   );
 }
@@ -232,14 +237,5 @@ function OrgSelect({ name, label, options, value }: { name: string; label: strin
         {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
       </select>
     </Field>
-  );
-}
-
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <fieldset className="min-w-0 space-y-3">
-      <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-muted">{title}</legend>
-      {children}
-    </fieldset>
   );
 }

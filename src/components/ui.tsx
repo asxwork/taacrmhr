@@ -37,12 +37,21 @@ export function LinkButton({
 }
 
 /** A form on its own page: back link, title, and a card. Opens fast because no list has to load behind it. */
-export function FormPage({ title, backHref, backLabel, wide, children }: { title: string; backHref: string; backLabel: string; wide?: boolean; children: React.ReactNode }) {
+/**
+ * Full "Add new" page (Option B): breadcrumb ("Deals / New deal"), title, and the form below it. Forms lay themselves
+ * out with FormBody / FormSection / LiveSummary / SaveBar (components/form-kit). `card` keeps a plain form in one card.
+ */
+export function FormPage({ title, backHref, backLabel, description, card, children }: { title: string; backHref: string; backLabel: string; description?: string; card?: boolean; wide?: boolean; children: React.ReactNode }) {
   return (
-    <div className={cn("mx-auto", wide ? "max-w-3xl" : "max-w-xl")}>
-      <Link href={backHref} className="mb-3 inline-block text-sm text-muted hover:text-ink">← {backLabel}</Link>
-      <h1 className="mb-4 font-display text-2xl font-semibold tracking-tight sm:text-[28px]">{title}</h1>
-      <Card className="p-5 sm:p-6">{children}</Card>
+    <div className={cn("mx-auto", card ? "max-w-3xl" : "max-w-6xl")}>
+      <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1.5 text-[13px] text-muted print:hidden">
+        <Link href={backHref} className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 hover:bg-canvas hover:text-ink">← {backLabel}</Link>
+        <span aria-hidden="true">/</span>
+        <span className="font-medium text-ink">{title}</span>
+      </nav>
+      <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-[30px]">{title}</h1>
+      {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+      <div className="mt-5">{card ? <Card className="p-5 sm:p-6">{children}</Card> : children}</div>
     </div>
   );
 }
@@ -112,6 +121,27 @@ export function Avatar({ name, className, src }: { name: string; className?: str
 }
 
 /** Bitrix-style side panel. Opened via a search param; closing navigates to `closeHref`. */
+/**
+ * Centered pop-up (Finance "add entry", Option C): the page dims behind it, the content scrolls inside it, and on a
+ * phone it fills the screen. `top` replaces the title row (e.g. an Expense / Money in / Transfer switch).
+ */
+export function Dialog({ title, closeHref, top, children, width = "sm:max-w-[640px]" }: { title: string; closeHref: string; top?: React.ReactNode; children: React.ReactNode; width?: string }) {
+  return (
+    <DrawerPortal>
+    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain sm:items-center sm:p-4">
+      <Link href={closeHref} scroll={false} aria-label="Close" className="anim-fade fixed inset-0 bg-navy-950/45" />
+      <div role="dialog" aria-modal="true" aria-label={title} className={cn("anim-fade relative min-h-full w-full overflow-hidden bg-surface shadow-2xl sm:my-6 sm:min-h-0 sm:rounded-2xl", width)}>
+        <div className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-6">
+          <div className="min-w-0">{top ?? <h2 className="font-semibold">{title}</h2>}</div>
+          <Link href={closeHref} scroll={false} className="rounded-lg p-2 text-muted hover:bg-canvas hover:text-ink" aria-label="Close"><X className="size-5" /></Link>
+        </div>
+        <AfterSave href={closeHref}>{children}</AfterSave>
+      </div>
+    </div>
+    </DrawerPortal>
+  );
+}
+
 export function Drawer({ title, closeHref, children, width = "max-w-lg" }: { title: string; closeHref: string; children: React.ReactNode; width?: string }) {
   return (
     <DrawerPortal>

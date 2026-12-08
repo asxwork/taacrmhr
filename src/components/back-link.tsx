@@ -11,7 +11,7 @@ const DRAWER_PARAMS = ["new", "edit", "open", "members", "convert", "correct", "
 const ID = "[a-z0-9]{20,}"; // record ids (cuid, or 25-character ids made by imports); section names like "payslips" are shorter
 /** Detail pages that draw their own "← Leads" style link at the top. */
 const OWN_BACK = [
-  `^/crm/(companies|deals|leads|contacts)/${ID}$`, "^/crm/leads/new$", `^/crm/deals/[^/]+/payments$`,
+  `^/crm/(companies|deals|leads|contacts)/${ID}$`, "/new$", "^/inventory/import$", `^/crm/deals/[^/]+/payments$`,
   `^/hr/(employees|policies|performance|recruitment)/${ID}$`, "^/hr/payroll/\\d{4}-\\d{2}$", `^/calls/campaigns/${ID}$`,
   `^/settings/users/[^/]+/access$`, `^/settings/roles/${ID}$`, `^/inventory/(projects|units)/${ID}$`, `^/reports/agents/${ID}$`,
 ].map((s) => new RegExp(s));

@@ -10,7 +10,7 @@ const today = () => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 1
  * Where the deal starts: Token / Booking, Finalizing, Down payment due or Closed (a deal is a committed deal).
  * Asks for the token (always, unless closed), the down payment day (Down payment due) or the closing date (Closed).
  */
-export function DealStageFields({ pipelines }: { pipelines: P[] }) {
+export function DealStageFields({ pipelines, plain }: { pipelines: P[]; /** Inside a form section: no box of its own. */ plain?: boolean }) {
   const [pid, setPid] = useState((pipelines.find((p) => p.isDefault) ?? pipelines[0])?.id ?? "");
   const p = pipelines.find((x) => x.id === pid);
   const stages = p?.stages.filter((s) => s.kind === "open" || s.kind === "won") ?? [];
@@ -20,7 +20,7 @@ export function DealStageFields({ pipelines }: { pipelines: P[] }) {
   const downDue = !!stage && /down ?payment/i.test(stage.name);
 
   return (
-    <div className="space-y-3 rounded-xl border border-line bg-canvas/40 p-4">
+    <div className={plain ? "space-y-3" : "space-y-3 rounded-xl border border-line bg-canvas/40 p-4"}>
       {pipelines.length > 1 ? (
         <Field label="Pipeline">
           <select name="pipelineId" value={pid} onChange={(e) => { setPid(e.target.value); setSid(pipelines.find((x) => x.id === e.target.value)?.stages[0]?.id ?? ""); }} className="input">
@@ -42,7 +42,7 @@ export function DealStageFields({ pipelines }: { pipelines: P[] }) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Field label={closed ? "Token paid (if any)" : "Token amount"}><input name="tokenAmount" required={!closed} placeholder="e.g. 5 lac" className="input" /></Field>
         <Field label="Token date"><input type="date" name="tokenDate" defaultValue={today()} className="input" /></Field>
-        {!closed && <Field label={downDue ? "Down payment" : "Down payment (if known)"}><input name="downPaymentAmount" placeholder="e.g. 50 lac" className="input" /></Field>}
+        {!closed && <Field label="Down payment"><input name="downPaymentAmount" placeholder={downDue ? "e.g. 50 lac" : "If known"} className="input" /></Field>}
         {!closed && <Field label="Down payment day"><input type="date" name="downPaymentDue" required={downDue} className="input" /></Field>}
         {closed && <Field label="Closing date"><input type="date" name="closedAt" required defaultValue={today()} className="input" /></Field>}
       </div>

@@ -206,7 +206,7 @@ html[data-theme="dark"] .app-wallpaper[data-app] .grid > .card { background-imag
 
 /* Phones: every text box 16px, even ones styled smaller, so iPhones never zoom the page when you tap a field. */
 @media (max-width: 639px) {
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea { font-size: 16px !important; }
+  input:not(.big-amount):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea { font-size: 16px !important; }
 }
 
 /* Touch screens: controls grow to ~44px so they're easy to hit. */

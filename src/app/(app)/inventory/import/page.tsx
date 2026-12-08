@@ -14,7 +14,7 @@ export default async function ImportListingsPage() {
   if (!can(user, "inventory.units", "create")) redirect("/inventory");
   const agents = await assignableUsers(user, "inventory.units");
   return (
-    <FormPage title="Import listings" backHref="/inventory" backLabel="Inventory" wide>
+    <FormPage title="Import listings" backHref="/inventory" backLabel="Inventory" card>
       <ImportListings agents={agents.map((a) => ({ id: a.id, name: a.name }))} />
       <Card className="mt-6 flex items-center gap-3 bg-canvas/50 p-4 text-sm">
         <Globe className="size-5 shrink-0 text-emerald-600" />

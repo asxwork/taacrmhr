@@ -1,7 +1,8 @@
 import { format } from "date-fns";
 import { fmtPhone } from "@/lib/crm-shared";
-import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Field, LinkButton } from "@/components/ui";
+import { ActionForm } from "@/components/action-form";
+import { Field } from "@/components/ui";
+import { FormBody, FormSection, LiveSummary, SaveBar } from "@/components/form-kit";
 import { saveDeal } from "./actions";
 import { withCurrent } from "@/lib/deal-types-shared";
 import { CommissionFields } from "@/components/crm/commission-fields";
@@ -34,80 +35,93 @@ export function DealForm({
   /** New deal for this unit (from the unit page): linked and held when the deal is created. */
   unit?: { id: string; label: string; price: number | null; purpose: string; type?: string } | null;
 }) {
+  const sec = (title: string, children: React.ReactNode, n?: number) => <FormSection key={title} n={n} title={title} optional>{children}</FormSection>;
+  const ownerPick = owners.length > 1;
   return (
-    <ActionForm action={saveDeal} className="space-y-4">
+    <ActionForm action={saveDeal}>
       {deal && <input type="hidden" name="id" value={deal.id} />}
-      <Field label="Deal title" hint="e.g. 3-bed apartment — DHA Phase 8">
-        <input name="title" required defaultValue={deal?.title ?? (unit ? `${unit.purpose === "rent" ? "Rent" : "Sale"}: ${unit.label}` : undefined)} className="input" autoFocus />
-      </Field>
-      {unit && (
-        <p className="rounded-lg border border-line bg-canvas/60 px-3 py-2 text-sm">
-          <input type="hidden" name="unitId" value={unit.id} />
-          Property: <b className="font-medium">{unit.label}</b>. It&apos;s linked to the deal and held, booked and sold as the deal moves through its stages.
-        </p>
-      )}
-      {!deal && <DealStageFields pipelines={pipelines.map((p) => ({ id: p.id, name: p.name, isDefault: defaultPipelineId ? p.id === defaultPipelineId : !!p.isDefault, stages: p.stages ?? [] }))} />}
-      {types.length > 0 && (
-        <Field label="Type">
-          <select name="dealType" defaultValue={deal?.dealType ?? unit?.type ?? ""} className="input">
-            <option value="">—</option>
-            {withCurrent(types, deal?.dealType).map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-        </Field>
-      )}
-      <div className="grid grid-cols-2 gap-3">
-        {!hideValue && <Field label="Value (PKR)" hint="e.g. 2.5 cr, 80 lac">
-          <input name="value" defaultValue={deal?.value ?? unit?.price ?? ""} className="input" />
-        </Field>}
-        <Field label="Expected closing date">
-          <input name="expectedClose" type="date" defaultValue={deal?.expectedClose ? format(deal.expectedClose, "yyyy-MM-dd") : ""} className="input" />
-        </Field>
-      </div>
+      <FormBody summary={
+        <LiveSummary heading={deal ? "Deal" : "New deal"} main={hideValue ? { name: "title" } : { name: "value", money: true }} mainEmpty={hideValue ? "Untitled deal" : "Value not set"}
+          sub={hideValue ? ["dealType"] : ["title"]}
+          rows={[
+            ...(!deal ? [{ name: "stageId", label: "Stage" }, { name: "tokenAmount", label: "Token", money: true, empty: "Not entered", warn: true }] : []),
+            { name: "contactId", label: "Client", empty: "New contact" }, { name: "newContactName", label: "New contact", empty: "—" },
+            { name: "expectedClose", label: "Closing date" }, { name: "sourceId", label: "Source" },
+            ...(ownerPick ? [{ name: "ownerId", label: "Responsible" }] : []),
+          ]}
+          note={unit ? <>Property <b className="font-medium text-ink">{unit.label}</b> is held for this deal.</> : "The deal shows on the board in the stage you pick."} />
+      }>
+        <FormSection n={1} title="Deal" hint="What is being sold or rented.">
+          <Field label="Deal title" hint="e.g. 3-bed apartment — DHA Phase 8">
+            <input name="title" required defaultValue={deal?.title ?? (unit ? `${unit.purpose === "rent" ? "Rent" : "Sale"}: ${unit.label}` : undefined)} className="input" autoFocus />
+          </Field>
+          {unit && (
+            <p className="rounded-lg border border-line bg-canvas/60 px-3 py-2 text-sm">
+              <input type="hidden" name="unitId" value={unit.id} />
+              Property: <b className="font-medium">{unit.label}</b>. It&apos;s linked to the deal and held, booked and sold as the deal moves through its stages.
+            </p>
+          )}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {types.length > 0 && (
+              <Field label="Type">
+                <select name="dealType" defaultValue={deal?.dealType ?? unit?.type ?? ""} className="input">
+                  <option value="">—</option>
+                  {withCurrent(types, deal?.dealType).map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </Field>
+            )}
+            {!hideValue && <Field label="Value (PKR)" hint="e.g. 2.5 cr, 80 lac"><input name="value" defaultValue={deal?.value ?? unit?.price ?? ""} className="input" /></Field>}
+            <Field label="Expected closing date">
+              <input name="expectedClose" type="date" defaultValue={deal?.expectedClose ? format(deal.expectedClose, "yyyy-MM-dd") : ""} className="input" />
+            </Field>
+          </div>
+        </FormSection>
 
-      <fieldset className="min-w-0 space-y-2 rounded-lg border border-line p-3">
-        <legend className="px-1 text-xs font-medium text-ink/80">Client</legend>
-        <select name="contactId" defaultValue={deal?.contactId ?? defaultContactId ?? ""} className="input">
-          <option value="">— New contact (fill below) —</option>
-          {contacts.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${fmtPhone(c.phone)}` : ""}</option>
-          ))}
-        </select>
-        <div className="grid grid-cols-2 gap-2">
-          <input name="newContactName" placeholder="New contact name" className="input" />
-          <input name="newContactPhone" placeholder="Phone" className="input" />
-        </div>
-      </fieldset>
+        {!deal && (
+          <FormSection n={2} title="Where the deal is now" hint="Token, down payment or closed.">
+            <DealStageFields plain pipelines={pipelines.map((p) => ({ id: p.id, name: p.name, isDefault: defaultPipelineId ? p.id === defaultPipelineId : !!p.isDefault, stages: p.stages ?? [] }))} />
+          </FormSection>
+        )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Source">
-          <select name="sourceId" defaultValue={deal?.sourceId ?? ""} className="input">
-            <option value="">—</option>
-            {sources.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
+        <FormSection n={deal ? 2 : 3} title="Client" hint="Pick a saved contact, or type a new one.">
+          <select name="contactId" defaultValue={deal?.contactId ?? defaultContactId ?? ""} className="input" aria-label="Client">
+            <option value="">— New contact (fill below) —</option>
+            {contacts.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${fmtPhone(c.phone)}` : ""}</option>
             ))}
           </select>
-        </Field>
-        {!hideValue && <Field label="Commission %">
-          <input name="commissionPct" type="number" step="0.01" min="0" max="100" defaultValue={deal?.commissionPct ?? ""} className="input" />
-        </Field>}
-      </div>
-      {owners.length > 1 && (
-        <Field label="Responsible">
-          <select name="ownerId" defaultValue={deal?.ownerId ?? currentUserId} className="input">
-            {owners.map((o) => (
-              <option key={o.id} value={o.id}>{o.name}</option>
-            ))}
-          </select>
-        </Field>
-      )}
-      <CommissionFields d={deal ?? {}} hideMoney={hideValue} />
-      <Field label="Notes">
-        <textarea name="notes" rows={3} defaultValue={deal?.notes ?? ""} className="input" />
-      </Field>
-      <div className="flex gap-2 pt-1">
-        <SubmitButton>{deal ? "Save changes" : "Create deal"}</SubmitButton>
-        <LinkButton href={cancelHref} variant="ghost" scroll={false}>Cancel</LinkButton>
-      </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="New contact name"><input name="newContactName" className="input" /></Field>
+            <Field label="Phone"><input name="newContactPhone" inputMode="tel" className="input" /></Field>
+          </div>
+        </FormSection>
+
+        <FormSection n={deal ? 3 : 4} title="Source & team">
+          <div className={`grid grid-cols-1 gap-3 ${ownerPick && !hideValue ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+            <Field label="Source">
+              <select name="sourceId" defaultValue={deal?.sourceId ?? ""} className="input">
+                <option value="">—</option>
+                {sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </Field>
+            {!hideValue && <Field label="Commission %"><input name="commissionPct" type="number" step="0.01" min="0" max="100" defaultValue={deal?.commissionPct ?? ""} className="input" /></Field>}
+            {ownerPick && (
+              <Field label="Responsible">
+                <select name="ownerId" defaultValue={deal?.ownerId ?? currentUserId} className="input">
+                  {owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </Field>
+            )}
+          </div>
+        </FormSection>
+
+        <CommissionFields d={deal ?? {}} hideMoney={hideValue} section={sec} start={deal ? 4 : 5} />
+
+        <FormSection title="Notes" optional>
+          <textarea name="notes" rows={3} defaultValue={deal?.notes ?? ""} className="input" aria-label="Notes" />
+        </FormSection>
+      </FormBody>
+      <SaveBar submitLabel={deal ? "Save changes" : "Create deal"} pendingText={deal ? "Saving…" : "Creating…"} cancelHref={cancelHref} />
     </ActionForm>
   );
 }

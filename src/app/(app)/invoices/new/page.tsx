@@ -2,7 +2,7 @@ import { format } from "date-fns";
 import { requirePermission, scopeWhere } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { invoiceApprovers, invoiceConfig } from "@/lib/invoices";
-import { PageHeader } from "@/components/ui";
+import { FormPage } from "@/components/ui";
 import { InvoiceForm } from "@/components/invoices/invoice-form";
 
 export const metadata = { title: "New invoice" };
@@ -28,9 +28,8 @@ export default async function NewInvoice({ searchParams }: { searchParams: Promi
     }
   }
   return (
-    <>
-      <PageHeader title="New invoice" description="Fill in the client and items. Save as a draft, or send it for approval straight away." />
+    <FormPage title="New invoice" backHref="/invoices" backLabel="Invoices" description="Fill in the client and items. Save as a draft, or send it for approval straight away.">
       <InvoiceForm needsApproval approvers={approvers} v={{ ...client, issueDate: format(today, "yyyy-MM-dd"), dueDate: format(due, "yyyy-MM-dd"), items, discount: 0, taxPct: c.taxPct, notes: "", terms: c.terms, repeat: "none", approverId: c.approverIds[0] ?? approvers.find((a) => !a.isSuperAdmin)?.id ?? approvers[0]?.id ?? "" }} />
-    </>
+    </FormPage>
   );
 }
