@@ -9,7 +9,7 @@ import { attachUnitToDeal, unitWhere } from "@/lib/inventory";
 import { can, requirePermission, scopeWhere } from "@/lib/permissions";
 import { fieldAccess } from "@/lib/field-rules";
 import { audit } from "@/lib/audit";
-import { editableDealFor, logSystem, ownerBranch, parseAmount, phoneKey, resolveOwner } from "@/lib/crm";
+import { assignableUsers, editableDealFor, logSystem, ownerBranch, parseAmount, phoneKey, resolveOwner } from "@/lib/crm";
 import { str, type FormState } from "@/lib/utils";
 import { notify } from "@/lib/notify";
 import { releaseUnit, syncDealUnits } from "@/lib/inventory";
@@ -155,4 +155,55 @@ export async function deleteDeal(fd: FormData) {
   }
   revalidatePath("/crm/deals");
   redirect("/crm/deals");
+}
+
+/**
+ * Deals list → tick deals → bulk action (like Leads): change stage, change responsible person, or delete.
+ * Each deal is checked against the user's own edit/delete scope; deleted deals go to the Recycle bin.
+ */
+export async function bulkDealAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requirePermission("crm.deals");
+  const op = str(fd, "op");
+  const ids = [...new Set(fd.getAll("ids").map(String))].slice(0, 500);
+  if (!ids.length) return { error: "Tick at least one deal." };
+  let done = 0, skipped = 0;
+  const errors = new Set<string>();
+
+  if (op === "stage") {
+    if (!can(user, "crm.deals", "edit")) return { error: "Your role can't change deals." };
+    const stageId = str(fd, "stageId"), reason = str(fd, "reason") || undefined;
+    for (const id of ids) {
+      const r = await applyStage(user, id, stageId, reason);
+      if (r && "error" in r && r.error) { skipped++; errors.add(r.error); } else done++;
+    }
+  } else if (op === "assign") {
+    if (!can(user, "crm.deals", "assign")) return { error: "Your role can't change who is responsible for deals." };
+    const target = (await assignableUsers(user, "crm.deals")).find((u) => u.id === str(fd, "ownerId"));
+    if (!target) return { error: "Choose someone you can assign to." };
+    const branchId = await ownerBranch(target.id);
+    for (const id of ids) {
+      const deal = await editableDealFor(user, id);
+      if (!deal) { skipped++; continue; }
+      if (deal.ownerId === target.id) { done++; continue; }
+      await db.deal.update({ where: { id }, data: { ownerId: target.id, branchId } });
+      await logSystem({ dealId: id }, `Responsible person changed to ${target.name}`, user.id);
+      done++;
+    }
+    if (target.id !== user.id && done) await notify(target.id, `${done} deal(s) assigned to you`, { body: `By ${user.name}`, link: "/crm/deals" });
+  } else if (op === "delete") {
+    if (!can(user, "crm.deals", "delete")) return { error: "Your role can't delete deals." };
+    const scope = await scopeWhere(user, "crm.deals", "delete");
+    const deals = scope ? await db.deal.findMany({ where: { id: { in: ids }, ...scope }, include: { units: true } }) : [];
+    for (const deal of deals) {
+      for (const du of deal.units) await releaseUnit(du.unitId, deal.id);
+      await db.deal.delete({ where: { id: deal.id } });
+      await audit(user.id, "delete", "deal", deal.id, `Deleted deal ${deal.title} (bulk)`);
+      done++;
+    }
+    skipped = ids.length - deals.length;
+  } else return { error: "Unknown action." };
+
+  revalidatePath("/crm/deals");
+  const verb = op === "delete" ? "Deleted" : op === "assign" ? "Reassigned" : "Moved";
+  return { ok: true, message: `${verb} ${done} deal(s)${skipped ? ` · ${skipped} skipped${errors.size ? ` (${[...errors][0]})` : " (not yours to change)"}` : ""}${op === "delete" && done ? ". Super Admin can restore them from Settings → Recycle bin." : "."}` };
 }

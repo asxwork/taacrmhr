@@ -14,6 +14,8 @@ import { Pagination, StatusPill, hrefWith } from "@/components/crm/bits";
 import { unitLabel } from "@/lib/inventory";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { moveDeal } from "./actions";
+import { DealBulk } from "@/components/crm/deal-bulk";
+import { assignableUsers } from "@/lib/crm";
 import { moveRetiredDeals } from "./extra-actions";
 import { fieldAccess } from "@/lib/field-rules";
 
@@ -82,6 +84,10 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
   const nOf = (pred: (s: (typeof pipeline.stages)[number]) => boolean) => pipeline.stages.filter(pred).reduce((a, st) => a + (counts.find((c) => c.stageId === st.id)?._count ?? 0), 0);
   const tabs = [["active", "Active", nOf((x) => x.kind === "open")], ["closed", "Closed", nOf((x) => x.kind === "won")], ["cancelled", "Cancelled", nOf((x) => x.kind === "lost")], ["board", "Board", null]] as const;
   const today0 = new Date(new Date().setHours(0, 0, 0, 0));
+  // Bulk actions (tick deals → change stage / responsible person / delete), like Leads. Not on the Review tab.
+  const canAssign = can(user, "crm.deals", "assign"), canDelete = can(user, "crm.deals", "delete");
+  const bulkOn = show !== "review" && (canEdit || canAssign || canDelete);
+  const assignees = bulkOn && canAssign ? await assignableUsers(user, "crm.deals") : [];
 
 
   return (
@@ -208,11 +214,12 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
           {deals.length === 0 ? (
             <EmptyState title={show === "closed" ? "No closed deals yet" : show === "cancelled" ? "No cancelled deals" : show === "review" ? "Nothing to review" : "No active deals"} description={show === "active" ? "When a client pays a token, use Convert to deal on the lead." : undefined} />
           ) : (
-            <>
+            <DealBulk stages={pipeline.stages.filter((x) => !x.retired).map((x) => ({ id: x.id, name: x.name, color: x.color, kind: x.kind }))} assignees={assignees.map((u) => ({ id: u.id, name: u.name }))} canEdit={canEdit} canAssign={canAssign} canDelete={canDelete}>
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead className="border-b border-line bg-canvas/60">
                     <tr>
+                      {bulkOn && <th className="th w-8"><input type="checkbox" data-deal-all className="accent-navy-900" aria-label="Select all deals on this page" /></th>}
                       <th className="th">Deal</th>
                       {show === "review" && <th className="th w-8" />}
                       {show !== "closed" && <th className="th">Stage</th>}
@@ -226,6 +233,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
                   <tbody className="divide-y divide-line">
                     {deals.map((d) => (
                       <tr key={d.id} className="hover:bg-canvas/60">
+                        {bulkOn && <td className="td w-8">{canEditRow(d) || canDelete ? <input type="checkbox" data-deal-sel value={d.id} className="accent-navy-900" aria-label={`Select ${d.title}`} /> : null}</td>}
                         <td className="td">
                           <Link href={`/crm/deals/${d.id}`} className="font-medium hover:underline">{d.title}</Link>
                           <p className="text-xs text-muted">{[d.dealType, d.contact?.name ?? "—"].filter(Boolean).join(" · ")}</p>
@@ -252,7 +260,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
                   <span className="text-xs text-muted">The others: open each and press “No, back to lead”.</span>
                 </form>
               )}
-            </>
+            </DealBulk>
           )}
         </Card>
       )}
