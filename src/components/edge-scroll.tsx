@@ -33,6 +33,7 @@ export function EdgeScroll({ target }: { target: RefObject<HTMLElement | null> }
   useEffect(() => {
     const el = target.current;
     if (!el) return;
+    el.dataset.edgeOwn = "1";
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);

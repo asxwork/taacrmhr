@@ -191,6 +191,16 @@ html[data-theme="dark"] .app-wallpaper[data-app] .grid > .card { background-imag
 /* Big list pages (leads, deals, contacts…): full width and compact, so more rows fit on the screen. */
 [data-wide] .td { padding-top: 0.55rem; padding-bottom: 0.55rem; }
 [data-wide] .th { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+/* Reports: short and tight, so a report reads at a glance instead of filling screens (ReportDensity marks the pages). */
+:is(html[data-report] .app-main, .report-compact, [data-print-area]) table, table.report-compact { font-size: 0.8125rem; line-height: 1.25rem; }
+:is(html[data-report] .app-main, .report-compact, [data-print-area]) :is(th, .th), table.report-compact :is(th, .th) { padding: 0.4rem 0.625rem; font-size: 10.5px; }
+:is(html[data-report] .app-main, .report-compact, [data-print-area]) :is(td, .td) { padding: 0.35rem 0.625rem; font-size: 0.8125rem; }
+:is(html[data-report] .app-main, .report-compact) .card > :is(.p-5, .p-6) { padding: 0.875rem 1rem; }
+:is(html[data-report] .app-main, .report-compact) :is(.text-3xl, .text-2xl) { font-size: 1.25rem; line-height: 1.75rem; }
+:is(html[data-report] .app-main, .report-compact) :is(.text-4xl, .text-5xl, .text-6xl) { font-size: 1.875rem; line-height: 2.25rem; }
+html[data-report] .app-main h1 { font-size: 1.5rem; line-height: 2rem; }
+:is(html[data-report] .app-main, .report-compact) :is(.gap-6) { gap: 1rem; }
+:is(html[data-report] .app-main, .report-compact) :is(.space-y-6) > * + * { margin-top: 1rem; }
 [data-wide] nav[aria-label="Section"] { margin-bottom: 0.75rem; }
 [data-wide] nav[aria-label="Section"] a { padding-top: 0.375rem; padding-bottom: 0.375rem; }
 [data-wide] .back-link { margin-bottom: 0.25rem; padding-top: 0; padding-bottom: 0; }
@@ -347,6 +357,9 @@ button:not(:disabled):active, a.inline-flex:active { transform: scale(0.98); }
 .thin-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--color-muted) 40%, transparent); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
 /* Sideways the edge arrows do the scrolling (hover the left/right edge), so no bar along the bottom. */
 .no-x-bar::-webkit-scrollbar:horizontal { height: 0; }
+/* Every wide table in AMS works like Leads: no sideways bar, hover the left/right edge to slide (GlobalEdgeScroll). */
+.overflow-x-auto::-webkit-scrollbar:horizontal, .overflow-x-scroll::-webkit-scrollbar:horizontal { height: 0; }
+.overflow-x-auto:not([class*="overflow-y-"]):not([class*="overflow-auto"]), .overflow-x-scroll:not([class*="overflow-y-"]):not([class*="overflow-auto"]) { scrollbar-width: none; }
 .thin-scroll::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--color-muted) 70%, transparent); }
 
 /* ── Our own minimal dropdowns everywhere (instead of the browser's default list) ──────────────────────────

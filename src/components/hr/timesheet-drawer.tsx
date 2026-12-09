@@ -104,7 +104,7 @@ export async function TimesheetDrawer({ emp, days, monthLabel, closeHref, hrefFo
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-              <table className="w-full text-sm">
+              <table className="report-compact w-full text-sm">
                 <thead className="border-b border-line bg-canvas/60">
                   <tr>{["Date", "Time slot", "Checked in", "Check-in status", "Checked out", "Check-out status", "Expected", "Worked", "Overtime", "Break", "Actions"].map((h) => <th key={h} className="th whitespace-nowrap">{h}</th>)}</tr>
                 </thead>

@@ -18,6 +18,8 @@ import { isCallSupervisor } from "@/lib/calls";
 import { db } from "@/lib/db";
 import { memo } from "@/lib/memo";
 import { FloatingBell } from "@/components/floating-bell";
+import { GlobalEdgeScroll } from "@/components/global-edge-scroll";
+import { ReportDensity } from "@/components/report-density";
 import { PageHelp } from "@/components/page-help";
 import { BackLink } from "@/components/back-link";
 import { visibleTutorials } from "@/lib/tutorial-access";
@@ -104,6 +106,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <NavProgress />
       {!user.viewAs && <NotificationPulse unread={unread[0]} chat={unread[2]} />}
       <Suspense><ListMemory /></Suspense>
+      <GlobalEdgeScroll />
+      <ReportDensity />
       {!user.viewAs && <FloatingBell unread={unread[0]} urgent={unread[1] ?? 0} />}
       {/* "?" help button: the guide for the page you're on, from the sections you use. */}
       <PageHelp items={visibleTutorials(user, off).filter((t) => t.href || t.paths?.length).map((t) => ({ key: t.key, title: t.title, summary: t.summary, paths: [...(t.href ? [t.href] : []), ...(t.paths ?? [])], video: videos[t.key] ? videoUrl(t.key, versions[t.key]) : undefined }))} />
