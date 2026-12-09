@@ -18,8 +18,10 @@ export default async function AttendanceReportsHome() {
   const user = await requirePermission("hr.attendance");
   const presets = await db.attReportPreset.findMany({ where: { OR: [{ createdById: user.id }, { shared: true }] }, orderBy: { createdAt: "desc" }, take: 50 });
   const owners = new Map((await db.user.findMany({ where: { id: { in: [...new Set(presets.map((p) => p.createdById))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+  const scheduled = new Map<string, string>();
+  for (const p of presets) if (p.schedule && !scheduled.has(p.template)) scheduled.set(p.template, SCHEDULE_LABEL[p.schedule] ?? "Scheduled");
   const items = [
-    ...ATT_TEMPLATES.map((t) => ({ key: t.key, name: t.name, group: t.group, desc: t.desc, href: `/hr/attendance/reports/${t.key}` })),
+    ...ATT_TEMPLATES.map((t) => ({ key: t.key, name: t.name, group: t.group, desc: t.desc, href: `/hr/attendance/reports/${t.key}`, scheduled: scheduled.get(t.key) ?? null })),
     ...ATT_REPORTS.map((r) => ({ key: r.value, name: `${r.label} report`, group: "Planning", desc: r.description, href: `/hr/attendance/reports/${r.value}` })),
   ];
 

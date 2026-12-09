@@ -14,6 +14,30 @@ export function PrintButton({ fileName = "document", target, dark = false, auto 
   const cls = dark ? "inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-sm font-medium" : "";
   const download = async () => {
     setBusy(true);
+    try { await downloadPdf(fileName, target); } finally { setBusy(false); }
+  };
+  // Opened from a "Print report" / "Download PDF" button: do it straight away (after images load).
+  useEffect(() => {
+    if (!auto || started.current) return;
+    started.current = true;
+    const go = () => setTimeout(() => (auto === "print" ? window.print() : void download()), 400);
+    if (document.readyState === "complete") go(); else window.addEventListener("load", go, { once: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto]);
+  return (
+    <span className="inline-flex flex-wrap gap-2 print:hidden">
+      <button type="button" onClick={() => window.print()} className={dark ? `${cls} border border-[#0a223c] text-[#0a223c]` : buttonClass("secondary")}>
+        <Printer className="size-4" aria-hidden /> Print
+      </button>
+      <button type="button" onClick={download} disabled={busy} className={dark ? `${cls} bg-[#0a223c] text-white disabled:opacity-60` : buttonClass("primary")}>
+        {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />} {busy ? "Making PDF…" : "Download PDF"}
+      </button>
+    </span>
+  );
+}
+
+/** Makes an A4 PDF of `target` (default [data-print-area], else <main>) in the browser and downloads it. */
+export async function downloadPdf(fileName = "document", target?: string) {
     const hidden: [HTMLElement, string][] = [];
     try {
       const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas-pro"), import("jspdf")]);
@@ -38,25 +62,5 @@ export function PrintButton({ fileName = "document", target, dark = false, auto 
       window.print(); // fall back to the print dialog ("Save as PDF")
     } finally {
       hidden.forEach(([n, d]) => { n.style.display = d; });
-      setBusy(false);
     }
-  };
-  // Opened from a "Print report" / "Download PDF" button: do it straight away (after images load).
-  useEffect(() => {
-    if (!auto || started.current) return;
-    started.current = true;
-    const go = () => setTimeout(() => (auto === "print" ? window.print() : void download()), 400);
-    if (document.readyState === "complete") go(); else window.addEventListener("load", go, { once: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auto]);
-  return (
-    <span className="inline-flex flex-wrap gap-2 print:hidden">
-      <button type="button" onClick={() => window.print()} className={dark ? `${cls} border border-[#0a223c] text-[#0a223c]` : buttonClass("secondary")}>
-        <Printer className="size-4" aria-hidden /> Print
-      </button>
-      <button type="button" onClick={download} disabled={busy} className={dark ? `${cls} bg-[#0a223c] text-white disabled:opacity-60` : buttonClass("primary")}>
-        {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />} {busy ? "Making PDF…" : "Download PDF"}
-      </button>
-    </span>
-  );
-}
+  }

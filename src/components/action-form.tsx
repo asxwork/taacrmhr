@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
-import { useActionState, useContext, useEffect, useRef } from "react";
+import { useActionState, useContext, useEffect, useRef, useState } from "react";
 import { AfterSaveContext, flash } from "./after-save";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "@/lib/utils";
@@ -50,6 +50,7 @@ export function ActionForm({
   successMessage,
   onSuccess,
   successHref,
+  review,
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   children: React.ReactNode;
@@ -59,8 +60,14 @@ export function ActionForm({
   onSuccess?: () => void;
   /** After a save that worked, go here (e.g. close a create dialog back to the list instead of leaving an empty form). */
   successHref?: string;
+  /** Show a "Review before saving" step listing what was filled in. Default: on for HR / My Space create forms. */
+  review?: boolean;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const formRef = useRef<HTMLFormElement>(null);
+  const confirmed = useRef(false);
+  const [reviewing, setReviewing] = useState<[string, string][] | null>(null);
   // Inside a drawer: close it after a save that worked (unless this form says where to go itself).
   const drawerClose = useContext(AfterSaveContext);
   const goTo = successHref ?? drawerClose ?? undefined;
@@ -93,8 +100,30 @@ export function ActionForm({
     }
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   const okMessage = state?.ok ? state.message ?? successMessage : undefined;
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    if (confirmed.current) { confirmed.current = false; return; }
+    const items = reviewItems(e.currentTarget);
+    const auto = /^\/(hr|me)(\/|$)/.test(pathname) && !e.currentTarget.querySelector('input[type="hidden"][name="id"]') && items.length >= 3;
+    if (!(review ?? auto) || !items.length) return;
+    e.preventDefault();
+    setReviewing(items);
+  };
   return (
-    <form action={formAction} className={className}>
+    <form ref={formRef} action={formAction} onSubmit={onSubmit} className={className}>
+      {reviewing && (
+        <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:items-center" onMouseDown={(ev) => ev.target === ev.currentTarget && setReviewing(null)}>
+          <div role="dialog" aria-modal="true" aria-label="Review before saving" className="my-6 w-full max-w-lg rounded-2xl bg-surface shadow-2xl">
+            <div className="border-b border-line px-5 py-3.5"><h2 className="font-display text-lg font-semibold">Review before saving</h2><p className="text-sm text-muted">Check everything is right, then confirm.</p></div>
+            <dl className="max-h-[60vh] divide-y divide-line overflow-y-auto px-5">
+              {reviewing.map(([k, v], i) => <div key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2 text-sm"><dt className="text-muted">{k}</dt><dd className="whitespace-pre-wrap break-words font-medium">{v}</dd></div>)}
+            </dl>
+            <div className="flex justify-end gap-2 border-t border-line px-5 py-3.5">
+              <button type="button" onClick={() => setReviewing(null)} className={buttonClass("secondary")}>Back to edit</button>
+              <button type="button" onClick={() => { confirmed.current = true; setReviewing(null); formRef.current?.requestSubmit(); }} className={buttonClass("primary")}>Confirm &amp; save</button>
+            </div>
+          </div>
+        </div>
+      )}
       {(state?.error || state?.confirm || okMessage) && (
       <div ref={feedback} className="order-last col-span-full w-full basis-full">
       {state?.error && <p role="alert" className="mb-4 rounded-md border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
@@ -110,4 +139,42 @@ export function ActionForm({
       {children}
     </form>
   );
+}
+
+/** What a person filled in, as [label, value] pairs, for the review step (hidden, empty and unticked fields left out). */
+function reviewItems(form: HTMLFormElement): [string, string][] {
+  const out: [string, string][] = [];
+  const seen = new Set<string>();
+  const labelOf = (el: HTMLElement & { labels?: NodeListOf<HTMLLabelElement> | null; name?: string; placeholder?: string }) => {
+    const l = el.labels?.[0];
+    const span = l?.querySelector(":scope > span");
+    const own = (span?.textContent || (l && [...l.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ")) || "").trim();
+    return (own || el.getAttribute("aria-label") || el.placeholder || el.name || "").replace(/\s*\*$/, "").replace(/\s*\(optional\)$/i, "").trim();
+  };
+  for (const node of Array.from(form.elements)) {
+    const el = node as HTMLInputElement & HTMLSelectElement & HTMLTextAreaElement;
+    const type = String(el.type);
+    if (!el.name || el.disabled || ["hidden", "submit", "button", "reset"].includes(type) || el.closest("[hidden]")) continue;
+    let value = "";
+    if (type === "checkbox") { if (!el.checked) continue; value = "Yes"; }
+    else if (type === "radio") {
+      if (!el.checked || seen.has(el.name)) continue;
+      seen.add(el.name);
+      const label = el.closest("label")?.textContent?.trim() || el.value;
+      const group = el.closest("fieldset")?.querySelector("legend")?.textContent?.trim();
+      out.push([group || el.name, label.slice(0, 200)]); continue;
+    }
+    else if (el.tagName === "SELECT") value = Array.from(el.selectedOptions).filter((o) => o.value).map((o) => o.text).join(", ");
+    else if (type === "file") value = Array.from(el.files ?? []).map((f) => f.name).join(", ");
+    else if (type === "password") value = el.value ? "••••••" : "";
+    else value = el.value.trim();
+    if (!value) continue;
+    const label = labelOf(el);
+    if (type === "checkbox") {
+      const box = el.closest("label")?.textContent?.trim();
+      out.push([box && box !== label ? box.slice(0, 120) : label, "Yes"]); continue;
+    }
+    out.push([label || "Field", value.length > 300 ? `${value.slice(0, 300)}…` : value]);
+  }
+  return out;
 }

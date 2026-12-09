@@ -8,6 +8,7 @@ import { filterOptions, pickFilters, scoped } from "@/lib/hr-report-filters";
 import { PageHeader } from "@/components/ui";
 import { SheetView } from "@/components/sheet-view";
 import { HrReportShell } from "@/components/hr-report-shell";
+import { ReportActions } from "@/components/reports/report-actions";
 
 export const metadata = { title: "HR Reports" };
 type SP = Record<string, string | undefined>;
@@ -31,12 +32,14 @@ export default async function HrReportPage({ params, searchParams }: { params: P
   const base = (await employeeWhere(user)) ?? { id: "none" };
   const [table, options] = await Promise.all([hrTable(type as HrReport, from, to, scoped(base, filters)), filterOptions(base)]);
   const query = new URLSearchParams(Object.entries(pickFilters(sp)).filter(([k]) => def.dated || (k !== "from" && k !== "to")) as [string, string][]).toString();
+  const users = (await db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } })).map((u) => ({ id: u.id, name: u.name }));
   const mine = saved && (saved.userId === user.id || user.isSuperAdmin) ? saved : null;
 
   return (
     <>
       <PageHeader eyebrow={def.group} title={saved?.name ?? def.label} description={`${def.about} · ${table.rows.filter((r) => r[0] !== "Total").length} row(s)${def.dated ? ` · ${format(from, "d MMM yyyy")} – ${format(to, "d MMM yyyy")}` : ""}`} />
       <HrReportShell
+        actions={<ReportActions target="hr-report" title={saved?.name ?? def.label} users={users} />}
         filters={filters}
         options={options}
         dated={def.dated}
@@ -44,7 +47,7 @@ export default async function HrReportPage({ params, searchParams }: { params: P
         resetHref={`/reports/hr/${type}${saved ? `?saved=${saved.id}` : ""}`}
         save={{ base: type, query, ...(mine ? { id: mine.id, name: mine.name, shared: mine.shared } : {}) }}
       >
-        <SheetView title={saved?.name ?? def.label} head={table.head} rows={table.rows} empty="Nothing matches these filters." />
+        <div id="hr-report" data-print-area><SheetView title={saved?.name ?? def.label} head={table.head} rows={table.rows} empty="Nothing matches these filters." /></div>
       </HrReportShell>
     </>
   );

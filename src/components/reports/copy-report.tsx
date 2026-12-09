@@ -9,7 +9,7 @@ import { Check, Copy, ImageDown, Loader2, Share2 } from "lucide-react";
  * text). Phones get "Share", which sends the picture with the text as its caption. "Picture" downloads the PNG.
  * Inside the target: [data-snap-hide] is left out of the picture, [data-snap-only] appears only in the picture.
  */
-async function snap(target: string) {
+export async function snap(target: string) {
   const el = document.getElementById(target);
   if (!el) throw new Error("nothing to copy");
   const { default: html2canvas } = await import("html2canvas-pro");

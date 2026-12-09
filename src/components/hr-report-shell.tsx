@@ -1,6 +1,6 @@
 // Reports → HR: the layout every HR report shares — the sheet on the left, a filters sidebar on the right
 // (a "Filters" drawer on phones), with Save to keep the report and its filters in the library.
-import { SlidersHorizontal } from "lucide-react";
+import { FilterPanel } from "@/components/reports/filter-panel";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import Link from "@/components/link";
 import { EMP_STATUSES, EMPLOYMENT_TYPES } from "@/lib/hr-shared";
@@ -20,13 +20,17 @@ type Props = {
   children: React.ReactNode;
   /** Extra sidebar content above the filters (the builder's column picker). */
   top?: React.ReactNode;
+  /** The Actions menu (print, export, picture, email), shown next to Filters. */
+  actions?: React.ReactNode;
+  /** Open the filters panel on arrival. */
+  openFilters?: boolean;
 };
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="block"><span className="mb-1 block text-xs font-medium text-muted">{label}</span>{children}</label>;
 }
 
-export function HrReportShell({ filters: f, options: o, dated, keep = [], resetHref, save, children, top }: Props) {
+export function HrReportShell({ filters: f, options: o, dated, keep = [], resetHref, save, children, top, actions, openFilters }: Props) {
   const n = activeFilterCount(f);
   const sel = (name: keyof ReportFilters, all: string, list: { id: string; name: string }[] | readonly { value: string; label: string }[]) => (
     <select name={name} defaultValue={f[name] ?? ""} className="input h-9 w-full">
@@ -68,21 +72,14 @@ export function HrReportShell({ filters: f, options: o, dated, keep = [], resetH
     </div>
   );
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
-      <details className="group rounded-xl border border-line bg-surface lg:hidden">
-        <summary className="flex h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium">
-          <SlidersHorizontal className="size-4" /> Filters{n ? <span className="rounded-full bg-gold-400 px-1.5 text-xs text-ink">{n}</span> : null}
-          <span className="ml-auto text-muted group-open:rotate-180">▾</span>
-        </summary>
-        <div className="border-t border-line p-4">{sidebar}</div>
-      </details>
-      <div className="min-w-0">{children}</div>
-      <aside className="hidden lg:block">
-        <div className="sticky top-4 rounded-xl border border-line bg-surface p-4">
-          <p className="mb-3 flex items-center gap-2 text-sm font-semibold"><SlidersHorizontal className="size-4" /> Filters</p>
-          {sidebar}
+    <>
+      <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
+        <div className="ml-auto flex items-center gap-2">
+          <FilterPanel count={n} defaultOpen={openFilters}>{sidebar}</FilterPanel>
+          {actions}
         </div>
-      </aside>
-    </div>
+      </div>
+      <div className="min-w-0">{children}</div>
+    </>
   );
 }

@@ -12,8 +12,8 @@ import { cn } from "@/lib/utils";
  * The filter panel every attendance template uses: a quick period, From / To, location, branch, department and
  * employees, then Generate. Save keeps it as a preset; turning on "Email it" sends it daily, weekly or monthly.
  */
-export function AttReportFilters({ template, day, value, options }: {
-  template: string; day?: boolean; value: AttFilters;
+export function AttReportFilters({ template, day, value, options, inPanel, scheduleOpen }: {
+  template: string; day?: boolean; value: AttFilters; inPanel?: boolean; scheduleOpen?: boolean;
   options: { locations: string[]; branches: Opt[]; departments: Opt[]; employees: Opt[]; users: Opt[] };
 }) {
   const router = useRouter();
@@ -38,11 +38,11 @@ export function AttReportFilters({ template, day, value, options }: {
   return (
     <div>
       {/* Phones: filters fold away so the report is on screen; always open from laptop size. */}
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 text-sm font-medium lg:hidden">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className={cn("flex w-full items-center gap-2 text-sm font-medium lg:hidden", inPanel && "hidden")}>
         <SlidersHorizontal className="size-4 text-muted" /> Filters{count ? ` (${count})` : ""}
         <ChevronDown className={cn("ml-auto size-4 text-muted transition", open && "rotate-180")} />
       </button>
-    <div className={cn("space-y-4 lg:block", open ? "mt-4 block" : "hidden")}>
+    <div className={cn("space-y-4 lg:block", inPanel ? "block" : open ? "mt-4 block" : "hidden")}>
       <div>
         <p className="mb-1.5 text-xs font-medium text-muted">Period</p>
         <div className="flex flex-wrap gap-1.5">
@@ -66,14 +66,14 @@ export function AttReportFilters({ template, day, value, options }: {
       <div><p className="mb-1 text-xs font-medium text-muted">Employees</p><Multi options={options.employees} value={f.employeeIds?.join(",")} onChange={(v) => set({ employeeIds: ids(v) })} /></div>
 
       <div className="flex gap-2">
-        <button type="button" onClick={() => go()} disabled={pending} className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-navy-900 px-4 text-sm font-medium text-white hover:bg-navy-800 disabled:opacity-60">
+        <button type="button" data-filter-go onClick={() => go()} disabled={pending} className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-navy-900 px-4 text-sm font-medium text-white hover:bg-navy-800 disabled:opacity-60">
           {pending && <Loader2 className="size-4 animate-spin" />} Generate
         </button>
         <button type="button" onClick={() => { const next: AttFilters = { period: day ? "today" : "month" }; setF(next); go(next); }} className="inline-flex h-10 items-center rounded-lg border border-line px-3 text-sm hover:bg-canvas" aria-label="Reset"><RotateCcw className="size-4" /></button>
       </div>
 
-      <details className="rounded-lg border border-line" open={saving || !!msg}>
-        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm font-medium"><BookmarkPlus className="size-4 text-muted" /> Save preset / schedule email</summary>
+      <details className="rounded-lg border border-line" open={saving || !!msg || scheduleOpen}>
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm font-medium"><BookmarkPlus className="size-4 text-muted" /> Save filters / schedule email</summary>
         <div className="space-y-3 border-t border-line p-3">
           <input value={save.name} onChange={(e) => setSave({ ...save, name: e.target.value })} placeholder="Preset name, e.g. Sales team monthly" className="input h-9" />
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={save.shared} onChange={(e) => setSave({ ...save, shared: e.target.checked })} className="accent-navy-900" /> Share with HR team</label>
