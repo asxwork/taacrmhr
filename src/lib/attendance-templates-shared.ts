@@ -3,7 +3,11 @@ import { endOfMonth, format, startOfDay, startOfMonth, startOfWeek, subDays, sub
 import type { DayStatus } from "./attendance-shared";
 
 export type Cell = string | number | null | { s: DayStatus; t?: string } | { img: string; t?: string };
-export type ReportOut = { head: string[]; rows: Cell[][]; grid?: boolean; note?: string; total?: boolean };
+export type StrengthRow = { id: string; code: string; name: string; father: string; designation: string; shift: string; expIn: string; expOut: string; status: DayStatus; checkIn: string; inStatus: string; inTone: string; checkOut: string; outStatus: string; outTone: string; worked: string };
+export type StrengthGroup = { department: string; rows: StrengthRow[]; total: number; present: number; late: number; absent: number; leave: number; off: number };
+/** Department / Shift Wise Strength: one day, everyone grouped by department (ResourceInn layout, done nicer). */
+export type StrengthData = { date: string; groups: StrengthGroup[]; shifts: { name: string; total: number; present: number }[] };
+export type ReportOut = { head: string[]; rows: Cell[][]; grid?: boolean; note?: string; total?: boolean; strength?: StrengthData };
 
 type T = { key: string; name: string; group: string; desc: string; day?: boolean };
 export const ATT_TEMPLATES: T[] = [

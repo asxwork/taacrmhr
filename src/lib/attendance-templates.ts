@@ -39,7 +39,7 @@ export async function runTemplate(key: string, f: AttFilters, scope: Prisma.Empl
   };
   const emps = await db.employee.findMany({
     where, orderBy: { fullName: "asc" },
-    select: { id: true, code: true, fullName: true, location: true, managerId: true, manager: { select: { fullName: true } }, department: { select: { name: true } }, designation: { select: { name: true } }, branch: { select: { name: true } }, shift: { select: { name: true, start: true, end: true } } },
+    select: { id: true, code: true, fullName: true, fatherName: true, location: true, managerId: true, manager: { select: { fullName: true } }, department: { select: { name: true } }, designation: { select: { name: true } }, branch: { select: { name: true } }, shift: { select: { name: true, start: true, end: true } } },
   });
   if (!emps.length) return { head: [], rows: [], note: note ?? "No employees match these filters." };
   const ids = emps.map((e) => e.id);
@@ -68,13 +68,34 @@ export async function runTemplate(key: string, f: AttFilters, scope: Prisma.Empl
       return { head: ["Code", "Employee", "Department", "Shift", "Status", "In", "Out", "Hours", "Late min", "Early min", "Note"], rows: emps.map((e) => { const x = at(e.id, to); return x ? [e.code, e.fullName, e.department?.name ?? "—", shiftName(e), { s: x.status }, hm(x.checkIn), hm(x.checkOut), x.workedMin ? hrs(x.workedMin) : "—", x.lateMin || "", x.earlyMin || "", x.note ?? ""] : [e.code, e.fullName, e.department?.name ?? "—", shiftName(e), "Not joined", "", "", "", "", "", ""]; }), note };
 
     case "strength": {
-      const groups = new Map<string, DayResult[]>();
-      for (const e of emps) { const x = at(e.id, to); if (!x) continue; const k = `${e.department?.name ?? "No department"}|${shiftName(e)}`; groups.set(k, [...(groups.get(k) ?? []), x]); }
-      const rows: Cell[][] = [...groups.entries()].sort().map(([k, xs]) => { const [dep, sh] = k.split("|"); const p = xs.filter((x) => PRESENT.includes(x.status)).length; const exp = xs.filter((x) => !["weekend", "holiday"].includes(x.status)).length;
-        return [dep!, sh!, xs.length, p, xs.filter((x) => x.lateMin > 0).length, xs.filter((x) => x.status === "absent").length, xs.filter((x) => x.status === "leave").length, xs.filter((x) => ["weekend", "holiday"].includes(x.status)).length, pct(p, exp)]; });
-      const sum = (i: number) => rows.reduce((s, r) => s + Number(r[i]), 0);
-      if (rows.length > 1) rows.push(["Total", "", sum(2), sum(3), sum(4), sum(5), sum(6), sum(7), pct(sum(3), sum(2) - sum(7))]);
-      return { head: ["Department", "Shift", "Strength", "Present", "Late", "Absent", "Leave", "Off / holiday", "Present %"], rows, note, total: rows.length > 1 };
+      // Everyone on the day, grouped by department, with in/out against their shift (and head-counts per shift).
+      const isToday = +to === +startOfDay(new Date());
+      const fmt = (d: Date | null) => (d ? format(d, "hh:mm a") : "—");
+      const rowsOf = emps.map((e) => {
+        const x = at(e.id, to);
+        const sh = e.shift ?? { name: "Default", start: "09:00", end: "18:00" };
+        const t12 = (hhmm: string) => format(new Date(`2000-01-01T${hhmm}:00`), "hh:mm a");
+        const st = x?.status ?? "upcoming";
+        const off = st === "weekend" ? "Day off" : st === "holiday" ? "Holiday" : st === "leave" ? "On leave" : st === "absent" ? "Absent" : st === "upcoming" ? (isToday ? "Not in yet" : "—") : null;
+        const inStatus = off ?? (x!.lateMin > 0 ? `Late ${x!.lateMin}m` : "On time");
+        const inTone = off ? (st === "absent" ? "red" : st === "leave" ? "blue" : "slate") : x!.lateMin > 0 ? "amber" : "green";
+        const outStatus = off ?? (x!.checkOut ? (x!.earlyMin > 0 ? `Early ${x!.earlyMin}m` : "On time") : isToday ? "Still in" : "Missing");
+        const outTone = off ? inTone : x!.checkOut ? (x!.earlyMin > 0 ? "amber" : "green") : isToday ? "sky" : "red";
+        return { dep: e.department?.name ?? "No department", r: { id: e.id, code: e.code, name: e.fullName, father: e.fatherName ?? "", designation: e.designation?.name ?? "", shift: shiftName(e), expIn: t12(sh.start), expOut: t12(sh.end), status: st,
+          checkIn: fmt(x?.checkIn ?? null), inStatus, inTone, checkOut: fmt(x?.checkOut ?? null), outStatus, outTone, worked: x?.workedMin ? `${Math.floor(x.workedMin / 60)}h ${String(x.workedMin % 60).padStart(2, "0")}m` : "0h" } };
+      });
+      const byDep = new Map<string, typeof rowsOf>();
+      for (const x of rowsOf) byDep.set(x.dep, [...(byDep.get(x.dep) ?? []), x]);
+      const count = (rs: { status: string }[], ss: string[]) => rs.filter((r) => ss.includes(r.status)).length;
+      const groups = [...byDep.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([department, xs]) => {
+        const rs = xs.map((x) => x.r);
+        return { department, rows: rs, total: rs.length, present: count(rs, PRESENT), late: rs.filter((r) => r.inTone === "amber" && r.inStatus.startsWith("Late")).length, absent: count(rs, ["absent"]), leave: count(rs, ["leave"]), off: count(rs, ["weekend", "holiday"]) };
+      });
+      const shiftMap = new Map<string, { total: number; present: number }>();
+      for (const x of rowsOf) { const m = shiftMap.get(x.r.shift) ?? { total: 0, present: 0 }; m.total++; if (PRESENT.includes(x.r.status)) m.present++; shiftMap.set(x.r.shift, m); }
+      const rows: Cell[][] = rowsOf.map(({ dep, r }) => [dep, r.code, r.name, r.father, r.designation, r.shift, r.checkIn, r.inStatus, r.checkOut, r.outStatus, r.worked]);
+      return { head: ["Department", "Code", "Name", "Father name", "Designation", "Shift", "Time in", "In status", "Time out", "Out status", "Worked"], rows, note,
+        strength: { date: format(to, "yyyy-MM-dd"), groups, shifts: [...shiftMap.entries()].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.total - a.total) } };
     }
 
     case "calendar":

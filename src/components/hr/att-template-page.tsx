@@ -8,6 +8,10 @@ import { Card, PageHeader } from "@/components/ui";
 import { PrintButton } from "@/components/print-button";
 import { AttReportFilters } from "@/components/hr/att-report-filters";
 import { AttReportTable } from "@/components/hr/att-report-table";
+import { StrengthView } from "@/components/hr/strength-view";
+import { AttTools } from "@/components/hr/att-tools";
+import { scopeFor } from "@/lib/permissions";
+import { formatDistanceToNowStrict } from "date-fns";
 
 /** One ready-made attendance report: filters on the left, the result on the right (stacked on phones). */
 export async function AttTemplatePage({ user, type, sp }: { user: SessionUser; type: string; sp: Record<string, string | undefined> }) {
@@ -23,6 +27,9 @@ export async function AttTemplatePage({ user, type, sp }: { user: SessionUser; t
     db.department.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
+  const isAdmin = user.isSuperAdmin || scopeFor(user, "hr.attendance", "edit") === "all";
+  const lastMachine = isAdmin ? await db.attendanceMachine.aggregate({ where: { status: "approved" }, _max: { lastPunchAt: true, lastSeenAt: true } }) : null;
+  const lastAt = lastMachine?._max.lastSeenAt ?? lastMachine?._max.lastPunchAt ?? null;
   const locations = [...new Set(emps.map((e) => e.location).filter((x): x is string => !!x))].sort();
   const span = f.from === f.to ? format(new Date(`${f.to}T00:00:00`), "EEE d MMM yyyy") : `${format(new Date(`${f.from}T00:00:00`), "d MMM")} – ${format(new Date(`${f.to}T00:00:00`), "d MMM yyyy")}`;
 
@@ -30,6 +37,7 @@ export async function AttTemplatePage({ user, type, sp }: { user: SessionUser; t
     <>
       <PageHeader title={t.name} description={`${span} · ${t.desc}`} actions={
         <>
+          {isAdmin && <AttTools from={f.from ?? format(new Date(), "yyyy-MM-dd")} to={f.to ?? format(new Date(), "yyyy-MM-dd")} employees={emps.map((e) => ({ id: e.id, name: `${e.fullName} · ${e.code}` }))} lastFetch={lastAt ? formatDistanceToNowStrict(lastAt, { addSuffix: true }) : null} />}
           <a href={`/api/attendance/export?type=${t.key}&${filtersQuery(f)}`} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><Download className="size-4" /> CSV</a>
           <PrintButton fileName={`${t.key}-${f.from}`} />
         </>
@@ -47,7 +55,7 @@ export async function AttTemplatePage({ user, type, sp }: { user: SessionUser; t
             <span>{out.rows.length - (out.total ? 1 : 0)} row{out.rows.length === 1 ? "" : "s"}</span>
             {out.note && out.rows.length > 0 && <span className="text-amber-700">{out.note}</span>}
           </div>
-          <AttReportTable out={out} />
+          {out.strength ? <StrengthView data={out.strength} /> : <AttReportTable out={out} />}
         </Card>
       </div>
     </>

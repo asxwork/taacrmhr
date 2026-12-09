@@ -146,3 +146,52 @@ export async function deleteAttendanceLog(fd: FormData) {
   await audit(user.id, "delete", "attendanceLog", entry.id, `Deleted attendance log entry: ${entry.summary} (by ${entry.byName ?? "—"}, ${entry.createdAt.toISOString()})`);
   revalidatePath("/hr/attendance/logs");
 }
+
+/**
+ * Attendance → Refresh: read new punches from every direct-connection machine now (Cloud-push machines send by
+ * themselves). Then attendance is worked out again from the punches.
+ */
+export async function fetchLogsNow(_: FormState, _fd: FormData): Promise<FormState> {
+  const user = await requireAttendanceAdmin();
+  if (!user) return { error: "Only HR with company-wide attendance access can fetch machine logs." };
+  const ms = await db.attendanceMachine.findMany({ where: { mode: "pull", status: "approved" }, select: { id: true, name: true, serial: true } });
+  const push = await db.attendanceMachine.findMany({ where: { mode: { not: "pull" }, status: "approved" }, select: { lastSeenAt: true } });
+  if (!ms.length && !push.length) return { error: "No attendance machines are set up yet (Attendance → Machines)." };
+  const { syncPullMachine } = await import("@/lib/attendance-machine");
+  let added = 0; const failed: string[] = [];
+  for (const m of ms) {
+    const r = await syncPullMachine(m.id, "manual");
+    if ("error" in r) failed.push(`${m.name ?? m.serial}: ${r.error}`); else added += r.added;
+  }
+  revalidatePath("/hr/attendance", "layout");
+  const pushNote = push.length ? ` ${push.length} machine(s) send punches by themselves${push[0]?.lastSeenAt ? `, last at ${format(push.reduce((a, p) => (p.lastSeenAt && p.lastSeenAt > a ? p.lastSeenAt : a), new Date(0)), "d MMM HH:mm")}` : ""}.` : "";
+  if (failed.length && !added) return { error: `${failed.join(" · ")}${pushNote}` };
+  return { ok: true, message: `${ms.length ? `Fetched ${ms.length} machine(s): ${added} new punch(es).` : "Nothing to fetch directly."}${pushNote}${failed.length ? ` Couldn't reach: ${failed.join(" · ")}` : ""}` };
+}
+
+/**
+ * Attendance → Calculate (ResourceInn's "Calculate attendance"): for a date range, bring every machine punch of the
+ * mapped people into attendance again (picks up people mapped later or punches that were missed), then the days are
+ * worked out again from punches, shifts, leave and holidays. Hand-edited days stay as HR set them.
+ */
+export async function calculateAttendance(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireAttendanceAdmin();
+  if (!user) return { error: "Only HR with company-wide attendance access can recalculate attendance." };
+  const from = startOfDay(new Date(`${str(fd, "from")}T00:00:00`)), to = startOfDay(new Date(`${str(fd, "to")}T00:00:00`));
+  if (Number.isNaN(+from) || Number.isNaN(+to) || to < from) return { error: "Pick a start and end date (end on or after start)." };
+  if ((+to - +from) / 86_400_000 > 92) return { error: "Calculate up to 3 months at a time." };
+  const empIds = fd.get("all") === "on" ? null : fd.getAll("employee").map(String).filter(Boolean);
+  if (empIds && !empIds.length) return { error: "Tick “For all employees” or choose people." };
+  const mapped = await db.machineUser.findMany({ where: { employeeId: empIds ? { in: empIds } : { not: null } }, select: { machineId: true, deviceUserId: true } });
+  const byMachine = new Map<string, string[]>();
+  for (const m of mapped) byMachine.set(m.machineId, [...(byMachine.get(m.machineId) ?? []), m.deviceUserId]);
+  let added = 0, read = 0;
+  for (const [machineId, ids] of byMachine) {
+    const logs = await db.machineLog.findMany({ where: { machineId, deviceUserId: { in: ids }, at: { gte: from, lt: addDays(to, 2) } }, select: { deviceUserId: true, at: true } });
+    read += logs.length;
+    if (logs.length) added += (await importDevicePunches(logs, null, { log: false, machineId })).added;
+  }
+  await audit(user.id, "update", "attendance", null, `Calculated attendance ${format(from, "d MMM")} – ${format(to, "d MMM yyyy")}${empIds ? ` for ${empIds.length} people` : " for everyone"}: ${added} punch(es) added`);
+  revalidatePath("/hr/attendance", "layout");
+  return { ok: true, message: `Calculated ${format(from, "d MMM")} – ${format(to, "d MMM")}: ${read} machine punch(es) checked, ${added} new brought in. Days are worked out again from punches, shifts, leave and holidays.` };
+}

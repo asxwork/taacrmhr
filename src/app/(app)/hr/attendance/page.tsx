@@ -12,10 +12,13 @@ import { Pagination, StatusPill, hrefWith } from "@/components/crm/bits";
 import { PersonAvatar } from "@/components/person-avatar";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { importDeviceFile, saveDayOverride, saveDeviceIds } from "./actions";
+import { AttTools } from "@/components/hr/att-tools";
+import { TimesheetDrawer } from "@/components/hr/timesheet-drawer";
+import { formatDistanceToNowStrict } from "date-fns";
 
 export const metadata = { title: "Attendance" };
 
-type SP = { view?: string; date?: string; month?: string; branch?: string; import?: string; edit?: string; status?: string; page?: string };
+type SP = { view?: string; date?: string; month?: string; branch?: string; import?: string; edit?: string; status?: string; page?: string; sheet?: string; day?: string };
 
 /** Monthly register rows per page: a full company on one page made a multi-megabyte page. */
 const REGISTER_PAGE = 50;
@@ -38,7 +41,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const [employees, branches] = await Promise.all([
     db.employee.findMany({
       where: { ...scope, status: { not: "left" }, ...(sp.branch && { branchId: sp.branch }) },
-      include: { designation: true, branch: true, shift: true }, orderBy: { fullName: "asc" },
+      include: { designation: true, branch: true, shift: true, department: { select: { name: true } } }, orderBy: { fullName: "asc" },
     }),
     scopeFor(user, "hr.attendance") === "all" ? db.branch.findMany({ where: { active: true }, orderBy: { name: "asc" } }) : [],
   ]);
@@ -48,6 +51,9 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const from = !monthly ? date : startOfMonth(month);
   const to = !monthly ? date : isSameMonth(month, now) ? now : endOfMonth(month);
   const att = ids.length ? await loadAttendance(ids, from, to) : new Map();
+  const lastMachine = isAdmin ? await db.attendanceMachine.aggregate({ where: { status: "approved" }, _max: { lastPunchAt: true, lastSeenAt: true } }) : null;
+  const lastAt = lastMachine?._max.lastSeenAt ?? lastMachine?._max.lastPunchAt ?? null;
+  const lastFetch = lastAt ? formatDistanceToNowStrict(lastAt, { addSuffix: true }) : null;
 
   const toolbar = (
     <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -71,6 +77,11 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           </>
         )}
       </div>
+      {isAdmin && (
+        <div className="ml-auto">
+          <AttTools from={format(from, "yyyy-MM-dd")} to={format(to, "yyyy-MM-dd")} employees={employees.map((e) => ({ id: e.id, name: `${e.fullName} · ${e.code}` }))} lastFetch={lastFetch} />
+        </div>
+      )}
       {branches.length > 1 && (
         <AutoFilterForm className="flex gap-2">
           {sp.view && <input type="hidden" name="view" value={sp.view} />}
@@ -109,13 +120,13 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
             const ring = score >= 85 ? "text-emerald-500" : score >= 60 ? "text-amber-500" : "text-red-500";
             return (
               <Card key={e.id} className="flex flex-wrap items-center gap-4 p-4 transition hover:shadow-md">
-                <Link href={`/hr/employees/${e.id}?tab=attendance`} className="relative shrink-0" title={`Attendance score ${score}%`}>
+                <Link href={hrefWith("/hr/attendance", keep, { sheet: e.id })} scroll={false} className="relative shrink-0" title={`Open timesheet · attendance score ${score}%`}>
                   <svg viewBox="0 0 36 36" className={cn("size-14 -rotate-90", ring)}><circle cx="18" cy="18" r="16" fill="none" className="stroke-black/10" strokeWidth="3" /><circle cx="18" cy="18" r="16" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray={`${score} 100`} pathLength={100} strokeLinecap="round" /></svg>
                   <span className="absolute inset-1.5"><PersonAvatar name={e.fullName} photo={e.photo} className="size-11 text-xs" /></span>
                   <span className={cn("absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-surface px-1.5 text-[10px] font-bold shadow", ring)}>{score}%</span>
                 </Link>
                 <div className="min-w-60 flex-1">
-                  <p className="text-sm"><Link href={`/hr/employees/${e.id}?tab=attendance`} className="font-semibold hover:underline">{e.fullName}</Link> <span className="text-muted">· {e.code}{e.designation ? ` · ${e.designation.name}` : ""}</span></p>
+                  <p className="text-sm"><Link href={hrefWith("/hr/attendance", keep, { sheet: e.id })} scroll={false} className="font-semibold hover:underline">{e.fullName}</Link> <span className="text-muted">· {e.code}{e.designation ? ` · ${e.designation.name}` : ""}</span></p>
                   <div className="my-2 h-2 overflow-hidden rounded-full bg-amber-200/60"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${workedPct}%` }} /></div>
                   <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted">
                     {(() => {
@@ -135,6 +146,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                     <span key={k} className={cn("min-w-16 rounded-lg px-2 py-1.5", c)}><span className="block text-lg font-semibold tabular-nums leading-none">{v}</span><span className="mt-1 block text-[10px]">{k}</span></span>
                   ))}
                 </div>
+                <Link href={hrefWith("/hr/attendance", keep, { sheet: e.id })} scroll={false} className="rounded-full p-2 text-muted hover:bg-canvas hover:text-ink" aria-label={`Open ${e.fullName}'s timesheet`} title="Timesheet"><ChevronRight className="size-5" /></Link>
               </Card>
             );
           })}
@@ -255,6 +267,11 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const punches = editEmp ? await db.attendancePunch.findMany({ where: { employeeId: editEmp.id, at: { gte: date, lt: addDays(date, 1) } }, orderBy: { at: "asc" } }) : [];
   const closeHref = hrefWith("/hr/attendance", keep, {});
 
+  // Summary → a person: their timesheet for the month.
+  const sheetEmp = sp.sheet ? employees.find((e) => e.id === sp.sheet) : null;
+  const sheetMonth = startOfMonth(month), sheetTo = isSameMonth(month, now) ? now : endOfMonth(month);
+  const sheetDays = sheetEmp ? (view === "people" && att.has(sheetEmp.id) ? att.get(sheetEmp.id) : (await loadAttendance([sheetEmp.id], sheetMonth, sheetTo)).get(sheetEmp.id)) ?? [] : [];
+
   const importData = sp.import && isAdmin ? await db.employee.findMany({ where: { status: { not: "left" } }, select: { id: true, fullName: true, code: true, deviceUserId: true }, orderBy: { fullName: "asc" } }) : null;
 
   return (
@@ -267,6 +284,10 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       {toolbar}
       {body}
 
+      {sheetEmp && (
+        <TimesheetDrawer emp={sheetEmp} days={sheetDays as DayResult[]} monthLabel={format(sheetMonth, "MMMM yyyy")} closeHref={hrefWith("/hr/attendance", keep, {})}
+          hrefFor={(q) => hrefWith("/hr/attendance", { ...keep, sheet: sheetEmp.id }, q)} canEdit={canEdit} day={sp.day} />
+      )}
       {editEmp && (
         <Drawer title={`${editEmp.fullName} · ${format(date, "EEE d MMM")}`} closeHref={closeHref} width="max-w-md">
           {editDay && <p className="mb-3 text-sm">Now: <StatusPill name={DAY_STATUSES[editDay.status].label} colorName={DAY_STATUSES[editDay.status].color} /> {editDay.overridden && <span className="text-xs text-muted">(set by HR)</span>}</p>}

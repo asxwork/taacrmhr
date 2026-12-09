@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { Clock, Trash2, UserCog, Users } from "lucide-react";
+import { Clock, MoreVertical, Pencil, Trash2, UserCog, Users } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePermission, scopeFor } from "@/lib/permissions";
 import { WEEKDAYS } from "@/lib/attendance-shared";
@@ -24,7 +24,7 @@ const hours = (start: string, end: string) => {
 const days = (w: string) => WEEKDAYS.filter((d) => w.split(",").includes(String(d.value))).map((d) => d.label.slice(0, 3)).join(" ");
 
 /** Shifts (attendance policy): the company shifts, who is on each, and custom hours for one employee. */
-export default async function ShiftsPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
+export default async function ShiftsPage({ searchParams }: { searchParams: Promise<{ edit?: string; tab?: string }> }) {
   const user = await requirePermission("hr.attendance");
   const sp = await searchParams;
   const admin = user.isSuperAdmin || scopeFor(user, "hr.employees", "edit") === "all";
@@ -36,6 +36,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   const custom = shifts.filter((s) => s.name.startsWith("Custom · "));
   const noShift = staff.filter((e) => !e.shiftId).length;
   // ?edit=new opens an empty form, ?edit=<id> that shift; nothing = no form.
+  const tab = sp.tab === "rest" ? "rest" : "slots";
   const editing = sp.edit === "new" ? null : sp.edit ? shifts.find((s) => s.id === sp.edit) : undefined;
 
   const globalLates = (await payrollSettings()).latesPerDay;
@@ -116,8 +117,81 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
 
       {admin && editing !== undefined && <Card className="mb-6 border-navy-900/20 p-5"><p className="mb-3 font-medium">{editing ? `Edit ${editing.name.replace("Custom · ", "")}` : "New shift"}</p>{shiftForm(editing)}</Card>}
 
-      <h2 className="mb-3 flex items-center gap-2 font-medium"><Users className="size-4 text-muted" /> Company shifts</h2>
-      {regular.length ? <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{regular.map((s) => <ShiftCard key={s.id} s={s} />)}</div> : <Card className="mb-8"><EmptyState title="No shifts yet" description="Add your first shift, e.g. 10:00–19:00 Monday to Saturday." /></Card>}
+      <div className="mb-3 flex items-center gap-1 border-b border-line">
+        {([["slots", "Time slots"], ["rest", "Rest days"]] as const).map(([k, l]) => (
+          <Link key={k} href={k === "slots" ? "/hr/attendance/shifts" : "/hr/attendance/shifts?tab=rest"} scroll={false} className={cn("-mb-px border-b-2 px-4 py-2 text-sm font-medium", tab === k ? "border-navy-900 text-navy-900" : "border-transparent text-muted hover:text-ink")}>{l}</Link>
+        ))}
+        <span className="ml-auto flex items-center gap-1.5 pb-1 text-xs text-muted"><Users className="size-3.5" /> {staff.length} people</span>
+      </div>
+      {!regular.length ? <Card className="mb-8"><EmptyState title="No shifts yet" description="Add your first shift, e.g. 10:00–19:00 Monday to Saturday." /></Card> : (
+        <Card className="mb-8 overflow-x-auto xl:overflow-visible">
+          {tab === "rest" ? (
+            <table className="w-full min-w-[44rem] text-sm">
+              <thead className="text-left text-[11px] uppercase tracking-wide text-muted"><tr className="border-b border-line"><th className="px-4 py-2.5 font-medium">Time slot</th>{WEEKDAYS.map((d) => <th key={d.value} className="px-2 py-2.5 text-center font-medium">{d.label.slice(0, 3)}</th>)}<th className="px-4 py-2.5 font-medium">Rest days</th></tr></thead>
+              <tbody>
+                {regular.map((s) => { const on = s.workDays.split(","); return (
+                  <tr key={s.id} className="border-b border-line last:border-0">
+                    <td className="px-4 py-2.5 font-medium">{s.name}</td>
+                    {WEEKDAYS.map((d) => <td key={d.value} className="px-2 py-2.5 text-center">{on.includes(String(d.value)) ? <span className="inline-block rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">Work</span> : <span className="inline-block rounded-md bg-canvas px-2 py-0.5 text-[11px] text-muted">Rest</span>}</td>)}
+                    <td className="px-4 py-2.5 text-muted">{WEEKDAYS.filter((d) => !on.includes(String(d.value))).map((d) => d.label).join(", ") || "None"}</td>
+                  </tr>
+                ); })}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full min-w-[60rem] text-sm">
+              <thead className="text-left text-[11px] uppercase tracking-wide text-muted">
+                <tr className="border-b border-line">{["Code", "Name", "Start", "End", "Duration", "Type", "Late after", "Overtime", "People", "Status", ""].map((h, i) => <th key={i} className="px-3 py-2.5 font-medium first:pl-4">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {regular.map((s, i) => (
+                  <tr key={s.id} className="border-b border-line last:border-0 hover:bg-canvas/60">
+                    <td className="px-3 py-2.5 pl-4 tabular-nums text-muted">TS-{String(i + 1).padStart(2, "0")}</td>
+                    <td className="px-3 py-2.5"><span className="flex items-center gap-2 font-medium"><Clock className={cn("size-4", s.isDefault ? "text-gold-600" : "text-muted")} />{s.name}</span><span className="block pl-6 text-[11px] text-muted">{days(s.workDays)}</span></td>
+                    <td className="px-3 py-2.5 tabular-nums">{s.start}</td>
+                    <td className="px-3 py-2.5 tabular-nums">{s.end}</td>
+                    <td className={cn("px-3 py-2.5 tabular-nums", tooLong(s) && "font-medium text-amber-700")} title={tooLong(s) ? "Longer than 13 hours: probably a wrong end time" : undefined}>{hours(s.start, s.end)}</td>
+                    <td className="px-3 py-2.5"><span className={cn("rounded px-1.5 py-0.5 text-[11px] font-medium", s.mode === "flexible" ? "bg-sky-50 text-sky-700" : "bg-canvas text-ink")}>{s.mode === "flexible" ? "Flexible" : "Fixed"}</span></td>
+                    <td className="px-3 py-2.5 tabular-nums">{s.mode === "flexible" ? "—" : `${s.graceMin} min`}</td>
+                    <td className="px-3 py-2.5">{s.mode === "flexible" || s.fixedOvertime ? <span className="text-emerald-700">Yes</span> : <span className="text-muted">No</span>}</td>
+                    <td className="px-3 py-2.5">
+                      <div className="flex items-center -space-x-1.5">
+                        {s.employees.slice(0, 4).map((e) => <span key={e.id} title={e.fullName} className="rounded-full ring-2 ring-surface"><PersonAvatar name={e.fullName} photo={e.photo} className="size-6 text-[9px]" /></span>)}
+                        <span className="pl-3 text-xs tabular-nums text-muted">{s.employees.length}</span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5">{tooLong(s) ? <Badge tone="amber">Check times</Badge> : s.isDefault ? <Badge tone="navy">Default</Badge> : <Badge tone="green">Active</Badge>}</td>
+                    <td className="px-3 py-2.5 pr-4 text-right">
+                      {admin && (
+                        <details className="relative inline-block text-left">
+                          <summary className="grid size-8 cursor-pointer list-none place-items-center rounded-md text-muted hover:bg-canvas hover:text-ink [&::-webkit-details-marker]:hidden" aria-label={`Actions for ${s.name}`}><MoreVertical className="size-4" /></summary>
+                          <div className="absolute right-0 z-20 mt-1 w-40 rounded-lg border border-line bg-surface p-1 shadow-lg">
+                            <Link href={`/hr/attendance/shifts?edit=${s.id}`} scroll={false} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-canvas"><Pencil className="size-3.5" /> Edit</Link>
+                            {!s.employees.length && !s.isDefault ? (
+                              <form action={deleteShift}><input type="hidden" name="id" value={s.id} /><button className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-red-600 hover:bg-red-50"><Trash2 className="size-3.5" /> Delete</button></form>
+                            ) : <p className="px-2.5 py-1.5 text-[11px] text-muted">{s.isDefault ? "The default shift can't be deleted" : "Move its people first to delete"}</p>}
+                          </div>
+                        </details>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
+      {admin && regular.filter((s) => tooLong(s) && s.employees.length > 0).map((s) => (
+        <ActionForm key={s.id} action={assignShift} className="-mt-5 mb-8 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3 text-sm">
+          <span className="font-medium text-amber-800">{s.name} is longer than 13 hours.</span>
+          {s.employees.map((e) => <input key={e.id} type="hidden" name="employeeIds" value={e.id} />)}
+          <select name="shiftId" required defaultValue="" className="input h-9 min-w-0 flex-1 text-sm" aria-label="Move everyone to">
+            <option value="" disabled>Move all {s.employees.length} to…</option>
+            {regular.filter((o) => o.id !== s.id && !tooLong(o)).map((o) => <option key={o.id} value={o.id}>{o.name} ({o.start}–{o.end})</option>)}
+          </select>
+          <SubmitButton className="h-9">Move everyone</SubmitButton>
+        </ActionForm>
+      ))}
 
       {admin && (
         <div className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2">
