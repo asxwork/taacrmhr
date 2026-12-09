@@ -10,8 +10,9 @@ import { sendRequest } from "../../actions";
 
 export const metadata = { title: "New request" };
 
-export default async function NewRequestPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function NewRequestPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireUser();
+  const pre = await searchParams; // prefill from links, e.g. the timesheet's Relaxation button
   const t = requestTypeBySlug((await params).slug);
   if (!t) notFound();
   const sources = new Set(t.fields.map((f) => f.source).filter(Boolean));
@@ -38,7 +39,7 @@ export default async function NewRequestPage({ params }: { params: Promise<{ slu
             <input type="hidden" name="slug" value={t.slug} />
             {(t.forOthers || employees.length > 1) && (
               <Field label={t.forOthers ? "Employee" : "Request for"} hint={t.forOthers ? undefined : "HR can file this on behalf of an employee; it goes through their normal approval chain."}>
-                <select name="employeeId" required defaultValue={t.forOthers && employees.length > 1 ? "" : employees[0]!.id} className="input">
+                <select name="employeeId" required defaultValue={pre.employee && employees.some((e) => e.id === pre.employee) ? pre.employee : t.forOthers && employees.length > 1 ? "" : employees[0]!.id} className="input">
                   {t.forOthers && <option value="" disabled>Choose…</option>}
                   {employees.map((e, i) => <option key={e.id} value={e.id}>{e.fullName}{!t.forOthers && i === 0 && me?.id === e.id ? " (me)" : ""}</option>)}
                 </select>
@@ -47,14 +48,14 @@ export default async function NewRequestPage({ params }: { params: Promise<{ slu
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {t.fields.map((f) => (
                 <Field key={f.name} label={`${f.label}${f.required ? "" : " (optional)"}`} hint={f.hint} className={f.kind === "textarea" ? "sm:col-span-2" : undefined}>
-                  {f.kind === "textarea" ? <textarea name={f.name} rows={3} required={f.required} className="input" />
+                  {f.kind === "textarea" ? <textarea name={f.name} rows={3} required={f.required} defaultValue={pre[f.name] ?? ""} className="input" />
                     : f.kind === "select" ? (
-                      <select name={f.name} required={f.required} defaultValue="" className="input">
+                      <select name={f.name} required={f.required} defaultValue={pre[f.name] ?? ""} className="input">
                         <option value="">—</option>
                         {(f.options ?? (f.source ? list[f.source] : []).map((o) => [o.id, o.name] as const)).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                       </select>
                     )
-                    : <input name={f.name} type={f.kind} required={f.required} min={f.kind === "number" ? 0 : undefined} step={f.kind === "number" ? "any" : undefined} className="input" />}
+                    : <input name={f.name} type={f.kind} required={f.required} defaultValue={pre[f.name] ?? ""} min={f.kind === "number" ? 0 : undefined} step={f.kind === "number" ? "any" : undefined} className="input" />}
                 </Field>
               ))}
             </div>

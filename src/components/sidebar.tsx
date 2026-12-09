@@ -223,6 +223,9 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
             </span>
           )}
         </Link>
+        {/* Notifications sit above Tutorials: a full row on the open sidebar, the first icon on the narrow rail. */}
+        {rail && <NotificationBell unread={unread} urgent={urgent} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" iconClass="size-[18px]" badgeClass="right-1 top-1" />}
+        {!rail && <NotificationBell label unread={unread} urgent={urgent} className="flex h-10 basis-full items-center gap-2.5 rounded-lg px-2.5 text-white/75 transition-colors hover:bg-white/10 hover:text-white" iconClass="size-[18px]" badgeClass="h-5 min-w-5" />}
         <Link href="/help" onClick={() => setOpen(false)} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="Tutorials" aria-label="Tutorials">
           <CircleHelp className="size-[18px]" />
         </Link>
@@ -232,7 +235,6 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
             {chat > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-semibold text-white">{chat > 99 ? "99+" : chat}</span>}
           </Link>
         )}
-        <NotificationBell unread={unread} urgent={urgent} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" iconClass="size-[18px]" badgeClass="right-1 top-1" />
         <form action={logout} className="flex">
           <button className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-red-500/15 hover:text-red-300" title="Sign out" aria-label="Sign out">
             <LogOut className="size-[18px]" />
