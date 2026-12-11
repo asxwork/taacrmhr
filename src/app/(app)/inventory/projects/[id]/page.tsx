@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { ListLink } from "@/components/list-memory";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Building2, Camera, Check, Download, FileText, Layers, MapPin, MessageCircle, Pencil, PlayCircle, Plus, Rows3, Sparkles, Trash2, UserCog } from "lucide-react";
+import { ArrowLeft, Building2, CalendarClock, Home, Wallet, Camera, Download, FileText, MapPin, MessageCircle, Pencil, PlayCircle, Sparkles, Trash2, UserCog } from "lucide-react";
 import { format } from "date-fns";
 import { fileUrl } from "@/lib/files";
 import { DESIGN_KEYS, PROJECT_FILE_KINDS, lines, pkShort, projectStage } from "@/lib/inventory-shared";
@@ -19,11 +19,14 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { deleteProjectFile, replaceProjectFilePages, remakeProjectSummary, saveProjectSummary, setProjectManager, uploadProjectFile } from "../../project-actions";
 import { db } from "@/lib/db";
 import { can, requirePermission, scopeWhere } from "@/lib/permissions";
-import { color, fmtPKR } from "@/lib/crm";
-import { FREQUENCIES, UNIT_STATUSES, sizeLabel, unitStatus } from "@/lib/inventory";
+import { fmtPKR } from "@/lib/crm";
+import { FREQUENCIES } from "@/lib/inventory";
 import { cn } from "@/lib/utils";
-import { Badge, Card, Drawer, EmptyState, LinkButton } from "@/components/ui";
-import { BlockForm, BulkUnitsForm, ProjectForm, UnitForm } from "../../forms";
+import { Card, Drawer, LinkButton } from "@/components/ui";
+import { ProjectForm } from "../../forms";
+import { AmenityGrid } from "@/components/inventory/amenity-icon";
+import { BrandPagesFields } from "@/components/inventory/brand-pages-fields";
+import { PdfPreviewButton } from "@/components/inventory/pdf-preview-button";
 import { developerNames } from "@/lib/inventory";
 import { deleteProjectImage, setProjectCover, uploadProjectImages } from "../../actions";
 import { PhotoManager } from "@/components/photo-manager";
@@ -52,15 +55,11 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // Replace pages drawer: the PDF's page count and whether company cover / back designs are saved.
   const pagesFile = sp.pages && can(user, "inventory.projects", "edit") ? project.files.find((f) => f.id === sp.pages && /\.pdf$/i.test(f.path)) : undefined;
   const pagesTotal = pagesFile ? await (async () => { const abs = resolveUpload(pagesFile.path); const b = abs ? await readFile(abs).catch(() => null) : null; return b ? await pdfPageCount(b).catch(() => null) : null; })() : null;
-  const saved = pagesFile ? new Set((await db.setting.findMany({ where: { key: { in: Object.values(DESIGN_KEYS) } }, select: { key: true } })).map((r) => r.key)) : new Set<string>();
+  const saved = can(user, "inventory.projects", "edit") ? new Set((await db.setting.findMany({ where: { key: { in: Object.values(DESIGN_KEYS) } }, select: { key: true } })).map((r) => r.key)) : new Set<string>();
 
   const path = `/inventory/projects/${id}`;
   const canEdit = can(user, "inventory.projects", "edit");
-  const canCreate = can(user, "inventory.projects", "create");
   const units = project.blocks.flatMap((b) => b.units);
-  const counts = Object.fromEntries(UNIT_STATUSES.map((s) => [s.value, units.filter((u) => u.status === s.value).length]));
-  const availableValue = units.filter((u) => u.status === "available").reduce((s, u) => s + (u.price ?? 0), 0);
-  const soldValue = units.filter((u) => u.status === "sold" || u.status === "booked").reduce((s, u) => s + (u.price ?? 0), 0);
   const freq = FREQUENCIES.find((f) => f.value === project.planFrequency)?.label.toLowerCase();
 
   // Sales on this project: deals on its units and leads asking about it (each within the user's own scope).
@@ -88,14 +87,6 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     const data: ProjectCardData = { id: p.id, name: p.name, location: p.location, city: p.city, developer: p.developer, status: p.status, possession: p.possession, launchPrice: p.launchPrice, cover: p.images[0]?.path ?? null, logo: logos.find((l) => l.name === p.developer)?.logo ?? null, plans: (planFileCount.find((f) => f.projectId === p.id)?._count ?? 0) || (p.planDownPct != null ? 1 : 0), propertyTypes: p.propertyTypes };
     return { data, share: projectShareText(data, p.summary) };
   });
-  const groups = [...units.reduce((m, u) => {
-    const key = `${u.bedrooms ? `${u.bedrooms} Bed ` : ""}${u.type}`;
-    const g = m.get(key) ?? { key, n: 0, free: 0, min: null as number | null, max: null as number | null, sizes: [] as string[] };
-    g.n++;
-    if (u.status === "available") { g.free++; if (u.price) { g.min = Math.min(g.min ?? u.price, u.price); g.max = Math.max(g.max ?? u.price, u.price); } }
-    const sz = sizeLabel(u.size, u.sizeUnit); if (sz && sz !== "—" && !g.sizes.includes(sz)) g.sizes.push(sz);
-    return m.set(key, g);
-  }, new Map<string, { key: string; n: number; free: number; min: number | null; max: number | null; sizes: string[] }>()).values()].sort((a, b) => a.key.localeCompare(b.key));
   const fromPrice = project.launchPrice ?? (units.filter((u) => u.status === "available" && u.price).map((u) => u.price!).sort((a, b) => a - b)[0] ?? null);
   const brochure = project.files.find((f) => f.kind === "brochure");
   const planFiles = project.files.filter((f) => f.kind === "payment_plan");
@@ -110,7 +101,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const side = project.images.filter((p) => p.id !== main?.id).slice(0, 2);
   const info: [string, React.ReactNode][] = ([
     ["Delivery date", project.possession], ["Location", [project.location, project.city].filter(Boolean).join(", ")], ["Payment plan", planLabel],
-    ["Property types", project.propertyTypes], ["Number of units", project.totalUnits ?? (units.length || null)], ["Buildings / towers", project.buildings ?? (project.blocks.length || null)],
+    ["Property types", project.propertyTypes], ["Number of units", project.totalUnits], ["Buildings / towers", project.buildings],
     ["Floors", project.floors], ["Land area", project.landArea], ["Category", <span key="k" className="capitalize">{project.kind}</span>], ["Stage", projectStage(project.status)],
   ] as [string, React.ReactNode][]).filter(([, v]) => v != null && v !== "");
   const H2 = ({ children }: { children: React.ReactNode }) => <h2 className="mb-3 font-display text-lg font-semibold">{children}</h2>;
@@ -175,6 +166,21 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             )}
           </div>
 
+          {/* At a glance */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {([
+              [CalendarClock, "Delivery", project.possession ?? "—"],
+              [Wallet, "Payment plan", planLabel ? `${planLabel}${project.planInstallments ? ` · ${project.planInstallments} inst.` : ""}` : "—"],
+              [Home, "Types", project.propertyTypes || "—"],
+              [Sparkles, "Amenities", amenities.length ? `${amenities.length} listed` : "—"],
+            ] as const).map(([Icon, k, v]) => (
+              <div key={k} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-line bg-surface p-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-gold-400/15 text-gold-700"><Icon className="size-4" /></span>
+                <span className="min-w-0"><span className="block text-[11px] text-muted">{k}</span><span className="block truncate text-sm font-semibold">{v}</span></span>
+              </div>
+            ))}
+          </div>
+
           {/* Key information */}
           <section>
             <H2>Key information</H2>
@@ -235,8 +241,15 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           )}
 
           {/* Location & amenities */}
-          {(nearby.length > 0 || project.mapUrl || amenities.length > 0) && (
-            <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {amenities.length > 0 && (
+            <section>
+              <H2>Amenities</H2>
+              <AmenityGrid items={amenities} />
+            </section>
+          )}
+
+          {(nearby.length > 0 || project.mapUrl) && (
+            <section>
               {(nearby.length > 0 || project.mapUrl) && (
                 <div>
                   <H2>Location & nearby</H2>
@@ -247,85 +260,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                   </Card>
                 </div>
               )}
-              {amenities.length > 0 && (
-                <div>
-                  <H2>Amenities</H2>
-                  <Card className="p-4"><ul className="grid grid-cols-1 gap-1.5 text-sm sm:grid-cols-2">{amenities.map((a) => <li key={a} className="flex items-center gap-2"><Check className="size-4 shrink-0 text-emerald-600" />{a}</li>)}</ul></Card>
-                </div>
-              )}
             </section>
           )}
-
-          {/* Units by type */}
-          {groups.length > 0 && (
-            <section>
-              <H2>Units</H2>
-              <Card className="divide-y divide-line">
-                {groups.map((g) => (
-                  <div key={g.key} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                    <span className="min-w-0"><b className="font-medium">{g.key}</b>{g.sizes.length > 0 && <span className="ml-2 text-xs text-muted">{g.sizes.slice(0, 3).join(" · ")}</span>}</span>
-                    <span className="flex items-center gap-4 text-sm">
-                      <span className="text-muted">{g.min ? <>from <b className="text-ink">PKR {pkShort(g.min)}</b></> : "—"}</span>
-                      <Badge tone={g.free ? "green" : "neutral"}>{g.free}/{g.n} available</Badge>
-                    </span>
-                  </div>
-                ))}
-              </Card>
-            </section>
-          )}
-
-          {/* Stock by block */}
-          <section>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-semibold">Inventory by block</h2>
-              <div className="flex flex-wrap gap-2">
-                {canEdit && <LinkButton href={`${path}?blocks=1`} variant="secondary" scroll={false}><Layers className="size-4" /> Blocks</LinkButton>}
-                {canCreate && project.blocks.length > 0 && <LinkButton href={`${path}?bulk=1`} variant="secondary" scroll={false}><Rows3 className="size-4" /> Bulk add</LinkButton>}
-                {canCreate && project.blocks.length > 0 && <LinkButton href={`${path}?add=1`} scroll={false}><Plus className="size-4" /> Add unit</LinkButton>}
-              </div>
-            </div>
-            <div className="mb-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
-              {([["Total units", units.length, ""], ["Available", `${counts.available}`, fmtPKR(availableValue)], ["Booked + sold", `${(counts.booked ?? 0) + (counts.sold ?? 0)}`, fmtPKR(soldValue)], ["On hold", `${counts.hold}`, ""]] as const).map(([k, v, sub]) => (
-                <Card key={k} className="p-3"><p className="text-xs text-muted">{k}</p><p className="text-lg font-semibold tabular-nums">{v}</p>{sub && <p className="truncate text-xs text-muted">{sub}</p>}</Card>
-              ))}
-            </div>
-            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-              <Link href={path} className={cn("rounded-full border px-2.5 py-1", !sp.status ? "border-navy-900 bg-navy-900 text-white" : "border-line text-muted hover:text-ink")}>All</Link>
-              {UNIT_STATUSES.map((s) => (
-                <Link key={s.value} href={`${path}?status=${s.value}`} className={cn("flex items-center gap-1.5 rounded-full border px-2.5 py-1", sp.status === s.value ? "border-navy-900 bg-navy-900 text-white" : "border-line text-muted hover:text-ink")}>
-                  <span className={cn("size-2 rounded-full", color(s.color).dot)} /> {s.label} {counts[s.value]}
-                </Link>
-              ))}
-            </div>
-            {project.blocks.length === 0 ? (
-              <Card><EmptyState title="No blocks yet" description="Add a block, tower or phase, then generate its units." action={canEdit && <LinkButton href={`${path}?blocks=1`}>Add block</LinkButton>} /></Card>
-            ) : (
-              <div className="space-y-3">
-                {project.blocks.map((b) => {
-                  const shown = sp.status ? b.units.filter((u) => u.status === sp.status) : b.units;
-                  return (
-                    <Card key={b.id} className="p-4">
-                      <div className="mb-3 flex items-center justify-between"><h3 className="font-medium">{b.name}</h3><span className="text-xs text-muted">{b.units.length} units</span></div>
-                      {shown.length === 0 ? <p className="text-sm text-muted">No units{sp.status ? " with this status" : ""}.</p> : (
-                        <div className="grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-1.5">
-                          {shown.map((u) => {
-                            const st = unitStatus(u.status);
-                            return (
-                              <Link key={u.id} href={`/inventory/units/${u.id}`} title={`${u.unitNo} · ${u.type} · ${sizeLabel(u.size, u.sizeUnit)} · ${fmtPKR(u.price)} · ${st.label}`} className={cn("rounded-md px-2 py-1.5 text-xs transition hover:ring-2 hover:ring-navy-900/30", color(st.color).pill)}>
-                                <span className="block font-semibold">{u.unitNo}</span>
-                                <span className="block truncate opacity-80">{fmtPKR(u.price, { prefix: false })}</span>
-                                {(u.corner || u.parkFacing) && <span className="block truncate text-[10px] opacity-70">{[u.corner && "Corner", u.parkFacing && "Park"].filter(Boolean).join(" · ")}</span>}
-                              </Link>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
-          </section>
 
           {/* Similar projects */}
           {similar.length > 0 && (
@@ -407,6 +343,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                     <input name="title" className="input" placeholder="Title (optional)" aria-label="Title" />
                   </div>
                   <input name="file" type="file" multiple required accept="application/pdf,image/jpeg,image/png,image/webp" className={fileInput} aria-label="Files" />
+                  <BrandPagesFields fileInput="file" saved={{ first: saved.has(DESIGN_KEYS.first), last: saved.has(DESIGN_KEYS.last) }} />
                   <SubmitButton pendingText="Uploading…">Upload</SubmitButton>
                 </ActionForm>
               )}
@@ -477,30 +414,12 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
               <label className="flex items-center gap-2"><input type="radio" name="mode" value="copy" defaultChecked /> Save as a new file (keep the original)</label>
               <label className="flex items-center gap-2"><input type="radio" name="mode" value="replace" /> Replace the original file</label>
             </fieldset>
-            <SubmitButton pendingText="Replacing pages…">Replace pages</SubmitButton>
-          </ActionForm>
-        </Drawer>
-      )}
-      {sp.blocks && canEdit && (
-        <Drawer title="Blocks, towers & phases" closeHref={path}>
-          <div className="space-y-4">
-            {project.blocks.map((b) => (
-              <BlockForm key={b.id} projectId={id} block={b} />
-            ))}
-            <div className="border-t border-line pt-4">
-              <BlockForm projectId={id} />
+            <div className="flex flex-wrap items-start gap-2">
+              <PdfPreviewButton fileId={pagesFile.id} label="Preview first" />
+              <SubmitButton pendingText="Replacing pages…">Replace pages</SubmitButton>
             </div>
-          </div>
-        </Drawer>
-      )}
-      {sp.bulk && canCreate && (
-        <Drawer title="Bulk add units" closeHref={path}>
-          <BulkUnitsForm projectId={id} blocks={project.blocks} />
-        </Drawer>
-      )}
-      {sp.add && canCreate && (
-        <Drawer title="Add unit" closeHref={path}>
-          <UnitForm projects={[project]} owners={[]} currentUserId={user.id} cancelHref={path} allowedTypes={["project"]} defaults={{ blockId: project.blocks[0]?.id }} />
+            <p className="text-xs text-muted">Preview shows the whole PDF with the new pages before anything is saved.</p>
+          </ActionForm>
         </Drawer>
       )}
     </>

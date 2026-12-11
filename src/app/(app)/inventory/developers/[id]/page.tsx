@@ -6,7 +6,7 @@ import { Globe, Mail, Pencil, Phone, Trash2, User } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { can, scopeWhere } from "@/lib/permissions";
-import { pkRange, pkShort, unitWhere } from "@/lib/inventory";
+import { pkRange, unitWhere } from "@/lib/inventory";
 import { telHref } from "@/lib/crm-shared";
 import { fileUrl } from "@/lib/files";
 import { Card, Drawer, EmptyState, PageHeader } from "@/components/ui";
@@ -30,23 +30,18 @@ export default async function DeveloperPage({ params, searchParams }: { params: 
   const ids = projects.map((p) => p.id);
   const since = subDays(new Date(), 90);
   const leadScope = ((await scopeWhere(user, "crm.leads")) ?? { id: "" }) as Prisma.LeadWhereInput;
-  const [byStatus, avail, leads, leadCount, plans] = await Promise.all([
-    db.unit.groupBy({ by: ["projectId", "status"], where: { AND: [visible, { projectId: { in: ids } }] }, _count: true }),
+  const [avail, leads, leadCount, plans] = await Promise.all([
     db.unit.groupBy({ by: ["projectId"], where: { AND: [visible, { projectId: { in: ids }, status: "available" }] }, _sum: { price: true }, _min: { price: true }, _max: { price: true } }),
     db.lead.findMany({ where: { AND: [can(user, "crm.leads") ? leadScope : { id: "" }, { projectId: { in: ids }, createdAt: { gte: since } }] }, include: { status: true, owner: { select: { name: true } }, project: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 15 }),
     db.lead.count({ where: { projectId: { in: ids }, createdAt: { gte: since } } }),
     db.projectFile.groupBy({ by: ["projectId"], where: { projectId: { in: ids }, kind: "payment_plan" }, _count: true }),
   ]);
-  const total = byStatus.reduce((a, r) => a + r._count, 0);
-  const free = byStatus.filter((r) => r.status === "available").reduce((a, r) => a + r._count, 0);
-  const moved = byStatus.filter((r) => ["booked", "sold"].includes(r.status)).reduce((a, r) => a + r._count, 0);
-  const value = avail.reduce((a, r) => a + (r._sum.price ?? 0), 0);
-  const mins = avail.map((r) => r._min.price).filter((x): x is number => !!x), maxs = avail.map((r) => r._max.price).filter((x): x is number => !!x);
+  const launch = projects.map((p) => p.launchPrice ?? avail.find((r) => r.projectId === p.id)?._min.price).filter((x): x is number => !!x);
 
   return (
     <>
       {d.logo && <span className="mb-3 inline-flex h-16 items-center rounded-xl border border-line bg-white px-4"><SafeImg src={fileUrl(d.logo, 400)} alt={d.name} className="max-h-11 w-auto object-contain" /></span>}
-      <PageHeader eyebrow="Developer" title={d.name} description={[`${projects.length} project${projects.length === 1 ? "" : "s"} · ${total} units`, d.city, d.since && `since ${d.since}`].filter(Boolean).join(" · ")} actions={canEdit && (
+      <PageHeader eyebrow="Developer" title={d.name} description={[`${projects.length} project${projects.length === 1 ? "" : "s"}`, d.city, d.since && `since ${d.since}`].filter(Boolean).join(" · ")} actions={canEdit && (
         <>
           <Link href={`/inventory/developers/${d.id}?edit=1`} scroll={false} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><Pencil className="size-4" /> Edit</Link>
           {projects.length === 0 && <form action={deleteDeveloper}><input type="hidden" name="id" value={d.id} /><button className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-red-200 px-3 text-sm text-red-600 hover:bg-red-50"><Trash2 className="size-4" /> Delete</button></form>}
@@ -63,7 +58,7 @@ export default async function DeveloperPage({ params, searchParams }: { params: 
       {d.notes && <Card className="mb-5 whitespace-pre-line p-4 text-sm">{d.notes}</Card>}
 
       <dl className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {([["Available units", free, `/inventory?developer=${encodeURIComponent(d.name)}&status=available`], ["Booked / sold", `${moved} (${total ? Math.round((moved / total) * 100) : 0}%)`, null], ["Stock value", value ? `PKR ${pkShort(value)}` : "—", null], ["Price range", pkRange(mins.length ? Math.min(...mins) : null, maxs.length ? Math.max(...maxs) : null), null], ["Leads · 90 days", leadCount, null]] as const).map(([k, v, href]) => {
+        {([["Projects", projects.length, `/inventory?tab=projects&developer=${encodeURIComponent(d.name)}`], ["Upcoming", projects.filter((p) => p.status === "upcoming").length, null], ["Off-plan", projects.filter((p) => p.status === "active").length, null], ["Launch prices", pkRange(launch.length ? Math.min(...launch) : null, launch.length ? Math.max(...launch) : null), null], ["Leads · 90 days", leadCount, null]] as const).map(([k, v, href]) => {
           const inner = <><dt className="text-xs uppercase tracking-wide text-muted">{k}</dt><dd className="mt-1 text-lg font-semibold tabular-nums">{v}</dd></>;
           return href ? <Link key={k} href={href} className="rounded-xl bg-surface p-4 ring-1 ring-line hover:ring-navy-900/30">{inner}</Link> : <div key={k} className="rounded-xl bg-surface p-4 ring-1 ring-line">{inner}</div>;
         })}
@@ -73,9 +68,8 @@ export default async function DeveloperPage({ params, searchParams }: { params: 
       {projects.length === 0 ? <Card className="mb-6"><EmptyState title="No projects yet" description={`Pick “${d.name}” as the developer when adding a project.`} /></Card> : (
         <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {projects.map((p) => {
-            const rows = byStatus.filter((r) => r.projectId === p.id);
             const a = avail.find((r) => r.projectId === p.id);
-            const data: ProjectCardData = { id: p.id, name: p.name, location: p.location, city: p.city, developer: p.developer, status: p.status, possession: p.possession, launchPrice: p.launchPrice ?? a?._min.price ?? null, cover: p.images[0]?.path ?? null, logo: d.logo, plans: (plans.find((f) => f.projectId === p.id)?._count ?? 0) || (p.planDownPct != null ? 1 : 0), units: rows.reduce((x, r) => x + r._count, 0), free: rows.find((r) => r.status === "available")?._count ?? 0, propertyTypes: p.propertyTypes };
+            const data: ProjectCardData = { id: p.id, name: p.name, location: p.location, city: p.city, developer: p.developer, status: p.status, possession: p.possession, launchPrice: p.launchPrice ?? a?._min.price ?? null, cover: p.images[0]?.path ?? null, logo: d.logo, plans: (plans.find((f) => f.projectId === p.id)?._count ?? 0) || (p.planDownPct != null ? 1 : 0), propertyTypes: p.propertyTypes };
             return <ProjectCard key={p.id} p={data} share={projectShareText(data, p.summary)} />;
           })}
         </div>

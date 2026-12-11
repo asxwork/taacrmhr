@@ -72,7 +72,8 @@ export function toListing(z: ZListing): ListingIn {
   const locs = (z.locs ?? []).filter(Boolean);
   const specific = locs.filter((l) => !/^(pakistan|karachi|lahore|islamabad|rawalpindi|punjab|sindh)$/i.test(l));
   return {
-    externalId: z.id ?? null, externalUrl: z.url ?? null, title: z.title ?? null, price: z.price ?? null,
+    // Always the bare listing number (from the id, else the link), so the same listing never gets two ids.
+    externalId: zameenIdOf(String(z.id ?? "")) ?? zameenIdOf(z.url ?? "") ?? (z.id ? String(z.id) : null), externalUrl: z.url ?? null, title: z.title ?? null, price: z.price ?? null,
     purpose: /rent/i.test(z.purpose ?? "") ? "rent" : "sale", type: z.type ?? null, size: sizeText, beds: z.beds ?? null, baths: z.baths ?? null,
     area: specific.at(-1) ?? null, address: [...locs].reverse().join(", ") || null, description: z.description ?? null,
     images: (z.photos ?? []).filter((u) => /^https:\/\/media\.zameen\.com\//.test(u)).slice(0, 30), lat: z.lat ?? null, lng: z.lng ?? null,
@@ -80,7 +81,16 @@ export function toListing(z: ZListing): ListingIn {
 }
 
 /** Saves a batch from the bookmark (or a pasted / uploaded file). Photos download in the background. */
-export async function syncBatch(cfg: ZameenConfig, listings: ZListing[]) {
+// One batch at a time: the extension can send pages at once, and featured listings show on many pages, so two
+// batches saving the same new listing together would each add it.
+let chain: Promise<unknown> = Promise.resolve();
+export function syncBatch(cfg: ZameenConfig, listings: ZListing[]) {
+  const run = chain.then(() => syncBatchNow(cfg, listings));
+  chain = run.catch(() => {});
+  return run;
+}
+
+async function syncBatchNow(cfg: ZameenConfig, listings: ZListing[]) {
   const queue: { unitId: string; urls: string[] }[] = [];
   let added = 0, updated = 0, skipped = 0;
   for (const z of listings.slice(0, 200)) {
@@ -95,6 +105,7 @@ export async function syncBatch(cfg: ZameenConfig, listings: ZListing[]) {
 /** End of a full run: listings of that kind (sale / rent) not seen any more are marked gone from Zameen. */
 export async function finishSync(cfg: ZameenConfig, seen: string[], purpose: string | null, totals: { added: number; updated: number }) {
   let gone = 0;
+  seen = seen.map((id) => zameenIdOf(id) ?? id);
   if (seen.length) {
     const r = await db.unit.updateMany({ where: { externalSource: "zameen", offPortalAt: null, externalId: { notIn: seen }, ...(purpose && { purpose }) }, data: { offPortalAt: new Date() } });
     gone = r.count;
@@ -102,6 +113,7 @@ export async function finishSync(cfg: ZameenConfig, seen: string[], purpose: str
   const now = new Date().toISOString();
   const fresh = (await zameenConfig()) ?? cfg;
   await saveConfig({ ...fresh, lastSync: now, last: { ...totals, gone, listings: seen.length }, lastError: undefined, lastByPurpose: { ...fresh.lastByPurpose, ...(purpose === "sale" || purpose === "rent" ? { [purpose]: now } : {}) } });
+  await dedupeZameen().catch((e) => console.error("Zameen duplicate clean-up failed:", e));
   // The owners sheet, if saved, is applied again so new listings go to their agents.
   if (fresh.ownersSheet?.link) inBackground(async () => { const { applyOwnersSheet } = await import("./zameen-owners"); await applyOwnersSheet(fresh.ownersSheet!, fresh.userId); });
   return gone;
@@ -130,4 +142,40 @@ export async function zameenDaily() {
     await notify(c.userId, "Zameen listings haven't synced for over a day", { body: "Open Chrome on an office computer with the AMS Sync extension (it syncs by itself), or click Send to AMS on the Zameen page.", link: "/inventory/zameen", watch: true }).catch(() => {});
     await saveConfig({ ...c, missedAlertAt: new Date().toISOString() });
   }
+}
+
+/**
+ * Clears Zameen duplicates: listings with the same Zameen number (old ones were saved with the id written
+ * differently, or twice by pages synced together). The one with deals / leads / the most work in AMS stays; an extra
+ * copy is deleted, or set off-market when it has a deal or a lead linked. Returns how many copies were cleared.
+ */
+export async function dedupeZameen() {
+  const rows = await db.unit.findMany({
+    where: { externalSource: "zameen" },
+    select: { id: true, externalId: true, externalUrl: true, status: true, createdAt: true, ownerId: true, notes: true, images: { select: { path: true } }, _count: { select: { deals: true, leads: true, matches: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  const groups = new Map<string, typeof rows>();
+  for (const r of rows) {
+    const key = zameenIdOf(r.externalId ?? "") ?? zameenIdOf(r.externalUrl ?? "");
+    if (key) groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const { deleteUpload } = await import("./files");
+  let cleared = 0;
+  for (const [key, list] of groups) {
+    if (list.length < 2) {
+      if (list[0] && list[0].externalId !== key) await db.unit.update({ where: { id: list[0].id }, data: { externalId: key } });
+      continue;
+    }
+    const score = (r: (typeof list)[number]) => r._count.deals * 1000 + r._count.leads * 100 + r._count.matches * 10 + (r.status !== "available" ? 5 : 0) + r.images.length;
+    const keep = [...list].sort((a, b) => score(b) - score(a) || +a.createdAt - +b.createdAt)[0]!;
+    for (const r of list) {
+      if (r.id === keep.id) continue;
+      if (r._count.deals || r._count.leads) await db.unit.update({ where: { id: r.id }, data: { status: "offmarket", externalId: `${key}-dup-${r.id.slice(-4)}`, offPortalAt: new Date() } });
+      else { for (const img of r.images) await deleteUpload(img.path).catch(() => {}); await db.unit.delete({ where: { id: r.id } }); }
+      cleared++;
+    }
+    if (keep.externalId !== key) await db.unit.update({ where: { id: keep.id }, data: { externalId: key } });
+  }
+  return cleared;
 }

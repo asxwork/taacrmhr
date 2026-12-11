@@ -5,13 +5,13 @@ import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { deleteUpload, saveUpload } from "@/lib/files";
-import { DESIGN_KEYS } from "@/lib/inventory-shared";
-import { SUMMARY_KINDS, summarizeProject } from "@/lib/project-summary";
+import { SUMMARY_KINDS, factsFromUploads, summarizeProject } from "@/lib/project-summary";
 import { str, type FormState } from "@/lib/utils";
 import { addProjectFiles, filesOf } from "@/lib/project-files";
 import { readFile } from "node:fs/promises";
 import { resolveUpload } from "@/lib/files";
-import { designType, pdfPageCount, replacePages, type PageDesign, type Replacement } from "@/lib/pdf-pages";
+import { pdfPageCount, replacePages } from "@/lib/pdf-pages";
+import { brandFiles, replacementsFrom } from "@/lib/pdf-brand";
 
 const page = (id: string) => `/inventory/projects/${id}`;
 
@@ -20,8 +20,11 @@ export async function uploadProjectFile(_: FormState, fd: FormData): Promise<For
   const user = await requirePermission("inventory.projects", "edit");
   const project = await db.project.findUnique({ where: { id: str(fd, "projectId") }, select: { id: true, name: true } });
   if (!project) return { error: "Project not found." };
-  const files = filesOf(fd, "file");
-  if (!files.length) return { error: "Choose a file." };
+  const chosen = filesOf(fd, "file");
+  if (!chosen.length) return { error: "Choose a file." };
+  // "Put our cover / back page on it": PDFs get those pages replaced before saving.
+  const files = await brandFiles(chosen, fd, "brand");
+  if ("error" in files) return files;
   const r = await addProjectFiles(project.id, str(fd, "kind"), files, user.id, str(fd, "title"));
   if ("error" in r) return { error: r.error };
   const remake = r.remake;
@@ -71,22 +74,6 @@ export async function setProjectManager(fd: FormData) {
   revalidatePath("/inventory");
 }
 
-async function designFrom(file: FormDataEntryValue | null): Promise<PageDesign | { error: string } | null> {
-  if (!(file instanceof File) || file.size === 0) return null;
-  if (file.size > 20_000_000) return { error: `${file.name} is larger than 20 MB.` };
-  const type = designType(file.name, file.type);
-  if (!type) return { error: `${file.name}: use a PDF, PNG or JPG design.` };
-  return { data: Buffer.from(await file.arrayBuffer()), type };
-}
-
-async function savedDesign(which: keyof typeof DESIGN_KEYS): Promise<PageDesign | null> {
-  const rel = (await db.setting.findUnique({ where: { key: DESIGN_KEYS[which] } }))?.value;
-  const abs = rel ? resolveUpload(rel) : null;
-  const data = abs ? await readFile(abs).catch(() => null) : null;
-  const type = rel ? designType(rel, "") : null;
-  return data && type ? { data, type } : null;
-}
-
 /**
  * Replace pages of a project PDF: the first and / or last page (with the uploaded design or the saved company
  * design) and any custom pages, each with its own design. Saved as a new file, or in place of the original.
@@ -101,32 +88,8 @@ export async function replaceProjectFilePages(_: FormState, fd: FormData): Promi
   let total: number;
   try { total = await pdfPageCount(original); } catch { return { error: "This PDF can't be opened (it may be locked with a password)." }; }
 
-  const reps: Replacement[] = [];
-  for (const which of ["first", "last"] as const) {
-    if (fd.get(which) !== "on") continue;
-    const up = await designFrom(fd.get(`${which}Design`));
-    if (up && "error" in up) return up;
-    const design = up ?? (await savedDesign(which));
-    if (!design) return { error: `Upload a design for the ${which} page.` };
-    if (up && fd.get(`${which}Save`) === "on") {
-      const res = await saveUpload(fd.get(`${which}Design`) as File, "branding", { maxBytes: 20_000_000, allowPdf: true });
-      if (!("error" in res)) await db.setting.upsert({ where: { key: DESIGN_KEYS[which] }, update: { value: res.path }, create: { key: DESIGN_KEYS[which], value: res.path } });
-    }
-    reps.push({ page: which === "first" ? 1 : total, design });
-  }
-  for (let i = 0; i < 6; i++) {
-    const pages = str(fd, `custom${i}Pages`);
-    if (!pages) continue;
-    const design = await designFrom(fd.get(`custom${i}Design`));
-    if (!design) return { error: `Upload the design for page(s) ${pages}.` };
-    if ("error" in design) return design;
-    // "3", "3,5" or "4-6"
-    for (const part of pages.split(",")) {
-      const [a, b] = part.split("-").map((x) => Number(x.trim()));
-      if (!a || a < 1 || a > total || (b && (b < a || b > total))) return { error: `Page ${part.trim()} isn't in this PDF (it has ${total} pages).` };
-      for (let p = a; p <= (b || a); p++) reps.push({ page: p, design });
-    }
-  }
+  const reps = await replacementsFrom(fd, total, { save: true });
+  if ("error" in reps) return reps;
   if (!reps.length) return { error: "Tick first or last page, or enter a page number." };
 
   let out: Buffer;
@@ -143,4 +106,13 @@ export async function replaceProjectFilePages(_: FormState, fd: FormData): Promi
   await audit(user.id, "update", "projectFile", f.id, `Replaced page(s) ${pagesDone} of ${f.title}`);
   revalidatePath(page(f.projectId));
   return { ok: true, message: `Page${reps.length === 1 ? "" : "s"} ${pagesDone} replaced.` };
+}
+
+/** New project form: read the chosen brochure / payment plan (not saved yet) and send back the details to fill in. */
+export async function readProjectDocs(fd: FormData): Promise<{ facts: import("@/lib/project-summary").ProjectFacts; by: "ai" | "text" } | { error: string }> {
+  await requirePermission("inventory.projects", "create");
+  const files = filesOf(fd, "file");
+  if (!files.length) return { error: "Choose the brochure or payment plan first." };
+  const r = await factsFromUploads(files).catch((e) => { console.error("Reading project documents failed:", e); return null; });
+  return r ?? { error: "Couldn't read any text in these files. Fill the details by hand." };
 }

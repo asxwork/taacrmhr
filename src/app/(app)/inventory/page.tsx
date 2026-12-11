@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { can, scopeFor } from "@/lib/permissions";
 import { color, fmtPKR, parseAmount } from "@/lib/crm";
 import { LISTING_TYPES, UNIT_STATUSES, UNIT_TYPES, areaNames, areaOf, areaWhere, developerNames, guessArea, sizeLabel, syncInventoryCatalog, unitStatus, unitWhere } from "@/lib/inventory";
-import { AREA_KINDS, PROJECT_PROPERTY_TYPES, csv, toSqft } from "@/lib/inventory-shared";
+import { AREA_KINDS, PROJECT_PROPERTY_TYPES, csv, projectStage, toSqft } from "@/lib/inventory-shared";
 import { ProjectCard, projectShareText, type ProjectCardData } from "@/components/inventory/project-card";
 import { AreaForm, DeveloperForm } from "./catalog-forms";
 import { fileUrl } from "@/lib/files";
@@ -39,7 +39,7 @@ type SP = {
   owner?: string; stale?: string; src?: string; preview?: string;
 };
 // Listings = properties for sale / rent (Zameen and agents' own); project units = off-plan units inside a project.
-const TABS = [["listings", "Listings"], ["units", "Units"], ["projects", "Projects"], ["developers", "Developers"], ["areas", "Areas"]] as const;
+const TABS = [["listings", "Listings"], ["projects", "Projects"], ["developers", "Developers"], ["areas", "Areas"]] as const;
 const SORTS = [["", "Project & unit"], ["price", "Price: low to high"], ["-price", "Price: high to low"], ["new", "Newest first"], ["size", "Size: large first"]] as const;
 const FEATURES = [["corner", "Corner"], ["park", "Park facing"], ["road", "Main road"]] as const;
 const ago = (d: Date) => { const days = Math.floor((Date.now() - +d) / 86_400_000); return days < 1 ? "today" : days === 1 ? "yesterday" : days < 30 ? `${days}d ago` : days < 365 ? `${Math.floor(days / 30)}mo ago` : `${Math.floor(days / 365)}y ago`; };
@@ -59,8 +59,9 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     developerNames(), areaNames(), dealTypes(),
   ]);
   if (!visible && !canProjects) redirect("/no-access");
-  if (sp.listing === "project" && sp.tab !== "units") redirect(hrefWith("/inventory", { ...sp, listing: undefined }, { tab: "units" })); // old links
-  const tab = (TABS.some(([t]) => t === sp.tab) ? sp.tab : visible ? "listings" : "projects") as (typeof TABS)[number][0];
+  // Project units aren't shown any more (kept in the data): old links go to Projects.
+  if (sp.tab === "units" || sp.listing === "project") redirect("/inventory?tab=projects");
+  const tab = (TABS.some(([t]) => t === sp.tab) ? sp.tab : visible ? "listings" : "projects") as (typeof TABS)[number][0] | "units";
   // Projects-only people (Projects Manager) land on Projects; listings-only people (Listings Manager) never see the catalogue tabs.
   if ((tab === "listings" || tab === "units") && !visible) redirect("/inventory?tab=projects");
   if ((tab === "developers" || tab === "areas") && !canProjects) redirect("/inventory");
@@ -134,20 +135,17 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     const pq = (sp.q ?? "").trim().toLowerCase();
     const shown = projects.filter((p) => (!sp.developer || p.developer === sp.developer) && (!sp.area || p.location === sp.area) && (!sp.status || p.status === sp.status)
       && (!sp.type || csv(p.propertyTypes).includes(sp.type)) && (!pq || [p.name, p.location, p.developer, p.code].some((x) => (x ?? "").toLowerCase().includes(pq))));
-    const [counts, mins, planFiles, logos] = await Promise.all([
-      db.unit.groupBy({ by: ["projectId", "status"], where: { listingType: "project" }, _count: true }),
+    const [mins, planFiles, logos] = await Promise.all([
       db.unit.groupBy({ by: ["projectId"], where: { listingType: "project", status: "available", price: { gt: 0 } }, _min: { price: true } }),
       db.projectFile.groupBy({ by: ["projectId"], where: { kind: "payment_plan" }, _count: true }),
       db.developer.findMany({ where: { logo: { not: null } }, select: { name: true, logo: true } }),
     ]);
     const cards = shown.map((p) => {
-      const rows = counts.filter((c) => c.projectId === p.id);
       const plans = (planFiles.find((f) => f.projectId === p.id)?._count ?? 0) || (p.planDownPct != null ? 1 : 0);
       const data: ProjectCardData = {
         id: p.id, name: p.name, location: p.location, city: p.city, developer: p.developer, status: p.status, possession: p.possession,
         launchPrice: p.launchPrice ?? mins.find((m) => m.projectId === p.id)?._min.price ?? null, cover: p.images[0]?.path ?? null,
-        logo: logos.find((l) => l.name === p.developer)?.logo ?? null, plans, units: rows.reduce((a, r) => a + r._count, 0),
-        free: rows.find((r) => r.status === "available")?._count ?? 0, propertyTypes: p.propertyTypes,
+        logo: logos.find((l) => l.name === p.developer)?.logo ?? null, plans, propertyTypes: p.propertyTypes,
       };
       return { data, share: projectShareText(data, p.summary) };
     });
@@ -209,8 +207,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           <input type="hidden" name="tab" value="developers" />
           <label className="relative min-w-52 flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input name="q" defaultValue={sp.q} placeholder="Find a developer or project" className="input pl-9" /></label>
           {devCities.length > 1 && <select name="city" defaultValue={sp.city ?? ""} className="input w-40" aria-label="City"><option value="">All cities</option>{devCities.map((c) => <option key={c}>{c}</option>)}</select>}
-          <select name="stale" defaultValue={sp.stale ?? ""} className="input w-48" aria-label="Show"><option value="">All developers</option><option value="free">With available units</option><option value="none">No projects yet</option></select>
-          <select name="sort" defaultValue={sp.sort ?? ""} className="input w-44" aria-label="Sort"><option value="">Name A–Z</option><option value="projects">Most projects</option><option value="stock">Most available units</option><option value="leads">Most leads (90 days)</option></select>
+          <select name="stale" defaultValue={sp.stale ?? ""} className="input w-48" aria-label="Show"><option value="">All developers</option><option value="none">No projects yet</option></select>
+          <select name="sort" defaultValue={sp.sort ?? ""} className="input w-44" aria-label="Sort"><option value="">Name A–Z</option><option value="projects">Most projects</option><option value="leads">Most leads (90 days)</option></select>
         </AutoFilterForm>
         {groups.length === 0 ? <Card><EmptyState title={devRecs.length || projects.length ? "No developers match" : "No projects yet"} description="Add projects with their developer to see stock per developer." /></Card> : (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -221,26 +219,23 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                     : <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-navy-900/10 font-display text-lg font-semibold text-navy-900">{(g.dev || "?").slice(0, 1)}</span>}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-base font-semibold">{g.rec ? <Link href={`/inventory/developers/${g.rec.id}`} className="hover:underline">{g.dev}</Link> : g.dev || "No developer set"}</p>
-                    <p className="text-sm text-muted">{g.ps.length} project{g.ps.length === 1 ? "" : "s"} · {g.total} units · {g.total ? Math.round((g.moved / g.total) * 100) : 0}% booked or sold{g.rec?.city ? ` · ${g.rec.city}` : ""}{g.rec?.since ? ` · since ${g.rec.since}` : ""}</p>
+                    <p className="text-sm text-muted">{g.ps.length} project{g.ps.length === 1 ? "" : "s"}{g.rec?.city ? ` · ${g.rec.city}` : ""}{g.rec?.since ? ` · since ${g.rec.since}` : ""}</p>
                   </div>
-                  {g.dev && <Link href={hrefWith("/inventory", {}, { developer: g.dev, status: "available" })} className="shrink-0 rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-canvas">Available units</Link>}
+                  {g.dev && <Link href={hrefWith("/inventory", {}, { tab: "projects", developer: g.dev })} className="shrink-0 rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-canvas">Projects</Link>}
                 </div>
-                <StatusBar rows={g.statusRows} total={g.total} />
                 <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {([["Available", g.available], ["Stock value", g.value ? short(g.value) : "—"], ["Price range", range(g.min, g.max)], ["Leads 90d", g.leads]] as const).map(([k, v]) => (
+                  {([["Upcoming", g.ps.filter((p) => p.status === "upcoming").length], ["Off-plan", g.ps.filter((p) => p.status === "active").length], ["Ready", g.ps.filter((p) => p.status === "completed").length], ["Leads 90d", g.leads]] as const).map(([k, v]) => (
                     <div key={k} className="rounded-lg bg-canvas px-3 py-2"><dt className="text-[11px] uppercase tracking-wide text-muted">{k}</dt><dd className="text-sm font-semibold tabular-nums">{v}</dd></div>
                   ))}
                 </dl>
                 <ul className="mt-4 divide-y divide-line text-sm">
                   {g.ps.map((p) => {
-                    const n = byStatus.filter((r) => r.projectId === p.id).reduce((a, r) => a + r._count, 0);
-                    const a = byStatus.find((r) => r.projectId === p.id && r.status === "available")?._count ?? 0;
                     const l = demand.find((r) => r.projectId === p.id)?._count ?? 0;
                     return (
                       <li key={p.id} className="flex items-center justify-between gap-3 py-2">
                         <Link href={`/inventory/projects/${p.id}`} className="min-w-0 truncate font-medium hover:underline">{p.name}<span className="ml-2 text-xs font-normal text-muted">{p.location ?? ""}</span></Link>
                         <span className="flex shrink-0 items-center gap-3 text-xs text-muted">
-                          <span><b className="text-ink">{a}</b>/{n} free</span>
+                          <span>{projectStage(p.status)}{p.launchPrice ? ` · from ${short(p.launchPrice)}` : ""}</span>
                           {l > 0 && <Link href={`/crm/leads?project=${p.id}`} className="hover:underline">{l} leads</Link>}
                         </span>
                       </li>
@@ -608,13 +603,3 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   );
 }
 
-function StatusBar({ rows, total }: { rows: { status: string; n: number }[]; total: number }) {
-  return (
-    <div className="mt-4 flex h-2 overflow-hidden rounded-full bg-canvas">
-      {total > 0 && UNIT_STATUSES.map((s) => {
-        const n = rows.find((r) => r.status === s.value)?.n ?? 0;
-        return n ? <span key={s.value} className={color(s.color).bar} style={{ width: `${(n / total) * 100}%` }} title={`${s.label}: ${n}`} /> : null;
-      })}
-    </div>
-  );
-}

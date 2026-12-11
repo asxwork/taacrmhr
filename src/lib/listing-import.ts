@@ -161,14 +161,17 @@ export async function upsertListing(src: "excel" | "zameen", l: ListingIn, opts:
   const type = portalType(l.type, title ?? "");
   const area = (l.area ?? "").trim().slice(0, 80) || guessArea(`${l.address ?? ""} ${title ?? ""}`) || null;
   const externalId = l.externalId ? String(l.externalId).trim().slice(0, 60) : null;
-  const existing = externalId
-    ? await db.unit.findFirst({ where: { externalSource: src, externalId } })
-    : title ? await db.unit.findFirst({ where: { title, price, size, externalSource: src } }) : null;
+  // Same listing: its portal id, else (a listing saved before without an id, or re-posted under a new id) the same
+  // title, size and purpose (the price may have changed), so a re-sync never adds a second copy.
+  const sameText = title ? { title, size, purpose, externalSource: src } : null;
+  const existing = (externalId ? await db.unit.findFirst({ where: { externalSource: src, externalId }, orderBy: { createdAt: "asc" } }) : null)
+    ?? (sameText ? await db.unit.findFirst({ where: externalId ? { ...sameText, OR: [{ externalId: null }, { offPortalAt: { not: null } }] } : sameText, orderBy: { createdAt: "asc" } }) : null);
   const photos = l.images?.length ? mergePhotoLists(l.images, existing?.externalPhotos) : [];
   const data = {
     title, purpose, listingType: purpose === "rent" ? "rental" : "resale", type, price, size, sizeUnit,
     bedrooms: intOf(l.beds), bathrooms: intOf(l.baths), area, address: (l.address ?? "").trim().slice(0, 300) || null,
-    externalSource: src, externalId, externalUrl: l.externalUrl ?? null, syncedAt: new Date(), offPortalAt: null,
+    // A re-sync without the id / link keeps the saved ones (losing the id made the next sync add a copy).
+    externalSource: src, externalId: externalId ?? existing?.externalId ?? null, externalUrl: l.externalUrl ?? existing?.externalUrl ?? null, syncedAt: new Date(), offPortalAt: null,
     ...(photos.length && { externalPhotos: JSON.stringify(photos) }),
     ...(l.lat != null && l.lng != null && { lat: l.lat, lng: l.lng }),
     ...(l.ownerName && { propertyOwner: l.ownerName.slice(0, 120) }), ...(l.ownerPhone && { propertyOwnerPhone: l.ownerPhone.slice(0, 40) }),

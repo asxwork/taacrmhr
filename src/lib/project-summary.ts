@@ -9,6 +9,7 @@ import { readFile } from "node:fs/promises";
 import { db } from "./db";
 import { previewOf, resolveUpload } from "./files";
 import { readBillText } from "./bill-ocr-server";
+import { guessArea } from "./inventory-shared";
 
 export const SUMMARY_KINDS = ["brochure", "payment_plan", "price_list"] as const;
 
@@ -32,6 +33,16 @@ const Facts = z.object({
   planDuration: z.string().describe("How long the plan runs, e.g. '3 years'. Empty if not given."),
   planNotes: z.string().describe("Other plan details: balloon payments, discounts for full payment, charges. Empty if none."),
   priceFrom: z.number().describe("Lowest total price in PKR as a plain number (1.85 crore = 18500000). 0 if not given."),
+  priceTo: z.number().describe("Highest total price in PKR as a plain number. 0 if not given."),
+  projectName: z.string().describe("The project's name as marketed, e.g. 'Sea View Towers'. Empty if not clear."),
+  city: z.string().describe("City, e.g. 'Karachi'. Empty if not given."),
+  propertyTypes: z.array(z.string()).describe("Kinds of property offered, from: Apartment, Penthouse, Townhouse, Villa, House, Plot, Shop, Office, Studio, Duplex."),
+  floors: z.number().describe("Number of floors / storeys. 0 if not given."),
+  buildings: z.number().describe("Number of towers / buildings. 0 if not given."),
+  totalUnits: z.number().describe("Total number of units / apartments / plots. 0 if not given."),
+  landArea: z.string().describe("Land area with unit, e.g. '12 acres'. Empty if not given."),
+  launchDate: z.string().describe("Launch / announcement date as written. Empty if not given."),
+  nearby: z.array(z.string()).describe("Nearby landmarks with distance or time if given, e.g. 'Sea View — 5 min'."),
 });
 export type ProjectFacts = z.infer<typeof Facts>;
 
@@ -52,16 +63,24 @@ export async function readProjectFileText(fileId: string) {
 }
 
 async function factsByClaude(files: { kind: string; title: string; path: string }[]): Promise<ProjectFacts | null> {
-  const content: Anthropic.ContentBlockParam[] = [];
-  let bytes = 0;
+  const items: { label: string; media: string; buf: Buffer }[] = [];
   for (const f of files) {
     const media = mediaOf(f.path);
     const abs = resolveUpload(f.path);
     const buf = media && abs ? await readFile(abs).catch(() => null) : null;
-    if (!buf || bytes + buf.length > 24_000_000) continue;
+    if (buf && media) items.push({ label: `${f.title} (${f.kind.replace("_", " ")})`, media, buf });
+  }
+  return factsByClaudeFrom(items);
+}
+
+async function factsByClaudeFrom(items: { label: string; media: string; buf: Buffer }[]): Promise<ProjectFacts | null> {
+  const content: Anthropic.ContentBlockParam[] = [];
+  let bytes = 0;
+  for (const { label, media, buf } of items) {
+    if (bytes + buf.length > 24_000_000) continue;
     bytes += buf.length;
     const data = buf.toString("base64");
-    content.push({ type: "text", text: `File: ${f.title} (${f.kind.replace("_", " ")})` });
+    content.push({ type: "text", text: `File: ${label}` });
     content.push(media === "application/pdf"
       ? { type: "document", source: { type: "base64", media_type: "application/pdf", data } }
       : { type: "image", source: { type: "base64", media_type: media as (typeof IMG)[number], data } });
@@ -109,17 +128,28 @@ export function factsFromText(text: string, base: { location?: string | null; de
   const unitTypes = uniq(lines.filter((l) => sizeOne.test(l) && l.length < 120)).slice(0, 10).map((l) => {
     const size = l.match(sizeOne)?.[0] ?? "";
     const bed = l.match(/(\d)\s*(?:bed|bd|br)\b/i)?.[0];
-    const shop = /shop|office|retail|commercial/i.test(l) ? "Commercial unit" : /plot/i.test(l) ? "Plot" : /villa|house|bungalow/i.test(l) ? "House" : bed ? `${bed} apartment` : "Unit";
+    const shop = /shop|office|retail|commercial/i.test(l) ? "Commercial unit" : /plot/i.test(l) ? "Plot" : /penthouse/i.test(l) ? "Penthouse" : /villa|house|bungalow/i.test(l) ? "House" : bed ? `${bed} apartment` : "Unit";
     const pm = l.match(/(?:PKR|Rs\.?)\s*([\d,]+(?:\.\d+)?)\s*(crore|cr|lacs?|lakhs?|million|mn)?/i);
     return { type: shop, size, price: pm ? pm[0] : "" };
   });
   const amenities = uniq(lines.filter((l) => l.length < 60 && AMENITY_WORDS.some((w) => l.toLowerCase().includes(w))).map((l) => l.replace(/^(?:[•\-*]|\d{1,2}[.)])\s*/, ""))).slice(0, 16);
   const overview = lines.filter((l) => l.length > 50 && !/%|install|rs\.|pkr/i.test(l)).slice(0, 2).join(" ").slice(0, 400);
+  const num = (re: RegExp) => { const m = t.match(re); const n = m ? Number(m[1]!.replace(/,/g, "")) : 0; return Number.isFinite(n) ? n : 0; };
+  const TYPES = ["Apartment", "Penthouse", "Townhouse", "Villa", "House", "Plot", "Shop", "Office", "Studio", "Duplex"];
+  const propertyTypes = TYPES.filter((k) => new RegExp(`\\b${k}s?\\b`, "i").test(t));
+  const city = ["Karachi", "Lahore", "Islamabad", "Rawalpindi", "Hyderabad", "Multan", "Faisalabad", "Peshawar", "Dubai"].find((c) => new RegExp(`\\b${c}\\b`, "i").test(t)) ?? "";
+  const nearby = uniq(lines.filter((l) => l.length < 80 && /\b(\d{1,2})\s*(?:min(?:ute)?s?|km)\b/i.test(l))).slice(0, 8);
   const notes = lines.filter((l) => /balloon|discount|full payment|charges|transfer|token|1st|first/i.test(l) && l.length < 140).slice(0, 4).join(" · ");
   return {
-    overview, location: base.location ?? "", developer: base.developer ?? "", kind: base.kind ?? "residential",
+    overview, location: base.location || guessArea(t) || "", developer: base.developer ?? "", kind: base.kind ?? "residential",
     unitTypes, amenities, highlights: [], possession, downPaymentPct: down, installments: inst ? Number(inst[1]) : 0, frequency,
     possessionPct: poss, planDuration: duration ? `${duration} years` : "", planNotes: notes, priceFrom: prices.length ? Math.min(...prices) : 0,
+    priceTo: prices.length > 1 ? Math.max(...prices) : 0,
+    // The name: an early short line with no numbers (brochures open with it).
+    projectName: lines.slice(0, 6).find((l) => l.length >= 4 && l.length <= 40 && !/\d|%|www|http|@/.test(l) && /[a-z]/i.test(l))?.replace(/\b\w+/g, (w) => (w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w)) ?? "", city, propertyTypes,
+    floors: num(/(\d{1,3})\s*(?:storeys?|stories|floors)\b/i) || num(/\bG\s*\+\s*(\d{1,3})\b/i), buildings: num(/(\d{1,2})\s*(?:towers|buildings|blocks)\b/i),
+    totalUnits: num(/([\d,]{1,6})\s*(?:units|apartments|plots|residences)\b/i), landArea: t.match(/(\d+(?:\.\d+)?\s*(?:acres?|kanals?))/i)?.[1] ?? "",
+    launchDate: t.match(/launch(?:ed|ing)?[^\n]{0,20}?((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*,?\s*20\d{2})/i)?.[1] ?? "", nearby,
   };
 }
 
@@ -146,6 +176,23 @@ export function summaryText(name: string, f: ProjectFacts) {
 }
 
 export const summaryAiOn = () => !!process.env.ANTHROPIC_API_KEY;
+
+/** Facts from files that are only being uploaded (the New project form fills its fields from them). */
+export async function factsFromUploads(files: File[]): Promise<{ facts: ProjectFacts; by: "ai" | "text" } | null> {
+  const items: { label: string; media: string; buf: Buffer }[] = [];
+  for (const f of files.slice(0, 4)) {
+    const media = mediaOf(f.name) ?? (f.type === "application/pdf" || (IMG as readonly string[]).includes(f.type) ? f.type : null);
+    if (media && f.size <= 30_000_000) items.push({ label: f.name, media, buf: Buffer.from(await f.arrayBuffer()) });
+  }
+  if (!items.length) return null;
+  if (summaryAiOn()) {
+    try { const facts = await factsByClaudeFrom(items); if (facts) return { facts, by: "ai" }; } catch (e) { console.error("Reading project files (Claude) failed, using the text instead:", e instanceof Anthropic.APIError ? e.status : e); }
+  }
+  const texts: string[] = [];
+  for (const it of items) texts.push(await readBillText(it.buf, { pdf: it.media === "application/pdf" }));
+  const text = texts.join("\n\n");
+  return text.trim().length > 20 ? { facts: factsFromText(text), by: "text" } : null;
+}
 
 /**
  * Makes the project's summary from its latest brochure, payment plan and price list, and fills the project's empty
@@ -183,6 +230,16 @@ export async function summarizeProject(projectId: string, opts: { force?: boolea
       planFrequency: project.planFrequency ?? (facts.frequency || null),
       planPossessionPct: project.planPossessionPct ?? (facts.possessionPct || null),
       description: project.description || facts.overview || null,
+      amenities: project.amenities || (facts.amenities.length ? facts.amenities.join("\n") : null),
+      launchPrice: project.launchPrice ?? (facts.priceFrom || null),
+      priceTo: project.priceTo ?? (facts.priceTo || null),
+      propertyTypes: project.propertyTypes || (facts.propertyTypes?.length ? facts.propertyTypes.join(", ") : null),
+      floors: project.floors ?? (facts.floors || null),
+      buildings: project.buildings ?? (facts.buildings || null),
+      totalUnits: project.totalUnits ?? (facts.totalUnits || null),
+      landArea: project.landArea || facts.landArea || null,
+      launchDate: project.launchDate || facts.launchDate || null,
+      nearby: project.nearby || (facts.nearby?.length ? facts.nearby.join("\n") : null),
     },
   });
   return facts;

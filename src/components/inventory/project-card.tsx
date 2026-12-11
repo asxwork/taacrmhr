@@ -36,7 +36,7 @@ export function ProjectCard({ p, share, className }: { p: ProjectCardData; share
         <p className="truncate text-sm text-white/80">{[p.city, p.location].filter(Boolean).join(", ")}</p>
         {p.launchPrice ? (
           <div><p className="text-xs text-white/75">Launch price</p><p className="text-xl font-bold tabular-nums">PKR {pkShort(p.launchPrice)}</p></div>
-        ) : p.free != null ? <p className="text-sm text-white/80">{p.free} of {p.units} units available</p> : null}
+        ) : null}
         <div className="flex flex-wrap gap-1.5 pt-0.5">
           {p.plans > 0 && <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-navy-900">{p.plans} Payment plan{p.plans === 1 ? "" : "s"}</span>}
           {p.propertyTypes && <span className="truncate rounded-full bg-white/15 px-2.5 py-0.5 text-xs backdrop-blur">{p.propertyTypes}</span>}

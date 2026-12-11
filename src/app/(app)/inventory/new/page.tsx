@@ -6,6 +6,13 @@ import { assignableUsers } from "@/lib/crm";
 import { FormPage } from "@/components/ui";
 import { ProjectForm, UnitForm } from "../forms";
 import { developerNames } from "@/lib/inventory";
+import { DESIGN_KEYS } from "@/lib/inventory-shared";
+
+/** Which company page designs (cover / back page) are saved. */
+async function savedDesignFlags() {
+  const keys = new Set((await db.setting.findMany({ where: { key: { in: Object.values(DESIGN_KEYS) } }, select: { key: true } })).map((r) => r.key));
+  return { first: keys.has(DESIGN_KEYS.first), last: keys.has(DESIGN_KEYS.last) };
+}
 
 export const metadata = { title: "Add to inventory" };
 
@@ -15,12 +22,13 @@ export default async function NewInventoryPage({ searchParams }: { searchParams:
     if (!can(user, "inventory.projects", "create")) redirect("/inventory?tab=projects");
     return (
       <FormPage title="New project" backHref="/inventory?tab=projects" backLabel="Projects" wide>
-        <ProjectForm cancelHref="/inventory?tab=projects" developers={await developerNames()} />
+        <ProjectForm cancelHref="/inventory?tab=projects" developers={await developerNames()} savedDesigns={await savedDesignFlags()} />
       </FormPage>
     );
   }
   // Listings (sale / rent, Zameen or agents') and project units are added separately.
-  const isUnit = (await searchParams).tab === "units";
+  if ((await searchParams).tab === "units") redirect("/inventory?tab=projects"); // project units aren't added any more
+  const isUnit = false;
   const allowedTypes = isUnit
     ? (can(user, "inventory.projects", "create") ? ["project"] : [])
     : (can(user, "inventory.units", "create") ? ["resale", "rental"] : []);

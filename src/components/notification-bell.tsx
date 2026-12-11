@@ -25,8 +25,13 @@ export function NotificationBell({ unread, urgent, className, iconClass, badgeCl
     const width = Math.min(380, W - 16);
     const p: React.CSSProperties = { width };
     // In the left sidebar: open to its right. In a top bar: drop down under the bell, kept on screen.
-    if (r.left < 330 && r.right < W / 2) p.left = r.right + 8; else p.left = Math.max(8, Math.min(r.right - width, W - width - 8));
-    if (r.top < H / 2) p.top = r.bottom + 8; else p.bottom = Math.max(8, H - r.bottom);
+    const side = r.left < 330 && r.right < W / 2;
+    if (side) p.left = r.right + 8; else p.left = Math.max(8, Math.min(r.right - width, W - width - 8));
+    // Below the bell, or (low on the screen) beside it in the sidebar / above it elsewhere — never on top of the bell,
+    // so pressing the bell again closes the pop-up.
+    if (r.top < H / 2) { p.top = r.bottom + 8; p.maxHeight = H - r.bottom - 16; }
+    else if (side) p.bottom = Math.max(8, H - r.bottom);
+    else { p.bottom = H - r.top + 10; p.maxHeight = r.top - 18; }
     setPos(p); setOpen(true); void load();
   };
   useEffect(() => {

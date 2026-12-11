@@ -1,5 +1,6 @@
 "use server";
 
+import { brandFiles } from "@/lib/pdf-brand";
 import { findMatchesForUnit } from "@/lib/matches";
 import { holdUntilFromNow } from "@/lib/unit-holds";
 import { redirect } from "next/navigation";
@@ -57,7 +58,9 @@ export async function saveProject(_: FormState, fd: FormData): Promise<FormState
       await addPhotos(photoFiles(fd, "photos").slice(0, MAX_PHOTOS), `projects/${project.id}`, 0, (path, sortOrder) => db.projectImage.create({ data: { projectId: project.id, path, sortOrder } }));
     }
     for (const [field, kind] of [["brochure", "brochure"], ["otherFiles", "other"]] as const) {
-      const files = filesOf(fd, field);
+      let files = filesOf(fd, field);
+      // Brochure with our cover / back page, when ticked on the form.
+      if (field === "brochure" && files.length) { const b = await brandFiles(files, fd, "brand"); if (!("error" in b)) files = b; else console.error("Brochure pages:", b.error); }
       if (files.length) await addProjectFiles(project.id, kind, files, user.id);
     }
   }

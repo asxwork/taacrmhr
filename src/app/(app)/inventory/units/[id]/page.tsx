@@ -2,7 +2,7 @@ import { format } from "date-fns";
 import { ListLink } from "@/components/list-memory";
 import Link from "@/components/link";
 import { unitTypeOf } from "@/lib/deal-types-shared";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Check, ChevronLeft, ChevronRight, ImagePlus, Navigation } from "lucide-react";
 import { KeyNav } from "@/components/inventory/key-nav";
 import { amenitiesIn, factsIn, plainText } from "@/lib/listing-text";
@@ -42,6 +42,8 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
       })
     : null;
   if (!unit) notFound();
+  // Project units are no longer shown: open the project instead.
+  if (unit.listingType === "project" && unit.projectId) redirect(`/inventory/projects/${unit.projectId}`);
 
   const path = `/inventory/units/${id}`;
   const [canEdit, canDelete] = await Promise.all([unitAllows(user, unit, "edit"), unitAllows(user, unit, "delete")]);

@@ -99,7 +99,7 @@ export function toSqft(size: number | null | undefined, unit: string | null | un
 /** What a project offers (Project.propertyTypes, comma separated). */
 export const PROJECT_PROPERTY_TYPES = ["Apartment", "Penthouse", "Townhouse", "Villa", "House", "Plot", "Shop", "Office", "Studio", "Duplex"] as const;
 /** Common amenities offered as quick ticks on the project form (anything else goes in "More amenities"). */
-export const COMMON_AMENITIES = ["Swimming pool", "Gym", "Kids play area", "Mosque", "Park / green area", "Gated & 24/7 security", "Backup power", "Lifts", "Parking", "Community centre", "Commercial area", "Jogging track", "School nearby", "Hospital nearby", "CCTV", "Water supply"] as const;
+export const COMMON_AMENITIES = ["Swimming pool", "Gym", "Kids play area", "Mosque", "Park / green area", "Gated & 24/7 security", "Backup power", "Lifts", "Parking", "Community centre", "Commercial area", "Jogging track", "School nearby", "Hospital nearby", "CCTV", "Water supply", "Rooftop / sky lounge", "Cinema", "Spa & sauna", "Food court / café", "Sports courts", "Solar power", "Fire safety", "Reception & lobby", "Wi-Fi / fibre internet", "Gas supply", "Maintenance team", "BBQ area"] as const;
 /** Inventory → Areas: what kind of place an area is. */
 export const AREA_KINDS = ["Housing society", "Gated community", "Phase / sector", "Commercial area", "Town", "Scheme / block"] as const;
 /** Text with one item per line → list. */

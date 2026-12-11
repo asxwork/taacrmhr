@@ -5,6 +5,9 @@ import { COMMON_AMENITIES, FREQUENCIES, KNOWN_AREAS, LISTING_TYPES, PROJECT_PROP
 import { dealTypes } from "@/lib/deal-types";
 import { withCurrent } from "@/lib/deal-types-shared";
 import { bulkCreateUnits, saveBlock, saveProject, saveUnit } from "./actions";
+import { AmenityIcon } from "@/components/inventory/amenity-icon";
+import { DocAutofill } from "@/components/inventory/doc-autofill";
+import { BrandPagesFields } from "@/components/inventory/brand-pages-fields";
 
 const fileCls = "block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-navy-900 file:px-3 file:py-1.5 file:text-white";
 
@@ -158,7 +161,9 @@ type ProjectValues = {
 
 
 /** New / edit project: one page in numbered sections, with photos, brochure and payment plan uploads. */
-export function ProjectForm({ project, cancelHref, developers = [] }: { project?: ProjectValues | null; cancelHref: string; developers?: string[] }) {
+export function ProjectForm({ project, cancelHref, developers = [], savedDesigns = { first: false, last: false } }: { project?: ProjectValues | null; cancelHref: string; developers?: string[]; savedDesigns?: { first: boolean; last: boolean } }) {
+  // A new project starts with its documents (read to fill the form), so its sections are numbered one on.
+  const o = project ? 0 : 1;
   const types = csv(project?.propertyTypes);
   const amen = lines(project?.amenities);
   const extraAmen = amen.filter((a) => !(COMMON_AMENITIES as readonly string[]).includes(a));
@@ -172,7 +177,22 @@ export function ProjectForm({ project, cancelHref, developers = [] }: { project?
             ...(!project ? [{ name: "photos", label: "Photos", empty: "None yet", warn: true }, { name: "brochure", label: "Brochure", empty: "Not added", warn: true }] : [])]}
           note="The project card and page use these details. The summary is read from the brochure and payment plan." />
       }>
-      <FormSection n={1} title="Basics" hint="Name, developer and where it is.">
+      {!project && (
+        <FormSection n={1} title="Start with the documents" hint="Optional. Pick the brochure and payment plan, and the details below are read from them.">
+          <DocAutofill>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Brochure (PDF)"><input name="brochure" type="file" accept="application/pdf" className={fileCls} /></Field>
+              <Field label="Payment plan (PDF or pictures)"><input name="planFiles" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className={fileCls} /></Field>
+            </div>
+            <Field label="Other documents" hint="Price list, floor plans, master plan, NOC… (PDF or pictures)">
+              <input name="otherFiles" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className={fileCls} />
+            </Field>
+            <BrandPagesFields fileInput="brochure" saved={savedDesigns} />
+          </DocAutofill>
+        </FormSection>
+      )}
+
+      <FormSection n={1 + o} title="Basics" hint="Name, developer and where it is.">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px]">
           <Field label="Project name"><input name="name" required defaultValue={project?.name} placeholder="e.g. Sea View Towers" className="input" autoFocus /></Field>
           <Field label="Code"><input name="code" defaultValue={project?.code ?? ""} placeholder="ECT" className="input" /></Field>
@@ -212,7 +232,7 @@ export function ProjectForm({ project, cancelHref, developers = [] }: { project?
         </fieldset>
       </FormSection>
 
-      <FormSection n={2} title="Price & payment plan" hint="Shown on the project card and page. Prices like 2.5 cr or 85 lac work.">
+      <FormSection n={2 + o} title="Price & payment plan" hint="Shown on the project card and page. Prices like 2.5 cr or 85 lac work.">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Launch price (from)"><input name="launchPrice" defaultValue={project?.launchPrice ?? ""} placeholder="e.g. 1.2 cr" className="input" /></Field>
           <Field label="Up to (optional)"><input name="priceTo" defaultValue={project?.priceTo ?? ""} placeholder="e.g. 4.5 cr" className="input" /></Field>
@@ -225,12 +245,14 @@ export function ProjectForm({ project, cancelHref, developers = [] }: { project?
           </Field>
           <Field label="On handover %"><input name="planPossessionPct" type="number" step="0.1" min={0} max={100} defaultValue={project?.planPossessionPct ?? ""} className="input" /></Field>
         </div>
-        <Field label="Payment plan files (optional)" hint="PDF or pictures. The project summary is made from these and the brochure.">
-          <input name="planFiles" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className={fileCls} />
-        </Field>
+        {project && (
+          <Field label="Payment plan files (optional)" hint="PDF or pictures. The project summary is made from these and the brochure.">
+            <input name="planFiles" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className={fileCls} />
+          </Field>
+        )}
       </FormSection>
 
-      <FormSection n={3} title="Timeline & building" hint="Dates can be written any way, e.g. Q3 2028 or June 2027.">
+      <FormSection n={3 + o} title="Timeline & building" hint="Dates can be written any way, e.g. Q3 2028 or June 2027.">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <Field label="Launched"><input name="launchDate" defaultValue={project?.launchDate ?? ""} placeholder="Jan 2026" className="input" /></Field>
           <Field label="Construction start"><input name="constructionStart" defaultValue={project?.constructionStart ?? ""} placeholder="Jun 2026" className="input" /></Field>
@@ -245,12 +267,15 @@ export function ProjectForm({ project, cancelHref, developers = [] }: { project?
         </div>
       </FormSection>
 
-      <FormSection n={4} title="Amenities & location">
+      <FormSection n={4 + o} title="Amenities & location">
         <fieldset>
           <legend className="mb-1.5 text-[13px] font-medium text-ink/85">Amenities</legend>
-          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
             {COMMON_AMENITIES.map((a) => (
-              <label key={a} className="flex items-center gap-2 text-sm"><input type="checkbox" name="amenity" value={a} defaultChecked={amen.includes(a)} className="accent-navy-900" />{a}</label>
+              <label key={a} className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-sm transition has-[:checked]:border-navy-900 has-[:checked]:bg-navy-900/[0.06]">
+                <input type="checkbox" name="amenity" value={a} defaultChecked={amen.includes(a)} className="accent-navy-900" />
+                <AmenityIcon name={a} className="text-navy-900/70" /><span className="min-w-0 leading-tight">{a}</span>
+              </label>
             ))}
           </div>
         </fieldset>
@@ -262,18 +287,14 @@ export function ProjectForm({ project, cancelHref, developers = [] }: { project?
         </div>
       </FormSection>
 
-      <FormSection n={5} title="About the project">
+      <FormSection n={5 + o} title="About the project">
         <Field label="Description" hint="What makes it special. Line breaks are kept."><textarea name="description" rows={6} defaultValue={project?.description ?? ""} className="input" /></Field>
       </FormSection>
 
       {!project && (
-        <FormSection n={6} title="Photos & documents" hint="You can add more later on the project page.">
+        <FormSection n={7} title="Photos" hint="You can add more later on the project page.">
           <Field label="Photos" hint="Up to 12 (JPG, PNG, WebP). The first one is the cover on project cards.">
             <input name="photos" type="file" multiple accept="image/jpeg,image/png,image/webp" className={fileCls} />
-          </Field>
-          <Field label="Brochure (PDF)"><input name="brochure" type="file" accept="application/pdf" className={fileCls} /></Field>
-          <Field label="Other documents" hint="Price list, floor plans, master plan, NOC… (PDF or pictures)">
-            <input name="otherFiles" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className={fileCls} />
           </Field>
         </FormSection>
       )}
