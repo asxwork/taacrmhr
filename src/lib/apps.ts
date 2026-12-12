@@ -6,6 +6,8 @@ import type { SessionUser } from "./auth";
 import { layoutsFor, type ResolvedLayout } from "./layouts";
 import { disabledFeatures, featureForPath, hrAccess, type HrAccess } from "./features";
 
+const BOSS_APPS: string[] = ["boss", "finance"];
+
 export type UserApp = AppDef & { /** Where the app opens: its home if the user may see it, else its first page. */ start: string };
 
 const allowed = (user: SessionUser, i: NavItem) =>
@@ -63,6 +65,11 @@ export function appsFor(user: SessionUser, layouts: Map<string, ResolvedLayout> 
     const home = l?.landing && items.some((i) => i.href === l.landing) ? l.landing : app.home;
     return { ...app, layout: l?.style ?? app.layout, groups, start: items.some((i) => i.href === home) ? home : items[0]?.href ?? app.home };
   }).filter((app) => app.groups.length && ((app.key === "me" && mySpace) || app.key === "learn" || app.groups.some((g) => g.items.some(gated))));
+  // The Boss (owner) sees only their own two apps: the Boss dashboard and Finance. Their read access to everything
+  // else stays, so the dashboard's numbers and links still open, but the other apps leave their menus and home.
+  if (user.isBoss && !user.isSuperAdmin) {
+    return apps.filter((a) => BOSS_APPS.includes(a.key)).sort((a, b) => BOSS_APPS.indexOf(a.key) - BOSS_APPS.indexOf(b.key));
+  }
   // "home" layout: which app tiles show, in what order (My Space always stays available).
   const tiles = layouts.get("home")?.apps;
   if (!tiles?.length) return apps;

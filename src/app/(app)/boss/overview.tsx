@@ -14,9 +14,31 @@ import { Avatar, Card } from "@/components/ui";
 import { DrillTiles, type DrillTile } from "@/components/drill-tiles";
 import type { BossLinks } from "./links";
 import { BarList } from "@/components/charts";
+import { balances, companyExpense, lakh } from "@/lib/finance";
+
+/** The few finance numbers the owner checks every day. */
+async function moneySnapshot(from: Date, to: Date) {
+  const days = Math.max(1, Math.round((+to - +from) / 86400000) + 1);
+  const pTo = subDays(from, 1), pFrom = subDays(pTo, days - 1);
+  const [holders, spent, spentPrev, moneyIn, pending, noBill, questions] = await Promise.all([
+    balances(),
+    db.finEntry.aggregate({ where: companyExpense({ date: { gte: from, lte: to } }), _sum: { amount: true } }),
+    db.finEntry.aggregate({ where: companyExpense({ date: { gte: pFrom, lte: pTo } }), _sum: { amount: true } }),
+    db.finEntry.aggregate({ where: { kind: "in", status: "approved", personal: false, date: { gte: from, lte: to } }, _sum: { amount: true } }),
+    db.finEntry.aggregate({ where: { status: "pending" }, _sum: { amount: true }, _count: true }),
+    db.finEntry.count({ where: companyExpense({ date: { gte: from, lte: to }, receipt: null, proofs: { none: {} } }) }),
+    db.finQuery.count({ where: { status: "open" } }),
+  ]);
+  const live = holders.filter((h) => h.active);
+  return {
+    spent: spent._sum.amount ?? 0, spentPrev: spentPrev._sum.amount ?? 0, moneyIn: moneyIn._sum.amount ?? 0,
+    cash: live.reduce((s, h) => s + h.balance, 0), lowHolders: live.filter((h) => h.lowAlert != null && h.balance < h.lowAlert).length,
+    pending: pending._count, pendingAmount: pending._sum.amount ?? 0, noBill, questions,
+  };
+}
 
 /** Overview tab: deals closed, which agents are working, and today's HR picture. Every tile opens its list. */
-export async function BossOverview({ user, from, to, links }: { user: SessionUser; from: Date; to: Date; links: BossLinks }) {
+export async function BossOverview({ user, from, to, links, money }: { user: SessionUser; from: Date; to: Date; links: BossLinks; money?: boolean }) {
   const today = startOfDay(new Date());
 
   const active = await db.employee.findMany({ where: { status: { not: "left" } }, select: { id: true, fullName: true, photo: true } });
@@ -31,6 +53,7 @@ export async function BossOverview({ user, from, to, links }: { user: SessionUse
     db.approvalRequest.count({ where: { status: "pending" } }),
     db.leaveRequest.findMany({ where: { status: "approved", from: { lte: addDays(today, 7) }, to: { gte: today } }, include: { employee: { select: { fullName: true } }, type: { select: { name: true } } }, orderBy: { from: "asc" }, take: 8 }),
   ]);
+  const fin = money ? await moneySnapshot(from, to) : null;
   const lastBy = new Map(lastActs.map((a) => [a.ownerId!, a._max.doneAt]));
 
   // Today, per person.
@@ -58,6 +81,19 @@ export async function BossOverview({ user, from, to, links }: { user: SessionUse
   return (
     <>
       <DrillTiles tiles={tiles} className="mb-6 xl:grid-cols-4" />
+
+      {fin && (
+        <>
+          <h2 className="mb-3 font-display text-xl font-semibold">Money</h2>
+          <DrillTiles className="mb-8 sm:grid-cols-3 xl:grid-cols-5" tiles={[
+            { key: "spent", label: "Company spent", tone: "red", value: lakh(fin.spent), sub: fin.spentPrev ? `${fin.spent >= fin.spentPrev ? "▲" : "▼"} ${Math.abs(Math.round(((fin.spent - fin.spentPrev) / fin.spentPrev) * 100))}% vs before` : undefined, href: "/boss?tab=finance" },
+            { key: "in", label: "Money in", tone: "green", value: lakh(fin.moneyIn), href: "/boss?tab=finance" },
+            { key: "cash", label: "Cash with everyone", tone: "navy", value: lakh(fin.cash), sub: fin.lowHolders ? `${fin.lowHolders} running low` : "all holders fine", href: "/finance/holders" },
+            { key: "ok", label: "Expenses to approve", tone: fin.pending ? "amber" : "slate", value: fin.pending, sub: fin.pending ? lakh(fin.pendingAmount) : "nothing waiting", href: "/finance/approvals" },
+            { key: "bills", label: "Expenses without a bill", tone: fin.noBill ? "orange" : "green", value: fin.noBill, sub: fin.questions ? `${fin.questions} open question(s)` : "no open questions", href: fin.questions ? "/finance/questions" : "/finance/entries?proof=missing" },
+          ]} />
+        </>
+      )}
 
       <h2 className="mb-3 font-display text-xl font-semibold">Sales</h2>
       <div className="mb-8 grid grid-cols-1 items-start gap-4 xl:grid-cols-[3fr_2fr]">

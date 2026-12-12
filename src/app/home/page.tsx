@@ -19,6 +19,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   if (user.mustChangePassword && !user.viewAs) redirect("/me?password=change"); // password from a format: choose your own first
   const [apps, layouts, sp] = await Promise.all([appsForUser(user), layoutsFor(user), searchParams]);
   if (apps.length === 1) redirect(apps[0]!.start);
+  if (user.isBoss && !user.isSuperAdmin && !sp.all && apps.some((a) => a.key === "boss")) redirect("/boss"); // the Boss opens on the Boss dashboard
   // Settings → Layouts → "All apps": a start page sends people straight to work after sign-in ("All apps" still opens this).
   const landing = layouts.get("home")?.landing;
   if (landing && !sp.all) redirect(landing);
