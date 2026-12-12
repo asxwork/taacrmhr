@@ -111,6 +111,7 @@ export async function exchangeCode(code: string) {
 }
 
 export async function accessToken(c: BackupConfig) {
+  if ((await import("./test-site")).isTestSite()) throw new Error("Google Drive backup is off on the test site (it would mix with the live backups).");
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: c.clientId ?? "", client_secret: c.clientSecret ?? "", refresh_token: c.refreshToken ?? "", grant_type: "refresh_token" }),

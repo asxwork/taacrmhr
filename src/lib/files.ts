@@ -1,5 +1,5 @@
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { accessSync, constants, mkdirSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -90,7 +90,7 @@ async function imageToPdf(buf: Buffer) {
  */
 export async function deleteUpload(rel: string) {
   const abs = resolveUpload(rel);
-  if (!abs) return;
+  if (!abs || !abs.startsWith(UPLOAD_ROOT + path.sep)) return; // never touch the live folder a test site reads from
   const clean = path.relative(UPLOAD_ROOT, abs);
   if (clean.startsWith(".trash" + path.sep)) { await unlink(abs).catch(() => {}); return; }
   const binRel = path.join(".trash", new Date().toISOString().slice(0, 10), clean);
@@ -106,7 +106,14 @@ export async function deleteUpload(rel: string) {
 /** Maps a relative upload path to disk, refusing anything that escapes UPLOAD_ROOT. */
 export function resolveUpload(rel: string) {
   const abs = path.resolve(UPLOAD_ROOT, rel);
-  return abs.startsWith(UPLOAD_ROOT + path.sep) ? abs : null;
+  if (!abs.startsWith(UPLOAD_ROOT + path.sep)) return null;
+  // Test site: a file it doesn't have is read from the live site's folder (read only — never written or deleted).
+  const fallback = process.env.UPLOAD_READ_FALLBACK ? path.resolve(process.env.UPLOAD_READ_FALLBACK) : null;
+  if (fallback && !existsSync(abs)) {
+    const live = path.resolve(fallback, rel);
+    if (live.startsWith(fallback + path.sep) && existsSync(live)) return live;
+  }
+  return abs;
 }
 
 /** Link to an upload; `w` asks for a smaller copy of a photo (64, 160, 400, 800 or 1200 px wide). */

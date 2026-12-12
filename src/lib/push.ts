@@ -25,6 +25,7 @@ export function vapidKeys(): Promise<{ publicKey: string; privateKey: string } |
 /** Sends a push to every device the user turned notifications on for. Dead subscriptions are removed. */
 export async function sendPush(userId: string, title: string, body?: string | null, link?: string | null) {
   if ((await disabledFeatures()).has("push")) return;
+  if ((await import("./test-site")).isTestSite()) return; // the test site's copied phones are real people's
   const subs = await db.pushSubscription.findMany({ where: { userId } });
   if (!subs.length) return;
   const keys = await vapidKeys();

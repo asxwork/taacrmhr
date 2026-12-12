@@ -51,10 +51,17 @@ export type MailContext = { userId?: string | null; leadId?: string | null; deal
 
 /** Sends a plain-text email (rendered with simple HTML line breaks) and logs the attempt. Never throws. */
 export async function sendMail(to: string, subject: string, body: string, ctx: MailContext = {}, replyTo?: string) {
+  // Test site: never email real people — all mail goes to the tester's address (or is held).
+  const { isTestSite, testMailTo } = await import("./test-site");
+  if (isTestSite()) {
+    const tester = testMailTo();
+    if (!tester) { await db.emailLog.create({ data: { to, subject, body: ctx.logBody ?? body, status: "held", error: "Test site: emails are held", userId: ctx.userId ?? null, leadId: ctx.leadId ?? null, dealId: ctx.dealId ?? null, contactId: ctx.contactId ?? null } }).catch(() => {}); return { status: "held", error: "Test site: emails are held" }; }
+    subject = `[TEST for ${to}] ${subject}`; to = tester;
+  }
   let status = "skipped";
   let error: string | null = "SMTP is not configured";
   const mode = await emailMode();
-  const allowed = mode === "all" || (mode === "admins" && (await adminAddresses()).includes(to.trim().toLowerCase()));
+  const allowed = isTestSite() || mode === "all" || (mode === "admins" && (await adminAddresses()).includes(to.trim().toLowerCase()));
   if (!allowed) {
     status = "held";
     error = mode === "off" ? "Held: email sending is off (Settings → Integrations)" : "Held: testing mode, only Super Admins get email (Settings → Integrations)";

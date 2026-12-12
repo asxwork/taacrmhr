@@ -20,6 +20,7 @@ import { memo } from "@/lib/memo";
 import { FloatingBell } from "@/components/floating-bell";
 import { GlobalEdgeScroll } from "@/components/global-edge-scroll";
 import { PageSearchKey } from "@/components/page-search-key";
+import { isTestSite } from "@/lib/test-site";
 import { ReportDensity } from "@/components/report-density";
 import { PageHelp } from "@/components/page-help";
 import { BackLink } from "@/components/back-link";
@@ -124,6 +125,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       />
       <main className="app-main">
         {banner && <div className="sticky top-0 z-30 bg-sky-600 px-4 py-2 text-center text-sm font-medium text-white print:hidden" role="status">{banner}</div>}
+        {isTestSite() && (
+          <div className="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-x-3 bg-fuchsia-700 px-4 py-1.5 text-center text-sm font-medium text-white print:hidden">
+            TEST SITE · newest changes · nothing here touches the real AMS
+            {user.isSuperAdmin && <a href="/settings/test-site" className="rounded-md bg-white/15 px-2.5 py-0.5 text-xs font-semibold hover:bg-white/25">Copy live data</a>}
+          </div>
+        )}
         {user.viewAs?.edit && (
           <div className="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-red-600 px-4 py-2 text-center text-sm font-medium text-white print:hidden">
             <UserCog className="size-4" aria-hidden />
