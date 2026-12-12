@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { Eye, Pencil, Plus, Search, ShieldCheck, Upload, UserRound } from "lucide-react";
+import { Eye, Pencil, Plus, Search, ShieldCheck, Upload, UserCog, UserRound } from "lucide-react";
 import { db } from "@/lib/db";
 import { managerUserIds } from "@/lib/managers";
 import { can, requirePermission } from "@/lib/permissions";
@@ -172,6 +172,7 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
                     <td className="td whitespace-nowrap text-right">
                       {/* Quick options: see AMS as them, their access, their profile. */}
                       {actor.isSuperAdmin && !actor.viewAs && u.id !== actor.id && u.active && !u.isSuperAdmin && <a href={`/api/view-as?user=${u.id}`} title={`View as ${u.name}: their menus and data, read-only`} aria-label={`View as ${u.name}`} className="inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink"><Eye className="size-4" /></a>}
+                      {actor.isSuperAdmin && !actor.viewAs && u.id !== actor.id && u.active && !u.isSuperAdmin && <a href={`/api/act-as?user=${u.id}`} title={`Act as ${u.name}: full access, you can change things as them (logged with your name)`} aria-label={`Act as ${u.name}`} className="inline-flex size-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"><UserCog className="size-4" /></a>}
                       {can(actor, "settings.roles") && !u.isSuperAdmin && <Link href={`/settings/users/${u.id}/access`} title="Access: what they can see and do" aria-label={`Access of ${u.name}`} className="inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink"><ShieldCheck className="size-4" /></Link>}
                       {u.employee && canSeeProfiles && <Link href={`/hr/employees/${u.employee.id}?from=users`} title="Employee profile" aria-label={`Profile of ${u.name}`} className="inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink"><UserRound className="size-4" /></Link>}
                       {can(actor, "settings.users", "edit") && <Link href={editHref(u.id)} scroll={false} title="Edit account (roles, branch, password)" aria-label={`Edit account of ${u.name}`} className="inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink"><Pencil className="size-4" /></Link>}

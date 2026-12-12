@@ -1,6 +1,6 @@
 import { redirectTo } from "@/lib/redirect";
 import { cookies } from "next/headers";
-import { getCurrentUser, VIEW_AS_COOKIE } from "@/lib/auth";
+import { ACT_AS_COOKIE, getCurrentUser, VIEW_AS_COOKIE } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 
@@ -20,6 +20,7 @@ export async function GET(req: Request) {
   if (!real?.isSuperAdmin) return new Response("Not found", { status: 404 });
   const target = await db.user.findUnique({ where: { id: url.searchParams.get("user") ?? "" } });
   if (!target || !target.active || target.id === real.id) return redirectTo("/settings/users");
+  jar.delete(ACT_AS_COOKIE);
   jar.set(VIEW_AS_COOKIE, target.id, { httpOnly: true, sameSite: "lax", secure: url.protocol === "https:", path: "/", maxAge: 2 * 3600 });
   await audit(real.id, "view_as", "user", target.id, `Started viewing the app as ${target.name}`);
   return redirectTo("/profile");

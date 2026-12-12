@@ -1,7 +1,7 @@
 import { FlashToast } from "@/components/after-save";
 import { Suspense } from "react";
 import { cookies, headers } from "next/headers";
-import { Eye } from "lucide-react";
+import { Eye, UserCog } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { appsForUser } from "@/lib/apps";
 import { appForPathFrom, sidebarMode, type AppKey } from "@/lib/nav";
@@ -19,6 +19,7 @@ import { db } from "@/lib/db";
 import { memo } from "@/lib/memo";
 import { FloatingBell } from "@/components/floating-bell";
 import { GlobalEdgeScroll } from "@/components/global-edge-scroll";
+import { PageSearchKey } from "@/components/page-search-key";
 import { ReportDensity } from "@/components/report-density";
 import { PageHelp } from "@/components/page-help";
 import { BackLink } from "@/components/back-link";
@@ -107,6 +108,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {!user.viewAs && <NotificationPulse unread={unread[0]} chat={unread[2]} />}
       <Suspense><ListMemory /></Suspense>
       <GlobalEdgeScroll />
+      <PageSearchKey />
       <ReportDensity />
       {!user.viewAs && <FloatingBell unread={unread[0]} urgent={unread[1] ?? 0} />}
       {/* "?" help button: the guide for the page you're on, from the sections you use. */}
@@ -122,7 +124,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       />
       <main className="app-main">
         {banner && <div className="sticky top-0 z-30 bg-sky-600 px-4 py-2 text-center text-sm font-medium text-white print:hidden" role="status">{banner}</div>}
-        {user.viewAs && (
+        {user.viewAs?.edit && (
+          <div className="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-red-600 px-4 py-2 text-center text-sm font-medium text-white print:hidden">
+            <UserCog className="size-4" aria-hidden />
+            Acting as <b>{user.name}</b> ({user.roleNames.join(", ") || "no role"}) · full access, changes are saved as them
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+            <a href="/api/act-as?exit=1" className="rounded-md bg-white px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50">Stop, back to {user.viewAs.realName}</a>
+          </div>
+        )}
+        {user.viewAs && !user.viewAs.edit && (
           <div className="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-amber-400 px-4 py-2 text-center text-sm font-medium text-navy-950 print:hidden">
             <Eye className="size-4" aria-hidden />
             Viewing as <b>{user.name}</b> ({user.roleNames.join(", ") || "no role"}) · read-only, changes are blocked
@@ -134,7 +144,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <MainWidth>
           <PageTransition>
             {/* View as is read-only: every input and button on the page is disabled (the server refuses writes too). */}
-            <fieldset disabled={!!user.viewAs} className="m-0 min-w-0 border-0 p-0">
+            <fieldset disabled={!!user.viewAs && !user.viewAs.edit} className="m-0 min-w-0 border-0 p-0">
               <Suspense><BackLink pages={pages.map((x) => ({ href: x.href, label: x.label }))} apps={apps.map((a) => ({ key: a.key, name: a.name, home: a.home, prefixes: a.prefixes }))} /></Suspense>
               <Suspense><FlashToast /></Suspense>
               {!offFeature && <Suspense><SectionTabs sections={SECTIONS

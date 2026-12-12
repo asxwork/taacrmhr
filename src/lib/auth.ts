@@ -29,7 +29,7 @@ export type SessionUser = {
   /** Personal appearance overrides (null = company default). */
   prefs: { theme: string | null; accent: string | null; wallpaper: string | null; density: string | null };
   /** Set while a Super Admin is using "View as" (read-only): who is really signed in. */
-  viewAs?: { realId: string; realName: string };
+  viewAs?: { realId: string; realName: string; /** "Act as": full access, changes saved (audited with the real name). */ edit?: boolean };
   /** Hours this user may use the app (from their roles); null = any time. */
   loginWindow: LoginWindow | null;
   totpEnabled: boolean;
@@ -41,6 +41,8 @@ export type SessionUser = {
 
 /** Cookie holding the user a Super Admin is viewing the app as (Settings → Users → View as). */
 export const VIEW_AS_COOKIE = "taa_view_as";
+/** Cookie holding the user a Super Admin is acting as with full access (Settings → Users → Act as). */
+export const ACT_AS_COOKIE = "taa_act_as";
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -84,6 +86,12 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   if (asId && entry.user.isSuperAdmin && asId !== entry.user.id) {
     const target = await memo(`session:viewas:${asId}`, 30_000, () => loadUserById(asId));
     if (target) return { ...target, viewAs: { realId: entry.user.id, realName: entry.user.name } };
+  }
+  // Act as: the same, with full access — changes are saved, and the audit log names the real Super Admin.
+  const actId = jar.get(ACT_AS_COOKIE)?.value;
+  if (actId && entry.user.isSuperAdmin && actId !== entry.user.id) {
+    const target = await memo(`session:viewas:${actId}`, 30_000, () => loadUserById(actId));
+    if (target) return { ...target, viewAs: { realId: entry.user.id, realName: entry.user.name, edit: true } };
   }
   return entry.user;
 });
