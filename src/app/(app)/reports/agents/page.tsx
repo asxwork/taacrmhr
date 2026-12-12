@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { format } from "date-fns";
 import { Info, Trophy, Zap, PhoneCall, AlertTriangle } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { can } from "@/lib/permissions";
+import { usersInScope } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { color as stageColor } from "@/lib/crm-shared";
 import { PERIODS, resolvePeriod } from "@/lib/reports";
@@ -20,10 +22,12 @@ type SP = { period?: string; from?: string; to?: string; branch?: string; scope?
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : null);
 const hours = (h: number | null) => (h === null ? "—" : h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h.toFixed(1)} h` : `${Math.round(h / 24)} days`);
 
-/** Super Admin only: how each agent works their leads — response time, calls, follow-up discipline, neglected leads. */
+/** Super Admin (everyone) or a team lead (their team): how each agent works their leads — response time, calls, follow-up discipline, neglected leads. */
 export default async function AgentPerformancePage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireUser();
-  if (!user.isSuperAdmin) redirect("/no-access");
+  // Super Admin sees everyone; a team lead / branch manager with CRM reports sees the people in their scope.
+  if (!user.isSuperAdmin && !can(user, "reports.crm")) redirect("/no-access");
+  const mine = user.isSuperAdmin ? null : new Set((await usersInScope(user, "reports.crm", "view")).map((u) => u.id));
   const sp = await searchParams;
   const { from, to } = resolvePeriod(sp.period, sp.from, sp.to);
   const [rawRows, branches] = await Promise.all([
@@ -33,7 +37,7 @@ export default async function AgentPerformancePage({ searchParams }: { searchPar
   const everyone = sp.who === "all";
   const keep = { period: sp.period, from: sp.from, to: sp.to, who: everyone ? "all" : undefined };
   const sales = await salesPeopleIds();
-  const rows = rawRows.filter((r) => everyone || sales.has(r.id)).map((r) => ({ ...r, score: agentScore(r) })).sort((a, b) => b.score - a.score);
+  const rows = rawRows.filter((r) => (everyone || sales.has(r.id)) && (!mine || mine.has(r.id))).map((r) => ({ ...r, score: agentScore(r) })).sort((a, b) => b.score - a.score);
   const detail = (id: string) => hrefWith("/reports/agent-report", { ...keep, id }, {});
   const active = rows.filter((r) => r.newLeads || r.calls || r.open);
   const pick = <T,>(arr: T[], f: (x: T) => number) => arr.reduce<T | undefined>((b, x) => (b === undefined || f(x) > f(b) ? x : b), undefined);
@@ -53,7 +57,7 @@ export default async function AgentPerformancePage({ searchParams }: { searchPar
     db.leadStatus.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, color: true, kind: true } }),
     db.lead.groupBy({ by: ["ownerId", "statusId"], where: { ownerId: { not: null }, ...(sp.branch ? { branchId: sp.branch } : {}), ...(inPeriod ? { createdAt: { gte: from, lte: to } } : {}) }, _count: true }),
   ]);
-  const stageOwners = [...new Set(stageCounts.map((c) => c.ownerId!))].filter((o) => everyone || sales.has(o));
+  const stageOwners = [...new Set(stageCounts.map((c) => c.ownerId!))].filter((o) => (everyone || sales.has(o)) && (!mine || mine.has(o)));
   const ownerNames = new Map((await db.user.findMany({ where: { id: { in: stageOwners } }, select: { id: true, name: true, active: true } })).map((u) => [u.id, u]));
   const cellOf = (o: string, st: string) => stageCounts.find((c) => c.ownerId === o && c.statusId === st)?._count ?? 0;
   const rowTotal = (o: string) => stageCounts.filter((c) => c.ownerId === o).reduce((a, c) => a + c._count, 0);

@@ -34,8 +34,17 @@ async function walkTeam(userId: string): Promise<string[]> {
   const ids = new Set([userId]);
   let frontier = [userId];
   while (frontier.length) {
-    const reports = await db.user.findMany({ where: { managerId: { in: frontier } }, select: { id: true } });
-    frontier = reports.map((r) => r.id).filter((id) => !ids.has(id));
+    // A team is: users whose manager is them; employees who report to them in HR (Organization → Reporting); and
+    // everyone in a department they head.
+    const emps = await db.employee.findMany({ where: { userId: { in: frontier } }, select: { id: true } });
+    const empIds = emps.map((e) => e.id);
+    const [reports, hrReports] = await Promise.all([
+      db.user.findMany({ where: { managerId: { in: frontier } }, select: { id: true } }),
+      empIds.length
+        ? db.employee.findMany({ where: { userId: { not: null }, status: { not: "left" }, OR: [{ managerId: { in: empIds } }, { department: { headId: { in: empIds } } }] }, select: { userId: true } })
+        : Promise.resolve([] as { userId: string | null }[]),
+    ]);
+    frontier = [...reports.map((r) => r.id), ...hrReports.map((e) => e.userId!)].filter((id, i, a) => !ids.has(id) && a.indexOf(id) === i);
     frontier.forEach((id) => ids.add(id));
   }
   return [...ids];

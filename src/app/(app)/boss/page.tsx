@@ -14,6 +14,7 @@ import { BossCrmReport } from "./crm-report";
 import { BossHrReport } from "./hr-report";
 import { BossAgentReport } from "./agent-report";
 import { BossFinanceReport } from "./finance-report";
+import { BossLive } from "./live";
 import { can } from "@/lib/permissions";
 import { Tv } from "lucide-react";
 import { CopyLink } from "@/components/copy-link";
@@ -23,7 +24,7 @@ import { renewTvLink } from "./tv-actions";
 export const metadata = { title: "Boss dashboard" };
 
 type SP = { tab?: string; period?: string; from?: string; to?: string; agent?: string };
-const TABS = [["overview", "Overview"], ["finance", "Finance"], ["crm", "CRM report"], ["agent", "Agent detail"], ["hr", "HR report"]] as const;
+const TABS = [["live", "Live"], ["overview", "Overview"], ["finance", "Finance"], ["crm", "CRM report"], ["agent", "Agent detail"], ["hr", "HR report"]] as const;
 
 /** The owner's view of the business: an overview, and separate detailed CRM and HR reports for any period. */
 export default async function BossPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -32,9 +33,9 @@ export default async function BossPage({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   // Report tabs switched off in Settings → Apps & features (or whose whole app is off) disappear.
   const off = await disabledFeatures();
-  const tabs = TABS.filter(([t]) => t === "overview" || !(off.has(`boss-${t}`) || off.has(`app-${t === "agent" ? "crm" : t}`)))
+  const tabs = TABS.filter(([t]) => t === "overview" || t === "live" || !(off.has(`boss-${t}`) || off.has(`app-${t === "agent" ? "crm" : t}`)))
     .filter(([t]) => t !== "finance" || can(user, "finance.boss") || user.isSuperAdmin);
-  const tab = tabs.some(([t]) => t === sp.tab) ? sp.tab! : "overview";
+  const tab = tabs.some(([t]) => t === sp.tab) ? sp.tab! : "live";
   const { from, to } = resolvePeriod(sp.period, sp.from, sp.to);
   const links = await bossLinks(from, to);
   const keep = { period: sp.period, from: sp.from, to: sp.to };
@@ -43,7 +44,7 @@ export default async function BossPage({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <PageHeader title="Boss dashboard" description={`${format(from, "d MMM")} – ${format(to, "d MMM yyyy")}`}
+      <PageHeader title="Boss dashboard" description={tab === "live" ? "What's happening today" : `${format(from, "d MMM")} – ${format(to, "d MMM yyyy")}`}
         actions={tvUrl ? (
           <div className="flex flex-wrap items-center gap-2">
             <a href="/tv" target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy-900 px-3 text-sm font-medium text-white hover:bg-navy-800"><Tv className="size-4" /> Boss TV</a>
@@ -54,10 +55,10 @@ export default async function BossPage({ searchParams }: { searchParams: Promise
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <div className="flex max-w-full overflow-x-auto rounded-lg bg-black/5 p-0.5">
           {tabs.map(([t, label]) => (
-            <Link key={t} href={hrefWith("/boss", keep, { tab: t === "overview" ? undefined : t })} className={cn("whitespace-nowrap rounded-md px-3 py-1.5 text-sm", tab === t ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-ink")}>{label}</Link>
+            <Link key={t} href={hrefWith("/boss", keep, { tab: t === "live" ? undefined : t })} className={cn("whitespace-nowrap rounded-md px-3 py-1.5 text-sm", tab === t ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-ink")}>{label}</Link>
           ))}
         </div>
-        <AutoFilterForm className="flex flex-wrap items-end gap-2 sm:ml-auto">
+        {tab !== "live" && <AutoFilterForm className="flex flex-wrap items-end gap-2 sm:ml-auto">
           {sp.tab && <input type="hidden" name="tab" value={sp.tab} />}
           <select name="period" defaultValue={sp.period ?? "month"} className="input h-9 min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="Period">
             {PERIODS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
@@ -66,10 +67,11 @@ export default async function BossPage({ searchParams }: { searchParams: Promise
           <input type="date" name="from" defaultValue={sp.period === "custom" ? sp.from : ""} className="input h-9 min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="From (custom)" />
           <input type="date" name="to" defaultValue={sp.period === "custom" ? sp.to : ""} className="input h-9 min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="To (custom)" />
           </>)}
-        </AutoFilterForm>
+        </AutoFilterForm>}
       </div>
 
-      {tab === "finance" ? <BossFinanceReport from={from} to={to} />
+      {tab === "live" ? <BossLive money={tabs.some(([t]) => t === "finance")} hr={!off.has("app-hr")} />
+        : tab === "finance" ? <BossFinanceReport from={from} to={to} />
         : tab === "crm" ? <BossCrmReport user={user} from={from} to={to} links={links} />
         : tab === "agent" ? <BossAgentReport from={from} to={to} agentId={sp.agent} keep={keep} />
         : tab === "hr" ? <BossHrReport user={user} from={from} to={to} />
