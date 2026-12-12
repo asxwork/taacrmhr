@@ -4,7 +4,7 @@ import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { subDays } from "date-fns";
-import { Bath, BedDouble, Building, Camera, ExternalLink, Eye, Flame, Globe, ImageOff, LayoutGrid, List, MapPin, Pencil, Plus, Ruler, Search, SlidersHorizontal, Sparkles, Upload } from "lucide-react";
+import { Bath, BedDouble, Building, Camera, ExternalLink, Eye, Flame, Globe, ImageOff, CopyX, LayoutGrid, List, MapPin, Pencil, Plus, Ruler, Search, SlidersHorizontal, Sparkles, Upload } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { can, scopeFor } from "@/lib/permissions";
@@ -107,6 +107,9 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             )}
             {tab === "listings" && (user.isSuperAdmin || (can(user, "inventory.units", "edit") && scopeFor(user, "inventory.units", "edit") === "all")) && (
               <LinkButton href="/inventory/logo-photos" variant="secondary"><ImageOff className="size-4" /> Logo photos</LinkButton>
+            )}
+            {tab === "listings" && (user.isSuperAdmin || (can(user, "inventory.units", "edit") && scopeFor(user, "inventory.units", "edit") === "all")) && (
+              <LinkButton href="/inventory/duplicates" variant="secondary"><CopyX className="size-4" /> Duplicates</LinkButton>
             )}
             {tab === "projects" && user.isSuperAdmin && (
               <form action={toggleDemoProjects}>
