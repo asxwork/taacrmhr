@@ -67,7 +67,7 @@ export async function BossLive({ money, hr }: { money: boolean; hr: boolean }) {
       </p>
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {big.map(([label, value, color, href]) => {
-          const inner = <><div className={cn("text-3xl font-semibold tabular-nums sm:text-4xl", color)}>{value}</div><div className="mt-1 text-sm text-muted">{label}</div></>;
+          const inner = <><div className={cn("whitespace-nowrap font-semibold tabular-nums", String(value).length > 7 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", color)}>{value}</div><div className="mt-1 text-sm text-muted">{label}</div></>;
           return href
             ? <Link key={label} href={href} className="rounded-2xl border border-line bg-surface p-4 shadow-sm hover:shadow-md">{inner}</Link>
             : <div key={label} className="rounded-2xl border border-line bg-surface p-4 shadow-sm">{inner}</div>;

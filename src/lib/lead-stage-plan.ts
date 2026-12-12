@@ -121,3 +121,44 @@ export async function applyStagePlan() {
   forget("leadStatus:system");
   return { moved, created, merged: merged.size };
 }
+
+/**
+ * Splits the old automatic "On-hold" (Dec 2026): the automations get their own new stage "Not Contacted", and the
+ * old stage becomes a free "On Hold" anyone can choose (with remarks). Leads in it that were never contacted (no
+ * call, meeting or visit done) move to Not Contacted, as the rules put them there; the rest stay On Hold.
+ * Runs at start-up; does nothing once a free On Hold exists. Returns how many leads moved, or -1 when nothing to do.
+ */
+export async function splitOnHold() {
+  const [auto, free] = await Promise.all([
+    db.leadStatus.findFirst({ where: { systemKey: "onhold" } }),
+    db.leadStatus.findFirst({ where: { systemKey: "hold" } }),
+  ]);
+  if (!auto || free) return -1;
+  // Already called "Not Contacted": it is the automation stage; only a free On Hold is missing.
+  if (["notcontacted", "uncontacted"].includes(norm(auto.name))) {
+    const clash = await db.leadStatus.findUnique({ where: { name: "On Hold" } });
+    if (clash) await db.leadStatus.update({ where: { id: clash.id }, data: { systemKey: "hold", active: true, kind: "open" } });
+    else await db.leadStatus.create({ data: { name: "On Hold", kind: "open", color: "slate", sortOrder: auto.sortOrder + 1, systemKey: "hold" } });
+    forget("leadStatus:system");
+    return 0;
+  }
+  // Make room right after the old stage, then hand the automation key to the new stage.
+  await db.leadStatus.updateMany({ where: { sortOrder: { gt: auto.sortOrder } }, data: { sortOrder: { increment: 1 } } });
+  await db.leadStatus.update({ where: { id: auto.id }, data: { systemKey: "hold", name: auto.name === "On-hold" || norm(auto.name) === "onhold" ? "On Hold" : auto.name } });
+  const clash = await db.leadStatus.findUnique({ where: { name: "Not Contacted" } });
+  const target = clash
+    ? await db.leadStatus.update({ where: { id: clash.id }, data: { systemKey: "onhold", active: true, kind: "open" } })
+    : await db.leadStatus.create({ data: { name: "Not Contacted", kind: "open", color: "orange", sortOrder: auto.sortOrder + 1, systemKey: "onhold" } });
+  const never = await db.lead.findMany({ where: { statusId: auto.id, activities: { none: { doneAt: { not: null }, type: { in: ["call", "meeting", "visit", "whatsapp"] } } } }, select: { id: true } });
+  let moved = 0;
+  for (let i = 0; i < never.length; i += 500) moved += (await db.lead.updateMany({ where: { id: { in: never.slice(i, i + 500).map((l) => l.id) } }, data: { statusId: target.id } })).count;
+  // Automations and saved filters that pointed at the old automatic stage now point at Not Contacted.
+  const map = new Map([[auto.id, target.id]]);
+  for (const r of await db.leadRule.findMany()) {
+    const conditions = remap(r.conditions, map), actions = remap(r.actions, map);
+    if (conditions !== r.conditions || actions !== r.actions) await db.leadRule.update({ where: { id: r.id }, data: { conditions, actions } });
+  }
+  for (const a of await db.automation.findMany()) { const config = remap(a.config, map); if (config !== a.config) await db.automation.update({ where: { id: a.id }, data: { config } }); }
+  forget("leadStatus:system");
+  return moved;
+}
