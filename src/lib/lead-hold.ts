@@ -26,6 +26,7 @@ export function maybeRunHoldRules() {
   if (g.__holdRunning || now - (g.__holdLastRun ?? 0) < 5 * 60_000) return;
   g.__holdLastRun = now;
   runHoldRules().catch((e) => console.error("On-hold rules failed:", e));
+  import("./lead-sla").then((m) => m.runSlaCheck()).catch((e) => console.error("Lead SLA check failed:", e));
 }
 
 export async function runHoldRules(now = new Date()) {

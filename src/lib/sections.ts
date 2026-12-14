@@ -166,6 +166,8 @@ export const SECTIONS: Section[] = [
       { href: "/reports/lost", label: "Lost reasons", module: "reports.lost" },
       { href: "/reports/activity", label: "Activity feed", module: "reports.activity" },
       { href: "/reports/agents", label: "Agent performance", module: "reports.crm" },
+      { href: "/reports/sla", label: "Response time", module: "reports.crm" },
+      { href: "/reports/sources", label: "Source ROI", module: "reports.crm" },
     ],
   },
 ];

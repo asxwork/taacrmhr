@@ -46,6 +46,12 @@ export const FEATURES = [
   { key: "holdexpiry", label: "Unit hold expiry", group: "CRM", app: "crm", paths: [], about: "Units put on hold by hand become available again after a set number of days" },
   { key: "automations", label: "Lead automations", group: "CRM", app: "crm", paths: ["/crm/automations"], about: "Rules that act on leads in bulk" },
   { key: "crm-home", label: "CRM home", group: "CRM", app: "crm", paths: ["/dashboard"], exact: true, about: "The CRM start page with today's numbers" },
+  { key: "crm-sla", label: "Leads: response time (SLA)", group: "CRM", app: "crm", paths: ["/reports/sla"], about: "New leads must be contacted within 15 minutes (Settings → CRM); late ones alert the agent and their manager, with a response-time report. Off until you switch it on." },
+  { key: "crm-cadence", label: "Leads: follow-up plans", group: "CRM", app: "crm", paths: [], about: "Pick a plan on a lead (e.g. call on day 1, 3, 7 and 14) and every follow-up is scheduled for the agent" },
+  { key: "crm-sourceroi", label: "Reports: source ROI", group: "CRM", app: "crm", paths: ["/reports/sources"], about: "Per source: money spent, leads, deals, commission earned and return on the spend" },
+  { key: "crm-scorecard", label: "Reports: agent scorecard PDF", group: "CRM", app: "crm", paths: [], about: "A one-page monthly PDF per agent, sent to them and their manager on the 1st" },
+  { key: "crm-areaassign", label: "Leads: area-based assignment (with approval)", group: "CRM", app: "crm", paths: ["/crm/area-assign"], about: "New leads are matched to agents who know that area; a Super Admin confirms before they're reassigned" },
+  { key: "crm-dayend", label: "My day: end-of-day summary", group: "CRM", app: "crm", paths: [], about: "Each agent's day (calls, leads worked, visits, deals) sent to their manager in the evening" },
   { key: "crm-myday", label: "My day", group: "CRM", app: "crm", paths: ["/crm/my-day"], about: "Each agent's list for today" },
   { key: "crm-followups", label: "Follow-ups", group: "CRM", app: "crm", paths: ["/crm/follow-ups"], about: "Follow-ups due and overdue" },
   { key: "crm-tasks", label: "Tasks & calendar", group: "CRM", app: "crm", paths: ["/crm/tasks"], about: "Tasks and the calendar" },
@@ -218,10 +224,20 @@ export type FeatureKey = (typeof FEATURES)[number]["key"];
 
 export const FEATURES_SETTING = "features.off";
 
+/** Features that start switched off until someone turns them on in Apps & features (not live yet). */
+export const DEFAULT_OFF = new Set<string>(["crm-sla"]);
+/** Every feature key the Apps & features page knew at its last save: a default-off feature not in it is still off. */
+export const FEATURES_SEEN_SETTING = "features.seen";
+
 export function disabledFeatures(): Promise<Set<string>> {
   return memo("setting:featuresOff", 60_000, async () => {
-    const row = await db.setting.findUnique({ where: { key: FEATURES_SETTING } });
-    try { return new Set<string>(row ? JSON.parse(row.value) : []); } catch { return new Set<string>(); }
+    const [row, seenRow] = await Promise.all([db.setting.findUnique({ where: { key: FEATURES_SETTING } }), db.setting.findUnique({ where: { key: FEATURES_SEEN_SETTING } })]);
+    let off: string[] = [], seen: string[] = [];
+    try { off = row ? JSON.parse(row.value) : []; } catch { /* bad JSON: nothing off */ }
+    try { seen = seenRow ? JSON.parse(seenRow.value) : []; } catch { /* none seen */ }
+    const set = new Set<string>(off);
+    for (const k of DEFAULT_OFF) if (!seen.includes(k)) set.add(k);
+    return set;
   });
 }
 

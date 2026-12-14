@@ -121,6 +121,8 @@ export const APPS: AppDef[] = [
             { href: "/reports/weekly", label: "Weekly & monthly", icon: "trending", module: "reports.crm" },
             { href: "/reports/agent-report", label: "Agent report", icon: "user", module: "reports.crm" },
             { href: "/reports/agents", label: "Agent performance", icon: "award", module: "reports.crm" },
+            { href: "/reports/sla", label: "Response time", icon: "timer", module: "reports.crm" },
+            { href: "/reports/sources", label: "Source ROI", icon: "chart", module: "reports.crm" },
             { href: "/reports/targets", label: "Targets", icon: "target", module: "crm.targets" },
             { href: "/reports/lost", label: "Lost reasons", icon: "ban", module: "reports.lost" },
             { href: "/reports/activity", label: "Activity feed", icon: "history", module: "reports.activity" },

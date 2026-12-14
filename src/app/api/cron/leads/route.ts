@@ -10,5 +10,6 @@ export async function GET(req: Request) {
   if (!secret || secret === "change-me" || key.length !== secret.length || !timingSafeEqual(Buffer.from(key), Buffer.from(secret))) {
     return new Response("Forbidden", { status: 403 });
   }
-  return Response.json(await runHoldRules());
+  const sla = await (await import("@/lib/lead-sla")).runSlaCheck().catch(() => 0);
+  return Response.json({ ...(await runHoldRules()), sla });
 }
