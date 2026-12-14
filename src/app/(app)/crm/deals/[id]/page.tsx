@@ -22,6 +22,8 @@ import { dealTypes } from "@/lib/deal-types";
 import { deleteDeal, setDealStage } from "../actions";
 import { cancelDeal, dealBackToLead, moveRetiredDeals } from "../extra-actions";
 import { DealDocsCard, DealMoneyCard } from "@/components/crm/deal-extras";
+import { DealHandoverCard, DealHealthCard, DealPapersCard, DealSplitCard } from "@/components/crm/deal-plus";
+import { dealHealth } from "@/lib/deal-health";
 import { ConfirmButton } from "@/components/confirm-button";
 import { APP_URL } from "@/lib/notify";
 import { disabledFeatures } from "@/lib/features";
@@ -39,6 +41,7 @@ export default async function DealPage({ params, searchParams }: { params: Promi
       stage: true, pipeline: { include: { stages: { where: { retired: false }, orderBy: { sortOrder: "asc" } } } }, contact: true, documents: { orderBy: { createdAt: "desc" } }, lead: true, owner: true, branch: true, source: true,
       units: { include: { unit: { include: { project: true, block: true, images: { orderBy: { sortOrder: "asc" }, take: 1 } } } } },
       paymentPlan: { include: { items: true } },
+      splits: { orderBy: { createdAt: "asc" } },
     },
   });
   if (!deal) notFound();
@@ -99,6 +102,8 @@ export default async function DealPage({ params, searchParams }: { params: Promi
   const cState = deal.agentPaidAt ? "paid" : deal.commissionReceivedAt ? "received" : "pending";
   const wa = deal.contact?.phoneKey?.replace(/^0/, "92");
   const off = await disabledFeatures();
+  const health = off.has("crm-dealhealth") ? null : dealHealth(deal);
+  const splitPeople = !off.has("crm-dealsplit") && canEdit && showValue ? await db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
   const refundHolders = (sp.cancel || sp.lost) && can(user, "finance", "create") ? await db.finAccount.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [];
 
   return (
@@ -212,6 +217,10 @@ export default async function DealPage({ params, searchParams }: { params: Promi
           </Card>
           <DealMoneyCard deal={deal} canEdit={canEdit} clientPage={!off.has("crm-dealclient")} showValue={showValue} editing={!!sp.money} appUrl={APP_URL()}
             plan={deal.paymentPlan && { total: deal.paymentPlan.total, paid: deal.paymentPlan.items.reduce((s, i) => s + i.paidAmount, 0), overdue: deal.paymentPlan.items.filter((i) => i.paidAmount < i.amount && i.dueDate < new Date(new Date().setHours(0, 0, 0, 0))).length }} />
+          {health && <DealHealthCard health={health} />}
+          {!off.has("crm-dealhandover") && deal.stage.kind === "won" && <DealHandoverCard dealId={id} handover={deal.handover} canEdit={canEdit} />}
+          {!off.has("crm-dealsplit") && showValue && <DealSplitCard dealId={id} splits={deal.splits} commission={commission} people={splitPeople} canEdit={canEdit} />}
+          {!off.has("crm-dealpapers") && <DealPapersCard dealId={id} />}
           {!off.has("crm-dealdocs") && <DealDocsCard dealId={id} pipelineName={deal.pipeline.name} docs={deal.documents} canEdit={canEdit} />}
           <Card className="p-5">
             <h2 className="mb-2 text-sm font-medium">Commission form</h2>
