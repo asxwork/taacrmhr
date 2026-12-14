@@ -285,7 +285,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                 : <Link href={`${path}?edit=1`} scroll={false} className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink/80 hover:bg-canvas hover:text-ink"><Pencil className="size-3" /> Edit</Link>)}
             </div>
             {editing ? (
-              <LeadForm canConfigure={can(user, "settings.company", "edit")} custom={await customInputs(user, lead.customData)} lead={formLead} locked={{ phone: pm !== "full", email: em !== "full", budget: bm !== "full" }} sources={sources} projects={projects} units={editing ? await unitOptions(user) : []} owners={owners} developers={await (await import("@/lib/inventory")).developerNames()} currentUserId={user.id} cancelHref={path} />
+              <LeadForm canConfigure={can(user, "settings.company", "edit")} custom={await customInputs(user, lead.customData)} lead={formLead} locked={{ phone: pm !== "full", email: em !== "full", budget: bm !== "full" }} sources={sources} projects={projects} units={editing ? await unitOptions(user) : []} owners={owners} developers={await (await import("@/lib/inventory")).developerNames()} {...await (await import("@/lib/lead-pick-lists")).leadPickLists()} currentUserId={user.id} cancelHref={path} />
             ) : (
               <div className="space-y-5">
                 {/* Lead score: why, and what would make it hotter */}

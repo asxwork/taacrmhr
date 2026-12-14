@@ -31,7 +31,12 @@ export function LeadForm({
   canConfigure = false,
   prefill,
   developers = [],
+  campaigns = [],
+  csrAgents = [],
 }: {
+  /** Campaign names (calling campaigns and campaigns already on leads) and CSR agents, for their fields' lists. */
+  campaigns?: string[];
+  csrAgents?: string[];
   /** Developer names for the Developer field's list (Inventory → Developers); any other can be typed. */
   developers?: string[];
   /** New lead started from somewhere else (e.g. a site visit): name, phone and the visit to link. */
@@ -107,10 +112,12 @@ export function LeadForm({
         </Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Campaign">
-            <input name="campaign" defaultValue={lead?.campaign ?? ""} className="input" />
+            <input name="campaign" list="lead-campaigns" defaultValue={lead?.campaign ?? ""} className="input" placeholder="Pick or type" autoComplete="off" />
+            <datalist id="lead-campaigns">{campaigns.map((c) => <option key={c} value={c} />)}</datalist>
           </Field>
           <Field label="CSR agent" hint="Calling-team leads: who sent it">
-            <input name="csrAgent" defaultValue={lead?.csrAgent ?? ""} className="input" />
+            <input name="csrAgent" list="lead-csr-agents" defaultValue={lead?.csrAgent ?? ""} className="input" placeholder="Pick or type" autoComplete="off" />
+            <datalist id="lead-csr-agents">{csrAgents.map((c) => <option key={c} value={c} />)}</datalist>
           </Field>
         </div>
         <CustomFieldInputs fields={custom.filter((f) => f.section === "source")} />
