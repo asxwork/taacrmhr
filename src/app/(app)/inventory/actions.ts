@@ -215,7 +215,7 @@ async function addPhotos(files: File[], dir: string, existing: number, create: (
   if (existing + files.length > MAX_PHOTOS) return { error: `Up to ${MAX_PHOTOS} photos; there's room for ${Math.max(0, MAX_PHOTOS - existing)} more.` };
   let order = existing;
   for (const file of files) {
-    const res = await saveImage(file, dir);
+    const res = await saveImage(file, dir, 20_000_000);
     if ("error" in res) return { error: res.error };
     await create(res.path, order++);
   }

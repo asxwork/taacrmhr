@@ -432,7 +432,10 @@ model Deal {
   refundEntryId     String?
   /// Client's own page (/d/<token>, no login): payment schedule and what's paid.
   clientToken       String?
+  /// Handover checklist after closing (JSON: step key → { done, by, at }); see lib/deal-health.ts.
+  handover          String? @db.Text // @text
   documents         DealDocument[]
+  splits            DealSplit[]
   activities     Activity[]
   units          DealUnit[]
   paymentPlan    PaymentPlan?
@@ -3283,6 +3286,22 @@ model DealDocument {
   size         Int?
   uploadedById String?
   createdAt    DateTime @default(now())
+
+  @@index([dealId])
+}
+
+/// Who shares a deal's commission (agents, CSR, partner): a % of the commission or a fixed amount, and when paid.
+model DealSplit {
+  id        String    @id @default(cuid())
+  dealId    String
+  deal      Deal      @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  userId    String?
+  name      String
+  role      String    @default("agent") // agent | csr | partner | other
+  pct       Float?
+  amount    Float?
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
 
   @@index([dealId])
 }

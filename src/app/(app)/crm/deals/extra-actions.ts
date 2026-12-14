@@ -146,3 +146,56 @@ export async function dealBackToLead(fd: FormData) {
   revalidatePath("/crm/deals");
   if (str(fd, "from") === "deal") redirect(deal.leadId ? `/crm/leads/${deal.leadId}` : "/crm/deals");
 }
+
+/** Handover checklist: tick / untick one step (who and when are kept). */
+export async function toggleHandover(fd: FormData) {
+  const user = await requirePermission("crm.deals", "edit");
+  const deal = await editableDealFor(user, str(fd, "dealId"));
+  if (!deal) return;
+  const { HANDOVER_STEPS, readHandover } = await import("@/lib/deal-health");
+  const key = str(fd, "step");
+  const step = HANDOVER_STEPS.find(([k]) => k === key);
+  if (!step) return;
+  const full = await db.deal.findUnique({ where: { id: deal.id }, select: { handover: true } });
+  const h = readHandover(full?.handover);
+  const done = !h[step[0]]?.done;
+  h[step[0]] = done ? { done: true, by: user.name, at: new Date().toISOString() } : { done: false };
+  await db.deal.update({ where: { id: deal.id }, data: { handover: JSON.stringify(h) } });
+  await logSystem({ dealId: deal.id }, `Handover: ${step[1]} ${done ? "done" : "not done"}`, user.id);
+  back(deal.id);
+}
+
+/** Commission split: add a person's share (a user or a typed name; % of the commission or an amount). */
+export async function addDealSplit(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requirePermission("crm.deals", "edit");
+  const deal = await editableDealFor(user, str(fd, "dealId"));
+  if (!deal) return { error: "You can't edit this deal." };
+  const userId = str(fd, "userId") || null;
+  const person = userId ? await db.user.findUnique({ where: { id: userId }, select: { name: true } }) : null;
+  const name = (person?.name ?? str(fd, "name")).slice(0, 120);
+  if (!name) return { error: "Pick a person or type a name." };
+  const pctRaw = str(fd, "pct").replace("%", "");
+  const pct = pctRaw ? Number(pctRaw) : null;
+  if (pct !== null && (!Number.isFinite(pct) || pct <= 0 || pct > 100)) return { error: "The share is a % between 0 and 100." };
+  const amount = pct === null ? parseAmount(str(fd, "amount")) : null;
+  if (pct === null && !amount) return { error: "Give a % of the commission or an amount." };
+  const others = await db.dealSplit.aggregate({ where: { dealId: deal.id }, _sum: { pct: true } });
+  if (pct !== null && (others._sum.pct ?? 0) + pct > 100) return { error: `The shares would add up to more than 100% (${(others._sum.pct ?? 0) + pct}%).` };
+  const role = ["agent", "csr", "partner", "other"].includes(str(fd, "role")) ? str(fd, "role") : "agent";
+  await db.dealSplit.create({ data: { dealId: deal.id, userId, name, role, pct, amount } });
+  await logSystem({ dealId: deal.id }, `Commission share added: ${name} ${pct !== null ? `${pct}%` : fmtPKR(amount)}`, user.id);
+  back(deal.id);
+  return { ok: true, message: `${name} added.` };
+}
+
+/** Commission split: mark a share paid / not paid, or remove it. */
+export async function updateDealSplit(fd: FormData) {
+  const user = await requirePermission("crm.deals", "edit");
+  const split = await db.dealSplit.findUnique({ where: { id: str(fd, "id") } });
+  if (!split || !(await editableDealFor(user, split.dealId))) return;
+  const op = str(fd, "op");
+  if (op === "delete") await db.dealSplit.delete({ where: { id: split.id } });
+  else await db.dealSplit.update({ where: { id: split.id }, data: { paidAt: split.paidAt ? null : new Date() } });
+  await logSystem({ dealId: split.dealId }, `Commission share ${op === "delete" ? "removed" : split.paidAt ? "marked not paid" : "marked paid"}: ${split.name}`, user.id);
+  back(split.dealId);
+}

@@ -11,7 +11,7 @@ export async function addProjectFiles(projectId: string, kindIn: string, files: 
   const label = PROJECT_FILE_KINDS.find((k) => k.value === kind)!.label;
   const ids: string[] = [];
   for (const file of files.slice(0, 10)) {
-    const res = await saveUpload(file, `projects/${projectId}/files`, { maxBytes: 30_000_000, allowPdf: true });
+    const res = await saveUpload(file, `projects/${projectId}/files`, { maxBytes: 120_000_000, allowPdf: true });
     if ("error" in res) return { error: `${file.name}: ${res.error}` };
     const f = await db.projectFile.create({ data: { projectId, kind, title: (files.length === 1 && title) || file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 120) || label, path: res.path, size: res.size, uploadedById: userId } });
     ids.push(f.id);

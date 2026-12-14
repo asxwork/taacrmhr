@@ -19,7 +19,10 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     // Photo uploads and CSV imports go through server actions (default limit is 1 MB).
-    serverActions: { bodySizeLimit: "30mb" },
+    serverActions: { bodySizeLimit: "150mb" },
+    // The middleware (sign-in check) reads each request first and only passed on 10 MB: bigger uploads (brochures,
+    // several photos) arrived cut off and failed with "Unexpected end of form".
+    middlewareClientMaxBodySize: "150mb",
     // Shared hosting (Hostinger) caps threads per account; parallel build workers exhaust it.
     cpus: 1,
     // "Create" buttons prefetch their screen in the background; keep that copy at most a minute.

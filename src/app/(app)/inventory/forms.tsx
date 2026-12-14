@@ -1,4 +1,5 @@
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { ShrinkPhotos } from "@/components/shrink-photos";
 import { Field } from "@/components/ui";
 import { FormBody, FormSection, LiveSummary, SaveBar } from "@/components/form-kit";
 import { COMMON_AMENITIES, FREQUENCIES, KNOWN_AREAS, LISTING_TYPES, PROJECT_PROPERTY_TYPES, SIZE_UNITS, UNIT_TYPES, csv, lines } from "@/lib/inventory-shared";
@@ -136,7 +137,7 @@ export async function UnitForm({
         <FormSection n={n++} title={unit ? "Map & notes" : "Photos, map & notes"} optional>
           {!unit && (
             <Field label="Photos" hint="Up to 12. The first one is the cover; add more later from the unit page.">
-              <input name="photos" type="file" multiple accept="image/jpeg,image/png,image/webp" className={fileCls} />
+              <ShrinkPhotos><input name="photos" type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif" className={fileCls} /></ShrinkPhotos>
             </Field>
           )}
           <div className="grid grid-cols-2 gap-3">
@@ -294,7 +295,7 @@ export function ProjectForm({ project, cancelHref, developers = [], savedDesigns
       {!project && (
         <FormSection n={7} title="Photos" hint="You can add more later on the project page.">
           <Field label="Photos" hint="Up to 12 (JPG, PNG, WebP). The first one is the cover on project cards.">
-            <input name="photos" type="file" multiple accept="image/jpeg,image/png,image/webp" className={fileCls} />
+            <ShrinkPhotos><input name="photos" type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif" className={fileCls} /></ShrinkPhotos>
           </Field>
         </FormSection>
       )}
