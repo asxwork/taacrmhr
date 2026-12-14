@@ -26,5 +26,6 @@ export async function POST(req: Request) {
     },
   });
   if (callId) await linkRecording(callId, user.id);
+  if (direction === "in" && !b.answered) await (await import("@/lib/missed-call")).missedCallFollowUp(phone, user.id).catch((e) => console.error("Missed call follow-up failed:", e));
   return Response.json({ ok: true });
 }

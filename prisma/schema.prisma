@@ -3290,6 +3290,25 @@ model DealDocument {
   @@index([dealId])
 }
 
+/// Calls → Quality: a supervisor's score of one call (1–5 on each point), to coach agents.
+model CallReview {
+  id         String   @id @default(cuid())
+  logId      String
+  agentId    String
+  reviewerId String
+  greeting   Int
+  needs      Int
+  product    Int
+  nextStep   Int
+  /// Average of the four points × 20 (0–100).
+  score      Int
+  note       String?  @db.Text // @text
+  createdAt  DateTime @default(now())
+
+  @@index([agentId, createdAt])
+  @@index([logId])
+}
+
 /// Who shares a deal's commission (agents, CSR, partner): a % of the commission or a fixed amount, and when paid.
 model DealSplit {
   id        String    @id @default(cuid())

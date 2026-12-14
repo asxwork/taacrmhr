@@ -25,7 +25,7 @@ const mmss = (s: number) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStar
 export default async function CallReports({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; tab?: string; agent?: string; campaign?: string }> }) {
   const viewer = await requirePermission("calls");
   const sp = await searchParams;
-  const tab = sp.tab === "daily" ? "daily" : sp.tab === "agents" ? "agents" : "overview";
+  const tab = sp.tab === "daily" ? "daily" : sp.tab === "agents" ? "agents" : sp.tab === "numbers" ? "numbers" : "overview";
   // Agents see only their own numbers; supervisors see everyone (lib/calls isCallSupervisor).
   const supervisor = isCallSupervisor(viewer);
   // Agents don't get the reports section: their own day report is on the dialer (and here).
@@ -72,13 +72,17 @@ export default async function CallReports({ searchParams }: { searchParams: Prom
         </form>
       )}
       <div className="mb-5 flex w-fit rounded-lg bg-black/5 p-0.5">
-        {([["overview", "Overview"], ["agents", "Agents (detailed)"], ["daily", "Daily reports"]] as const).map(([t, l]) => (
+        {([["overview", "Overview"], ["agents", "Agents (detailed)"], ["daily", "Daily reports"], ["numbers", "Number quality"]] as const).map(([t, l]) => (
           <Link key={t} href={tabLink(t)} className={cn("rounded-md px-3 py-1.5 text-sm", t === tab ? "bg-surface font-medium shadow-xs" : "text-muted")}>{l}</Link>
         ))}
       </div>
     </>
   );
 
+  if (tab === "numbers") {
+    const { NumberQuality } = await import("./number-quality");
+    return <>{header}<NumberQuality /></>;
+  }
   if (tab === "daily") {
     const reports = await db.callDailyReport.findMany({
       where: { date: { gte: range.from, lte: range.to }, ...(sp.agent && (!only || only.includes(sp.agent)) ? { agentId: sp.agent } : only ? { agentId: { in: only } } : {}) },
