@@ -128,6 +128,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {isTestSite() && (
           <div className="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-x-3 bg-fuchsia-700 px-4 py-1.5 text-center text-sm font-medium text-white print:hidden">
             TEST SITE · newest changes · nothing here touches the real AMS
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             {user.isSuperAdmin && <a href="/settings/test-site" className="rounded-md bg-white/15 px-2.5 py-0.5 text-xs font-semibold hover:bg-white/25">Copy live data</a>}
           </div>
         )}
