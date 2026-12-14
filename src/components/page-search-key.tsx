@@ -22,6 +22,8 @@ export function PageSearchKey() {
   useEffect(() => {
     // Show the shortcut in the box (after the page has rendered).
     const t = setTimeout(() => {
+      // Phones and tablets have no keyboard shortcut to show.
+      if (!window.matchMedia("(pointer: fine)").matches) return;
       const el = pageSearch();
       const hint = isMac() ? "⌘K" : "Ctrl K";
       if (el && !el.placeholder.includes(hint)) el.placeholder = `${el.placeholder || "Search"}  (${hint})`;

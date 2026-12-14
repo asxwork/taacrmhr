@@ -79,7 +79,7 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: st
         {/* Phones: the description is hidden to bring the content up (the ? in the top bar explains the page). */}
         {description && <p className="mt-1.5 hidden text-sm text-muted sm:block">{description}</p>}
       </div>
-      {actions && <div className="page-actions flex max-w-full items-center gap-2 max-sm:w-full max-sm:overflow-x-auto max-sm:pb-0.5 max-sm:[scrollbar-width:none] sm:flex-wrap">{actions}</div>}
+      {actions && <div className="page-actions flex max-w-full flex-wrap items-center gap-2 max-sm:w-full">{actions}</div>}
     </div>
   );
 }
