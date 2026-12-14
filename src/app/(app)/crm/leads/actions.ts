@@ -96,12 +96,13 @@ export async function saveLead(_: FormState, fd: FormData): Promise<FormState> {
     ...(!lockPhone && { phone: phone || null, phoneKey: key, phone2: phones ? phones[1]?.value ?? null : str(fd, "phone2") || null }),
     ...(phones && { phones: phones.length ? JSON.stringify(phones) : null }),
     ...(emails && { emails: emails.length ? JSON.stringify(emails) : null }),
-    sourceId: str(fd, "sourceId") || null, campaign: str(fd, "campaign") || null, sourceInfo: str(fd, "sourceInfo") || null,
+    sourceId: str(fd, "sourceId") || null, campaign: str(fd, "campaign") || null, ...(fd.has("csrAgent") && { csrAgent: str(fd, "csrAgent").slice(0, 120) || null }), sourceInfo: str(fd, "sourceInfo") || null,
     // "Other": a project typed in that isn't in the Inventory list.
     projectId, projectName: !projectId && str(fd, "projectId") === "__other" ? str(fd, "projectName").slice(0, 190) || null : null,
     ...(fd.has("unitId") && { unitId: unit?.id ?? null }),
     interest: str(fd, "interest") || null, propertyType: str(fd, "propertyType") || null,
-    location: str(fd, "location") || null, budgetMin, budgetMax, notes: str(fd, "notes") || null,
+    ...(fd.has("developerName") && { developerName: str(fd, "developerName").slice(0, 120) || (projectId ? (await db.project.findUnique({ where: { id: projectId }, select: { developer: true } }))?.developer ?? null : null) }),
+    location: str(fd, "location") || null, ...(fd.has("sizeWanted") && { sizeWanted: str(fd, "sizeWanted").slice(0, 120) || null }), budgetMin, budgetMax, notes: str(fd, "notes") || null,
     ownerId, branchId: await ownerBranch(ownerId), customData: custom.json,
   };
 

@@ -9,11 +9,63 @@ export type GoalMetric = (typeof GOAL_METRICS)[number][0];
 export type Goal = { min: number; max: number | null };
 export type Goals = Partial<Record<GoalMetric, Goal>>;
 
-export async function goalsFor(agentIds: string[]): Promise<Map<string, Goals>> {
-  const rows = await db.callGoal.findMany({ where: { agentId: { in: agentIds } } });
+/**
+ * Targets are kept in CallGoal by "agentId": an agent's own id, "@c:<campaignId>" for a campaign's target (e.g. local
+ * numbers 250–300, international 550–600) and "@all" for everyone's default. An agent's target for a metric: their
+ * own, else the campaign they're calling today (or their open batch's), else the default.
+ */
+export const ALL_KEY = "@all";
+export const campaignKey = (id: string) => `@c:${id}`;
+export type GoalFrom = { kind: "own" | "campaign" | "all"; label: string };
+
+/** The targets saved under the given keys (agents, campaigns or "@all"), as saved — nothing filled in. */
+export async function savedGoals(keys: string[]): Promise<Map<string, Goals>> {
+  const rows = await db.callGoal.findMany({ where: { agentId: { in: keys } } });
   const out = new Map<string, Goals>();
   for (const r of rows) out.set(r.agentId, { ...(out.get(r.agentId) ?? {}), [r.metric]: { min: r.min, max: r.max } });
   return out;
+}
+
+/** The campaign each agent is working on: the one they called most today, else their newest open batch. */
+export async function agentCampaigns(agentIds: string[]) {
+  const out = new Map<string, { id: string; name: string }>();
+  if (!agentIds.length) return out;
+  const today = pkDay(new Date());
+  const [calls, batches] = await Promise.all([
+    db.callLog.groupBy({ by: ["agentId", "campaignId"], where: { agentId: { in: agentIds }, startedAt: { gte: today.start, lte: today.end }, campaignId: { not: null } }, _count: true }),
+    db.callBatch.findMany({ where: { assigneeId: { in: agentIds }, completedAt: null, campaign: { status: "active" } }, orderBy: { createdAt: "desc" }, select: { assigneeId: true, campaignId: true } }),
+  ]);
+  const pick = new Map<string, string>();
+  for (const c of [...calls].sort((a, b) => b._count - a._count)) if (!pick.has(c.agentId)) pick.set(c.agentId, c.campaignId!);
+  for (const b of batches) if (!pick.has(b.assigneeId!)) pick.set(b.assigneeId!, b.campaignId);
+  const names = new Map((await db.callCampaign.findMany({ where: { id: { in: [...new Set(pick.values())] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+  for (const [a, c] of pick) if (names.has(c)) out.set(a, { id: c, name: names.get(c)! });
+  return out;
+}
+
+/** Each agent's targets in force today, and where each one comes from. */
+export async function effectiveGoals(agentIds: string[]) {
+  const camps = await agentCampaigns(agentIds);
+  const saved = await savedGoals([...agentIds, ALL_KEY, ...[...camps.values()].map((c) => campaignKey(c.id))]);
+  const out = new Map<string, { goals: Goals; from: Partial<Record<GoalMetric, GoalFrom>>; campaign: { id: string; name: string } | null }>();
+  for (const id of agentIds) {
+    const camp = camps.get(id) ?? null;
+    const goals: Goals = {}, from: Partial<Record<GoalMetric, GoalFrom>> = {};
+    for (const [m] of GOAL_METRICS) {
+      const own = saved.get(id)?.[m], c = camp ? saved.get(campaignKey(camp.id))?.[m] : undefined, all = saved.get(ALL_KEY)?.[m];
+      if (own) { goals[m] = own; from[m] = { kind: "own", label: "Own target" }; }
+      else if (c) { goals[m] = c; from[m] = { kind: "campaign", label: `Campaign: ${camp!.name}` }; }
+      else if (all) { goals[m] = all; from[m] = { kind: "all", label: "Everyone's target" }; }
+    }
+    out.set(id, { goals, from, campaign: camp });
+  }
+  return out;
+}
+
+/** Each agent's targets in force today (own, else campaign, else everyone's). */
+export async function goalsFor(agentIds: string[]): Promise<Map<string, Goals>> {
+  const eff = await effectiveGoals(agentIds);
+  return new Map([...eff].map(([k, v]) => [k, v.goals]));
 }
 
 /** Calls made, connected and interested per agent per Karachi day, for the days given. */

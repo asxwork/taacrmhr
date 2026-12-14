@@ -126,13 +126,16 @@ export async function ingestLead(input: IncomingLead, origin: "webform" | "faceb
   const wanted = (input.source || via?.sourceName || (origin === "facebook" ? "Facebook" : "Website")).toLowerCase();
   const source = sources.find((s) => s.name.toLowerCase() === wanted) ?? sources.find((s) => s.name.toLowerCase() === (origin === "facebook" ? "facebook" : "website"));
   const budget = input.budget ? parseAmount(input.budget) : null;
-  const interest = ["buy", "rent", "invest", "sell"].includes((input.interest ?? "").toLowerCase()) ? input.interest!.toLowerCase() : null;
+  // What the form didn't say is read from the remarks (calling team's notes, the enquiry message).
+  const read = (await import("./lead-requirement")).readRequirement(input.sourceInfo, input.message);
+  const interest = ["buy", "rent", "invest", "sell"].includes((input.interest ?? "").toLowerCase()) ? input.interest!.toLowerCase() : read.interest;
 
   const lead = await db.lead.create({
     data: {
-      number: await nextNumber("lead"), name, phone: phone || null, phoneKey: key, email, sourceId: source?.id ?? null, campaign: clip(input.campaign) || null,
-      interest, propertyType: clip(input.propertyType) || null, location: clip(input.location) || null,
-      budgetMin: budget, budgetMax: budget, notes: input.message ? clip(input.message, 2000) : null,
+      number: await nextNumber("lead"), name, phone: phone || null, phoneKey: key, email, sourceId: source?.id ?? null, campaign: clip(input.campaign) || read.cc?.campaign || null,
+      csrAgent: read.cc?.agent ?? null, sizeWanted: read.size,
+      interest, propertyType: clip(input.propertyType) || read.propertyType, location: clip(input.location) || read.location,
+      budgetMin: budget ?? read.budgetMin, budgetMax: budget ?? read.budgetMax, notes: input.message ? clip(input.message, 2000) : null,
       sourceInfo: input.sourceInfo ? clip(input.sourceInfo, 2000) : null,
       statusId: status!.id, ownerId: owner?.id ?? null, branchId: owner?.branchId ?? null,
     },

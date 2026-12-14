@@ -19,7 +19,7 @@ export const projectShareText = (p: Pick<ProjectCardData, "name" | "location" | 
 export function ProjectCard({ p, share, className }: { p: ProjectCardData; share: string; className?: string }) {
   const href = `/inventory/projects/${p.id}`;
   return (
-    <div className={cn("group relative isolate flex aspect-[4/5] min-h-[22rem] flex-col overflow-hidden rounded-2xl bg-navy-950 text-white shadow-sm ring-1 ring-black/5", className)}>
+    <div className={cn("group relative isolate flex min-h-[22rem] w-full min-w-0 flex-col overflow-hidden rounded-2xl bg-navy-950 text-white shadow-sm ring-1 ring-black/5", className)}>
       <div className="absolute inset-0 -z-10">
         {p.cover ? <SafeImg src={fileUrl(p.cover, 800)} alt="" className="size-full object-cover transition duration-500 group-hover:scale-[1.03]" loading="lazy" /> : <PropertyArt type="building" />}
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/10" />

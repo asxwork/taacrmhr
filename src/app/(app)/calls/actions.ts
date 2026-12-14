@@ -581,7 +581,17 @@ export async function saveCallGoals(_: FormState, fd: FormData): Promise<FormSta
       saved++;
     }
   }
-  await audit(user.id, "update", "callGoal", null, `Saved daily call targets for ${ids.length} agent(s)`);
+  // Quick fill: "<key>|local" = 250–300 calls a day, "<key>|intl" = 550–600.
+  const preset = str(fd, "preset");
+  if (preset) {
+    const [key, kind] = preset.split("|");
+    const range = kind === "intl" ? { min: 550, max: 600 } : kind === "local" ? { min: 250, max: 300 } : null;
+    if (key && range && (key === "@all" || key.startsWith("@c:") || ids.includes(key))) {
+      await db.callGoal.upsert({ where: { agentId_metric: { agentId: key, metric: "calls" } }, update: { ...range, createdById: user.id }, create: { agentId: key, metric: "calls", ...range, createdById: user.id } });
+      saved++;
+    }
+  }
+  await audit(user.id, "update", "callGoal", null, `Saved daily call targets (${ids.filter((i) => !i.startsWith("@")).length} agent(s), campaigns and everyone's)`);
   revalidatePath("/calls/targets"); revalidatePath("/calls");
   return { ok: true, message: `Saved ${saved} target(s). Agents see theirs on the dialer straight away.` };
 }

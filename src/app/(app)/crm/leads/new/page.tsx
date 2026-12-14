@@ -22,7 +22,7 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
 
   return (
     <FormPage title="New lead" backHref="/crm/leads" backLabel="Leads">
-      <LeadForm custom={(await customInputs(user, null)).filter((f) => f.editable)} sources={sources} projects={projects} units={units} owners={owners} stages={stages} currentUserId={user.id} cancelHref="/crm/leads" prefill={{ name: sp.name?.slice(0, 120), phone: sp.phone?.slice(0, 30), visitId: sp.visit }} />
+      <LeadForm custom={(await customInputs(user, null)).filter((f) => f.editable)} sources={sources} projects={projects} units={units} owners={owners} stages={stages} developers={await (await import("@/lib/inventory")).developerNames()} currentUserId={user.id} cancelHref="/crm/leads" prefill={{ name: sp.name?.slice(0, 120), phone: sp.phone?.slice(0, 30), visitId: sp.visit }} />
     </FormPage>
   );
 }

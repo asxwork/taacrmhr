@@ -277,6 +277,12 @@ model Lead {
   location        String?
   budgetMin       Float?
   budgetMax       Float?
+  /// Plot / unit size the client wants, read from the remarks (e.g. "120 / 200 / 240 sq yd").
+  sizeWanted      String?
+  /// Calling-team leads: the CSR agent who sent it (read from "Calling team · campaign · agent").
+  csrAgent        String?
+  /// Developer the lead asked about (picked from Inventory → Developers or typed).
+  developerName   String?
   notes           String? @db.Text // @text
   statusId        String
   status          LeadStatus  @relation(fields: [statusId], references: [id])

@@ -1,3 +1,4 @@
+import { readRequirement } from "@/lib/lead-requirement";
 import { leadScoreParts, scoreLabel } from "@/lib/lead-score";
 import { ListLink } from "@/components/list-memory";
 import { LeadNav } from "@/components/crm/lead-nav";
@@ -102,6 +103,12 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   const budget = bm === "hidden" ? null : lead.budgetMin && lead.budgetMax && lead.budgetMin !== lead.budgetMax
     ? `${fmtPKR(lead.budgetMin)} – ${fmtPKR(lead.budgetMax, { prefix: false })}`
     : lead.budgetMax ?? lead.budgetMin ? fmtPKR(lead.budgetMax ?? lead.budgetMin) : null;
+  const devName = lead.developerName || lead.project?.developer || null;
+  const devLink = devName ? (await db.developer.findUnique({ where: { name: devName }, select: { id: true } }))?.id ?? null : null;
+  // Campaign, CSR agent and requirement read from the source info, shown where the lead's own fields are empty.
+  const read = readRequirement(lead.sourceInfo, lead.notes);
+  const fmtBudget = (min: number | null, max: number | null) => (min && max && min !== max ? `${fmtPKR(min)} – ${fmtPKR(max, { prefix: false })}` : fmtPKR(max ?? min));
+  const autoReq = (!lead.interest && !!read.interest) || (!lead.propertyType && !!read.propertyType) || (!lead.location && !!read.location) || (!lead.sizeWanted && !!read.size) || (!budget && !!(read.budgetMin || read.budgetMax));
 
   const iconBtn = "flex size-10 items-center justify-center rounded-lg border border-line bg-surface text-muted shadow-xs transition-colors hover:bg-canvas hover:text-ink";
   const tabLink = (t: string, label: string, count?: number) => (
@@ -278,7 +285,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                 : <Link href={`${path}?edit=1`} scroll={false} className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink/80 hover:bg-canvas hover:text-ink"><Pencil className="size-3" /> Edit</Link>)}
             </div>
             {editing ? (
-              <LeadForm canConfigure={can(user, "settings.company", "edit")} custom={await customInputs(user, lead.customData)} lead={formLead} locked={{ phone: pm !== "full", email: em !== "full", budget: bm !== "full" }} sources={sources} projects={projects} units={editing ? await unitOptions(user) : []} owners={owners} currentUserId={user.id} cancelHref={path} />
+              <LeadForm canConfigure={can(user, "settings.company", "edit")} custom={await customInputs(user, lead.customData)} lead={formLead} locked={{ phone: pm !== "full", email: em !== "full", budget: bm !== "full" }} sources={sources} projects={projects} units={editing ? await unitOptions(user) : []} owners={owners} developers={await (await import("@/lib/inventory")).developerNames()} currentUserId={user.id} cancelHref={path} />
             ) : (
               <div className="space-y-5">
                 {/* Lead score: why, and what would make it hotter */}
@@ -295,19 +302,39 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                   {customRows("lead")}
                 </Section>
                 <Section title="Where it came from">
-                  <Row label="Source">{lead.source?.name}</Row>
-                  <Row label="Source info">{lead.sourceInfo && <span className="whitespace-pre-line">{lead.sourceInfo}</span>}</Row>
-                  {lead.campaign && <Row label="Campaign">{lead.campaign}</Row>}
+                  <Row label="Source">{lead.source?.name && <span className="inline-flex rounded-md bg-navy-900/5 px-2 py-0.5 text-xs font-semibold text-navy-900">{lead.source.name}</span>}</Row>
+                  {(lead.campaign || read.cc?.campaign) && <Row label="Campaign">{lead.campaign || read.cc?.campaign}</Row>}
+                  {(lead.csrAgent || read.cc?.agent) && <Row label="CSR agent">{lead.csrAgent || read.cc?.agent}</Row>}
+                  {read.cc ? (read.remarks && (
+                    <div className="py-2">
+                      <p className="mb-1 text-xs text-muted">CSR remarks</p>
+                      <blockquote className="whitespace-pre-line rounded-lg border-l-2 border-gold-400 bg-canvas/70 px-3 py-2 text-sm leading-relaxed">{read.remarks}</blockquote>
+                    </div>
+                  )) : <Row label="Source info">{lead.sourceInfo && <span className="whitespace-pre-line">{lead.sourceInfo}</span>}</Row>}
                   {customRows("source")}
                 </Section>
-                <Section title="Requirement">
-                  <Row label="Property">{lead.unit && <Link href={`/inventory/units/${lead.unit.id}`} className="text-navy-900 hover:underline">{unitLabel(lead.unit)}</Link>}</Row>
-                  <Row label="Project">{lead.project ? <Link href={`/inventory/projects/${lead.project.id}`} className="text-navy-900 hover:underline">{lead.project.name}</Link> : lead.projectName}</Row>
-                  <Row label="Interest">{[INTERESTS.find((i) => i.value === lead.interest)?.label, lead.propertyType].filter(Boolean).join(" · ")}</Row>
-                  <Row label="Location">{lead.location}</Row>
-                  {bm !== "hidden" && <Row label="Budget">{budget}</Row>}
-                  {customRows("requirement")}
-                </Section>
+                <section>
+                  <h3 className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">Requirement{autoReq && <span className="normal-case tracking-normal text-[10px] font-normal text-muted" title="Read from the source info / remarks; edit the lead to change">✨ read from remarks</span>}</h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([
+                      ["Looking to", [INTERESTS.find((i) => i.value === (lead.interest || read.interest))?.label, lead.propertyType || read.propertyType].filter(Boolean).join(" · ")],
+                      ["Location", lead.location || read.location],
+                      ["Size", lead.sizeWanted || read.size],
+                      ...(bm !== "hidden" ? [["Budget", budget || (read.budgetMin || read.budgetMax ? fmtBudget(read.budgetMin, read.budgetMax) : null)] as [string, string | null]] : []),
+                    ] as [string, string | null | undefined][]).map(([k, v]) => (
+                      <div key={k} className={cn("rounded-lg border px-3 py-2", v ? "border-line bg-surface" : "border-dashed border-line/70")}>
+                        <div className="text-[11px] text-muted">{k}</div>
+                        <div className={cn("text-sm font-medium", !v && "text-muted/40")}>{v || "—"}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <dl className="mt-1 divide-y divide-line/60">
+                    {(lead.developerName || lead.project?.developer) && <Row label="Developer">{(() => { const d = lead.developerName || lead.project?.developer; return devLink ? <Link href={`/inventory/developers/${devLink}`} className="text-navy-900 hover:underline">{d}</Link> : d; })()}</Row>}
+                    {(lead.project || lead.projectName) && <Row label="Project">{lead.project ? <Link href={`/inventory/projects/${lead.project.id}`} className="text-navy-900 hover:underline">{lead.project.name}</Link> : lead.projectName}</Row>}
+                    {lead.unit && <Row label="Property"><Link href={`/inventory/units/${lead.unit.id}`} className="text-navy-900 hover:underline">{unitLabel(lead.unit)}</Link></Row>}
+                    {customRows("requirement")}
+                  </dl>
+                </section>
                 <Section title="More">
                   {customRows("more")}
                   <Row label="Responsible">{canEdit && owners.length > 1 ? <OwnerPicker leadId={lead.id} current={lead.owner ? { id: lead.owner.id, name: lead.owner.name } : null} people={owners.map((o) => ({ id: o.id, name: o.name }))} action={assignLeadOwner} /> : lead.owner?.name}</Row>

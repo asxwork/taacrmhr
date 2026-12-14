@@ -10,7 +10,7 @@ import { CustomFieldInputs, type CustomInput } from "@/components/crm/custom-fie
 type LeadValues = {
   id: string; name: string; phone: string | null; phone2: string | null; email: string | null; sourceId: string | null;
   sourceInfo: string | null; projectId: string | null; projectName?: string | null; unitId: string | null; phones: string | null; emails: string | null;
-  campaign: string | null; interest: string | null; propertyType: string | null; location: string | null;
+  campaign: string | null; csrAgent?: string | null; developerName?: string | null; sizeWanted?: string | null; interest: string | null; propertyType: string | null; location: string | null;
   budgetMin: number | null; budgetMax: number | null; notes: string | null; ownerId: string | null;
 };
 
@@ -30,7 +30,10 @@ export function LeadForm({
   custom = [],
   canConfigure = false,
   prefill,
+  developers = [],
 }: {
+  /** Developer names for the Developer field's list (Inventory → Developers); any other can be typed. */
+  developers?: string[];
   /** New lead started from somewhere else (e.g. a site visit): name, phone and the visit to link. */
   prefill?: { name?: string; phone?: string; visitId?: string };
   /** Settings access: show "+ Add field" / "Configure fields" (Settings → CRM → Lead fields). */
@@ -102,9 +105,14 @@ export function LeadForm({
         <Field label="Source information" hint="e.g. the Zameen ad title, Facebook form or referral name">
           <textarea name="sourceInfo" rows={2} defaultValue={lead?.sourceInfo ?? ""} className="input resize-y" />
         </Field>
-        <Field label="Campaign">
-          <input name="campaign" defaultValue={lead?.campaign ?? ""} className="input" />
-        </Field>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Campaign">
+            <input name="campaign" defaultValue={lead?.campaign ?? ""} className="input" />
+          </Field>
+          <Field label="CSR agent" hint="Calling-team leads: who sent it">
+            <input name="csrAgent" defaultValue={lead?.csrAgent ?? ""} className="input" />
+          </Field>
+        </div>
         <CustomFieldInputs fields={custom.filter((f) => f.section === "source")} />
       </FormSection>
 
@@ -114,6 +122,10 @@ export function LeadForm({
         </Field>
         <Field label="Project">
           <ProjectPicker projects={projects} projectId={lead?.projectId} projectName={lead?.projectName} />
+        </Field>
+        <Field label="Developer" hint="Pick from the list or type a new one. Left empty, it's taken from the project.">
+          <input name="developerName" list="lead-developers" defaultValue={lead?.developerName ?? ""} className="input" placeholder="e.g. Emaar, Bahria Town" autoComplete="off" />
+          <datalist id="lead-developers">{developers.map((d) => <option key={d} value={d} />)}</datalist>
         </Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Interest">
@@ -128,9 +140,14 @@ export function LeadForm({
             </select>
           </Field>
         </div>
-        <Field label="Preferred location">
-          <input name="location" defaultValue={lead?.location ?? ""} className="input" placeholder="e.g. DHA Phase 8" />
-        </Field>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Preferred location">
+            <input name="location" defaultValue={lead?.location ?? ""} className="input" placeholder="e.g. DHA Phase 8" />
+          </Field>
+          <Field label="Size">
+            <input name="sizeWanted" defaultValue={lead?.sizeWanted ?? ""} className="input" placeholder="e.g. 120 / 240 sq yd, 10 marla" />
+          </Field>
+        </div>
         {!locked.budget && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Budget from" hint="e.g. 1.5 cr, 45 lac">
             <input name="budgetMin" defaultValue={lead?.budgetMin ?? ""} className="input" />

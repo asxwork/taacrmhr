@@ -7,7 +7,7 @@ import { fileUrl } from "@/lib/files";
 import { DESIGN_KEYS, PROJECT_FILE_KINDS, lines, pkShort, projectStage } from "@/lib/inventory-shared";
 import { SafeImg } from "@/components/safe-img";
 import { PropertyArt } from "@/components/inventory/property-art";
-import { ProjectCard, projectShareText, type ProjectCardData } from "@/components/inventory/project-card";
+import { projectShareText, type ProjectCardData } from "@/components/inventory/project-card";
 import { readFile } from "node:fs/promises";
 import { resolveUpload } from "@/lib/files";
 import { pdfPageCount } from "@/lib/pdf-pages";
@@ -79,13 +79,32 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // Developer (logo + link), similar projects (same area or developer) and the units grouped by type / bedrooms.
   const [dev, similarRaw, logos, planFileCount] = await Promise.all([
     project.developer ? db.developer.findUnique({ where: { name: project.developer }, select: { id: true, name: true, logo: true } }) : null,
-    db.project.findMany({ where: { id: { not: id }, active: true, OR: [...(project.location ? [{ location: project.location }] : []), ...(project.developer ? [{ developer: project.developer }] : [])] }, include: { images: { orderBy: { sortOrder: "asc" }, take: 1 } }, take: 4 }),
+    // Candidates: same area, developer or city, or a launch price near this one; ranked below.
+    db.project.findMany({ where: { id: { not: id }, active: true, OR: [
+      ...(project.location ? [{ location: project.location }] : []), ...(project.developer ? [{ developer: project.developer }] : []), ...(project.city ? [{ city: project.city }] : []),
+      ...(project.launchPrice ? [{ launchPrice: { gte: project.launchPrice * 0.6, lte: project.launchPrice * 1.5 } }] : []),
+    ] }, include: { images: { orderBy: { sortOrder: "asc" }, take: 1 } }, take: 40 }),
     db.developer.findMany({ where: { logo: { not: null } }, select: { name: true, logo: true } }),
     db.projectFile.groupBy({ by: ["projectId"], where: { kind: "payment_plan" }, _count: true }),
   ]);
-  const similar = similarRaw.map((p) => {
+  // Why each one is similar, best matches first.
+  const nearPrice = (x: number | null) => !!(x && project.launchPrice && x >= project.launchPrice * 0.75 && x <= project.launchPrice * 1.33);
+  const typesOf = (t: string | null) => new Set((t ?? "").toLowerCase().split(/[,/·]+/).map((x) => x.trim()).filter(Boolean));
+  const myTypes = typesOf(project.propertyTypes);
+  const ranked = similarRaw.map((p) => {
+    const why: string[] = [];
+    if (project.location && p.location === project.location) why.push("Same area");
+    else if (project.city && p.city === project.city) why.push(`Also in ${p.city}`);
+    if (project.developer && p.developer === project.developer) why.push("Same developer");
+    if (nearPrice(p.launchPrice)) why.push("Similar price");
+    if (p.status === project.status) why.push(projectStage(p.status));
+    if ([...typesOf(p.propertyTypes)].some((t) => myTypes.has(t))) why.push("Same types");
+    const score = (why.includes("Same area") ? 4 : why.some((w) => w.startsWith("Also in")) ? 1 : 0) + (why.includes("Same developer") ? 3 : 0) + (why.includes("Similar price") ? 3 : 0) + (why.includes("Same types") ? 2 : 0) + (p.status === project.status ? 1 : 0);
+    return { p, why, score };
+  }).filter((r) => r.score >= 2).sort((a, b) => b.score - a.score).slice(0, 6);
+  const similar = ranked.map(({ p, why }) => {
     const data: ProjectCardData = { id: p.id, name: p.name, location: p.location, city: p.city, developer: p.developer, status: p.status, possession: p.possession, launchPrice: p.launchPrice, cover: p.images[0]?.path ?? null, logo: logos.find((l) => l.name === p.developer)?.logo ?? null, plans: (planFileCount.find((f) => f.projectId === p.id)?._count ?? 0) || (p.planDownPct != null ? 1 : 0), propertyTypes: p.propertyTypes };
-    return { data, share: projectShareText(data, p.summary) };
+    return { data, why, share: projectShareText(data, p.summary) };
   });
   const fromPrice = project.launchPrice ?? (units.filter((u) => u.status === "available" && u.price).map((u) => u.price!).sort((a, b) => a - b)[0] ?? null);
   const brochure = project.files.find((f) => f.kind === "brochure");
@@ -149,7 +168,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">
           {/* Title */}
           <div>
@@ -167,16 +186,16 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           </div>
 
           {/* At a glance */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
             {([
               [CalendarClock, "Delivery", project.possession ?? "—"],
-              [Wallet, "Payment plan", planLabel ? `${planLabel}${project.planInstallments ? ` · ${project.planInstallments} inst.` : ""}` : "—"],
+              [Wallet, "Payment plan", planLabel ? `${planLabel}${project.planInstallments ? ` · ${project.planInstallments} installments` : ""}` : "—"],
               [Home, "Types", project.propertyTypes || "—"],
               [Sparkles, "Amenities", amenities.length ? `${amenities.length} listed` : "—"],
             ] as const).map(([Icon, k, v]) => (
               <div key={k} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-line bg-surface p-3">
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-gold-400/15 text-gold-700"><Icon className="size-4" /></span>
-                <span className="min-w-0"><span className="block text-[11px] text-muted">{k}</span><span className="block truncate text-sm font-semibold">{v}</span></span>
+                <span className="min-w-0"><span className="block text-[11px] text-muted">{k}</span><span className="block break-words text-sm font-semibold leading-snug">{v}</span></span>
               </div>
             ))}
           </div>
@@ -196,18 +215,30 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           {(planLabel || planFiles.length > 0) && (
             <section>
               <H2>Payment plan</H2>
-              {planLabel && (
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  {([[project.planDownPct, "Down payment", "On booking"], [during, "During construction", project.planInstallments ? `${project.planInstallments} ${freq ?? ""} installments` : "Installments"], [project.planPossessionPct ?? 0, "On handover", project.possession ?? "At possession"]] as const).map(([pc, label, sub], i) => (
-                    <Card key={label} className="relative overflow-hidden p-4">
-                      <span className="absolute inset-x-0 top-0 h-1 bg-navy-900" style={{ opacity: 0.35 + i * 0.3 }} />
-                      <p className="text-2xl font-bold tabular-nums">{Math.round(pc ?? 0)}%</p>
-                      <p className="text-sm font-medium">{label}</p>
-                      <p className="text-xs text-muted">{sub}</p>
-                    </Card>
-                  ))}
-                </div>
-              )}
+              {planLabel && (() => {
+                const parts = ([[project.planDownPct ?? 0, "Down payment", "On booking", "bg-navy-900"], [during ?? 0, "During construction", project.planInstallments ? `${project.planInstallments} ${freq ?? ""} installments` : "Installments", "bg-amber-400"], [project.planPossessionPct ?? 0, "On handover", project.possession ?? "At possession", "bg-emerald-500"]] as const);
+                const price = fromPrice;
+                return (
+                  <Card className="p-4">
+                    <div className="mb-4 flex h-3 overflow-hidden rounded-full bg-black/5">{parts.map(([pc, l, , c]) => pc > 0 && <div key={l} className={c} style={{ width: `${pc}%` }} title={`${l} ${Math.round(pc)}%`} />)}</div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      {parts.map(([pc, label, sub, c], i) => {
+                        const amount = price ? (price * pc) / 100 : null;
+                        const each = i === 1 && amount && project.planInstallments ? amount / project.planInstallments : null;
+                        return (
+                          <div key={label} className="min-w-0 rounded-lg bg-canvas/60 p-3">
+                            <div className="flex items-center gap-2"><span className={cn("size-2.5 shrink-0 rounded-full", c)} /><span className="text-sm font-medium">{label}</span></div>
+                            <p className="mt-1 text-2xl font-bold tabular-nums">{Math.round(pc)}%</p>
+                            {amount ? <p className="text-sm tabular-nums">PKR {pkShort(amount)}{each ? <span className="block text-xs text-muted">PKR {pkShort(each)} each</span> : null}</p> : null}
+                            <p className="text-xs text-muted">{sub}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {price ? <p className="mt-3 text-xs text-muted">Amounts on the launch price of PKR {pkShort(price)}.</p> : null}
+                  </Card>
+                );
+              })()}
               {planFiles.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {planFiles.map((f) => <a key={f.id} href={fileUrl(f.path)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-canvas"><FileText className="size-4 text-muted" /> {f.title}</a>)}
@@ -267,7 +298,23 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           {similar.length > 0 && (
             <section>
               <H2>Similar projects</H2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{similar.map((c) => <ProjectCard key={c.data.id} p={c.data} share={c.share} className="min-h-[19rem]" />)}</div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {similar.map(({ data: c, why, share }) => (
+                  <div key={c.id} className="group relative flex gap-3 overflow-hidden rounded-xl border border-line bg-surface p-2.5 transition hover:shadow-md">
+                    <div className="relative h-24 w-28 shrink-0 overflow-hidden rounded-lg bg-canvas sm:h-28 sm:w-36">
+                      {c.cover ? <SafeImg src={fileUrl(c.cover, 400)} alt="" className="size-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" /> : <PropertyArt type="building" />}
+                      <span className="absolute left-1.5 top-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">{projectStage(c.status)}</span>
+                    </div>
+                    <div className="min-w-0 flex-1 py-0.5">
+                      <Link href={`/inventory/projects/${c.id}`} className="line-clamp-1 font-semibold after:absolute after:inset-0 after:content-['']">{c.name}</Link>
+                      <p className="truncate text-xs text-muted">{[c.developer, [c.location, c.city].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</p>
+                      <p className="mt-1 text-sm">{c.launchPrice ? <><span className="text-xs text-muted">From </span><b className="tabular-nums">PKR {pkShort(c.launchPrice)}</b></> : <span className="text-xs text-muted">Price on request</span>}{c.possession && <span className="text-xs text-muted"> · Delivery {c.possession}</span>}</p>
+                      <div className="mt-1.5 flex flex-wrap gap-1">{why.slice(0, 3).map((w) => <span key={w} className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">{w}</span>)}</div>
+                    </div>
+                    <a href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noreferrer" title="Share on WhatsApp" className="relative z-10 grid size-8 shrink-0 place-items-center self-start rounded-lg text-emerald-600 hover:bg-emerald-50"><MessageCircle className="size-4" /></a>
+                  </div>
+                ))}
+              </div>
             </section>
           )}
         </div>
