@@ -9,6 +9,8 @@ import { notFound } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
 import { ArrowLeft, ArrowRightLeft, ChevronDown, FileText, Mail, MessageCircle, Pencil, Phone, Trash2 } from "lucide-react";
 import { disabledFeatures } from "@/lib/features";
+import { startFollowUpPlan } from "../../activity-actions";
+import { CADENCES } from "@/lib/deal-health";
 import { db } from "@/lib/db";
 import { can, requirePermission, scopeWhere } from "@/lib/permissions";
 import { TIMELINE_INCLUDE, assignableUsers, editableActivityIds, fmtPKR, INTERESTS } from "@/lib/crm";
@@ -103,6 +105,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   const budget = bm === "hidden" ? null : lead.budgetMin && lead.budgetMax && lead.budgetMin !== lead.budgetMax
     ? `${fmtPKR(lead.budgetMin)} – ${fmtPKR(lead.budgetMax, { prefix: false })}`
     : lead.budgetMax ?? lead.budgetMin ? fmtPKR(lead.budgetMax ?? lead.budgetMin) : null;
+  const cadenceOff = (await disabledFeatures()).has("crm-cadence");
   const devName = lead.developerName || lead.project?.developer || null;
   const devLink = devName ? (await db.developer.findUnique({ where: { name: devName }, select: { id: true } }))?.id ?? null : null;
   // Campaign, CSR agent and requirement read from the source info, shown where the lead's own fields are empty.
@@ -295,6 +298,14 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                   {score.why.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{score.why.map((w) => <span key={w} className={cn("rounded px-1.5 py-0.5 text-[11px]", w.startsWith("-") ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800")}>{w}</span>)}</div>}
                   {score.tips.length > 0 && <p className="mt-1.5 text-[11px] text-muted"><b className="font-medium text-ink">To make it hotter:</b> {score.tips.join(" · ")}</p>}
                 </div>
+                {!cadenceOff && lead.status.kind === "open" && can(user, "crm.activities", "create") && (
+                  <ActionForm action={startFollowUpPlan} className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-line p-2.5">
+                    <input type="hidden" name="leadId" value={lead.id} />
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted">Follow-up plan</span>
+                    <select name="plan" className="input h-8 min-w-0 flex-1 text-sm" defaultValue="standard">{CADENCES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                    <SubmitButton variant="secondary" pendingText="…">Schedule</SubmitButton>
+                  </ActionForm>
+                )}
                 <Section title="Contact">
                   <Row label="Client name">{lead.name}</Row>
                   <Row label="Phone">{phoneItems.length > 0 && <ContactValues items={phoneItems} copy={pm === "full"} />}</Row>

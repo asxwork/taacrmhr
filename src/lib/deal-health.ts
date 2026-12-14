@@ -65,3 +65,10 @@ export function dealHealth(d: DealForHealth, now = new Date()) {
   const tone = score >= 80 ? ("green" as const) : score >= 55 ? ("amber" as const) : ("red" as const);
   return { score, tone, label: tone === "green" ? "Healthy" : tone === "amber" ? "Needs attention" : "At risk", reasons: reasons.sort((a, b) => b.weight - a.weight).map((r) => r.text) };
 }
+
+/** Follow-up plans for a lead: call on these days from today (Leads → Follow-up plan). */
+export const CADENCES = [
+  ["standard", "Standard: day 1, 3, 7, 14", [1, 3, 7, 14]],
+  ["fast", "Hot lead: today, day 1, 2, 4, 7", [0, 1, 2, 4, 7]],
+  ["slow", "Slow: day 3, 10, 30, 60", [3, 10, 30, 60]],
+] as const;

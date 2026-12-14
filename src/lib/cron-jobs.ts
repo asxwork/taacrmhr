@@ -36,6 +36,18 @@ export async function runDaily(forceWeekly = false) {
   })().catch((e) => console.error("Daily leads report failed:", e));
   // Deals: down payments and instalments due; inventory: listings not updated in 30 days.
   await (await import("./deal-reminders")).runDealReminders().catch((e) => console.error("Deal reminders failed:", e));
+  // 1st of the month: each sales agent and their manager get last month's scorecard PDF.
+  await (async () => {
+    if (new Date(Date.now() + 5 * 3_600_000).getUTCDate() !== 1) return;
+    if ((await (await import("./features")).disabledFeatures()).has("crm-scorecard")) return;
+    const sales = await (await import("./sales-people")).salesPeopleIds();
+    const people = await db.user.findMany({ where: { id: { in: [...sales] }, active: true }, select: { id: true, name: true, managerId: true } });
+    for (const p of people) {
+      const link = `/api/reports/scorecard?agent=${p.id}`;
+      await notify(p.id, "Your scorecard for last month is ready", { body: "Leads, calls, visits, deals and commission on one page.", link }).catch(() => {});
+      if (p.managerId) await notify(p.managerId, `${p.name}'s scorecard for last month`, { body: "One page: leads, speed, follow-ups, deals and commission.", link }).catch(() => {});
+    }
+  })().catch((e) => console.error("Scorecards failed:", e));
   // Scheduled reports (Settings → Scheduled reports): daily ones, Mondays the weekly ones, the 1st the monthly ones.
   await (await import("./scheduled-reports")).runScheduledReports().catch((e) => console.error("Scheduled reports failed:", e));
   // Zameen: the saved owners sheet applied again; a heads-up when nothing synced for 36 hours.

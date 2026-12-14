@@ -125,7 +125,7 @@ export default async function AgentReportPage({ searchParams }: { searchParams: 
   return (
     <>
       <PageHeader eyebrow="Agent report" title={agent?.name ?? "Agent"} description={[agent?.title, agent?.branch?.name, periodLabel].filter(Boolean).join(" · ")}
-        actions={<CopyReport target="report-snap" text={text} fileName={`Agent report ${agent?.name} ${format(from, "d MMM")}`} />} />
+        actions={<><a href={`/api/reports/scorecard?agent=${id}&month=${format(from, "yyyy-MM")}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas">Scorecard PDF</a><CopyReport target="report-snap" text={text} fileName={`Agent report ${agent?.name} ${format(from, "d MMM")}`} /></>} />
       {picker}
 
       <div id="report-snap">

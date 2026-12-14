@@ -87,3 +87,26 @@ async function recordEmail(ref: EntityRef) {
   if (ref.dealId) return (await db.deal.findUnique({ where: { id: ref.dealId }, select: { contact: { select: { email: true } } } }))?.contact?.email ?? null;
   return null;
 }
+
+/** Lead → Follow-up plan: schedules a call on each day of the plan (11 am Karachi), for the lead's agent. */
+export async function startFollowUpPlan(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requirePermission("crm.activities", "create");
+  const leadId = str(fd, "leadId");
+  if (!(await canAccessEntity(user, { leadId }, "edit"))) return { error: "You can't plan on this lead." };
+  const { CADENCES } = await import("@/lib/deal-health");
+  const plan = CADENCES.find(([k]) => k === str(fd, "plan"));
+  if (!plan) return { error: "Pick a plan." };
+  const lead = await db.lead.findUnique({ where: { id: leadId }, select: { ownerId: true, branchId: true, name: true } });
+  if (!lead) return { error: "Lead not found." };
+  // Days from today; at 11:00 Karachi (06:00 UTC), or in an hour when "today" has already passed 11.
+  const today = new Date(); today.setUTCHours(6, 0, 0, 0);
+  const steps = plan[2].map((d, i) => {
+    let at = new Date(+today + d * 86_400_000);
+    if (at < new Date()) at = new Date(Date.now() + 3_600_000);
+    return { type: "call", subject: `Follow-up ${i + 1} of ${plan[2].length}: call ${lead.name}`, dueAt: at, leadId, ownerId: lead.ownerId ?? user.id, branchId: lead.branchId, createdById: user.id };
+  });
+  await db.activity.createMany({ data: steps });
+  await audit(user.id, "create", "activity", leadId, `Follow-up plan "${plan[1]}" on ${lead.name}`);
+  revalidatePath(`/crm/leads/${leadId}`);
+  return { ok: true, message: `${steps.length} follow-up calls scheduled.` };
+}
