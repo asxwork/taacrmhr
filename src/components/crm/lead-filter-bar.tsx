@@ -18,7 +18,7 @@ export function LeadFilterBar({ filters, view, presets, options, onApply, busy }
   filters: LeadFilters;
   view?: string;
   presets: FilterPreset[];
-  options: { stages: Opt[]; sources: Opt[]; projects: Opt[]; owners: Opt[]; branches?: Opt[]; canShare?: boolean; customFields?: { id: string; label: string; kind: string; opts: string[] }[] };
+  options: { stages: Opt[]; sources: Opt[]; projects: Opt[]; owners: Opt[]; branches?: Opt[]; canShare?: boolean; csrAgents?: string[]; customFields?: { id: string; label: string; kind: string; opts: string[] }[] };
   /** Given: filters are handed to the caller (the in-place list) instead of navigating. */
   onApply?: (filters: LeadFilters) => void;
   busy?: boolean;
@@ -196,6 +196,7 @@ export function LeadFilterBar({ filters, view, presets, options, onApply, busy }
                 let input: React.ReactNode;
                 if (k === "interest") input = <Multi options={INTERESTS.map((i) => ({ id: i.value, name: i.label }))} value={draft.interest} onChange={(v) => set({ interest: v })} />;
                 else if (k === "ptype") input = <Multi options={PROPERTY_TYPES.map((t) => ({ id: t, name: t }))} value={draft.ptype} onChange={(v) => set({ ptype: v })} />;
+                else if (k === "csr") input = <Multi options={(options.csrAgents ?? []).map((n) => ({ id: n, name: n }))} value={draft.csr} onChange={(v) => set({ csr: v })} />;
                 else if (k === "cby") input = <Multi options={[{ id: "me", name: "Me" }, ...options.owners]} value={draft.cby} onChange={(v) => set({ cby: v })} />;
                 else if (k === "budget") input = <span className="grid grid-cols-2 gap-1.5"><input value={draft.bmin ?? ""} onChange={(e) => set({ bmin: e.target.value }, 500)} placeholder="From, e.g. 50 lac" className="input" /><input value={draft.bmax ?? ""} onChange={(e) => set({ bmax: e.target.value }, 500)} placeholder="To, e.g. 2 cr" className="input" /></span>;
                 else if (cfd && (cfd.kind === "select" || cfd.kind === "multiselect")) input = <select value={cf[cfd.id] ?? ""} onChange={(e) => setCf(cfd.id, e.target.value)} className="input"><option value="">Any</option>{cfd.opts.map((o) => <option key={o}>{o}</option>)}</select>;

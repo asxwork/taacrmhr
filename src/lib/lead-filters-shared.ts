@@ -3,7 +3,7 @@
 export const LEAD_FILTER_KEYS = ["q", "name", "project", "pname", "group", "stage", "phone", "owner", "source", "activity", "created", "cfrom", "cto", "modified", "mfrom", "mto", "stale", "reshuffled", "branch", "sort",
   // Extra fields added with "+ Add field": source information, campaign, e-mail, location, interest, property type,
   // budget from / to, created by, and the company's own lead fields (cf = "fieldId~value;fieldId~value").
-  "sinfo", "campaign", "email", "location", "interest", "ptype", "bmin", "bmax", "cby", "cf"] as const;
+  "sinfo", "campaign", "csr", "email", "location", "interest", "ptype", "bmin", "bmax", "cby", "cf"] as const;
 export type LeadFilters = Partial<Record<(typeof LEAD_FILTER_KEYS)[number], string>>;
 
 /** "" = every lead (the default). "all" is the old spelling of the same, still accepted in saved links. */
@@ -43,6 +43,6 @@ export function filterQuery(f: LeadFilters) {
 
 /** Fields that can be added to the filter panel ("+ Add field"). */
 export const EXTRA_FILTER_FIELDS = [
-  ["sinfo", "Source information"], ["campaign", "Campaign"], ["email", "E-mail"], ["location", "Location"],
+  ["sinfo", "Source information"], ["campaign", "Campaign"], ["csr", "CSR agent"], ["email", "E-mail"], ["location", "Location"],
   ["interest", "Interest"], ["ptype", "Property type"], ["budget", "Budget"], ["cby", "Created by"],
 ] as const;

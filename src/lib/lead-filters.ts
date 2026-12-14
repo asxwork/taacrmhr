@@ -80,6 +80,8 @@ export async function leadWhere(user: SessionUser, f: LeadFilters, statuses: { i
   const like = (v?: string) => v?.trim() || "";
   if (like(f.sinfo)) and.push({ sourceInfo: { contains: like(f.sinfo) } });
   if (like(f.campaign)) and.push({ campaign: { contains: like(f.campaign) } });
+  // CSR agent: one or more names picked from the list (comma-separated).
+  if (f.csr) { const names = f.csr.split(",").map((x) => x.trim()).filter(Boolean); if (names.length) and.push({ csrAgent: { in: names } }); }
   if (like(f.email)) and.push({ OR: [{ email: { contains: like(f.email) } }, { emails: { contains: like(f.email) } }] });
   if (like(f.location)) and.push({ location: { contains: like(f.location) } });
   if (list(f.interest).length) and.push({ interest: { in: list(f.interest) } });
