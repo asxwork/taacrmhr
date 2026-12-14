@@ -37,6 +37,7 @@ const ALIASES: Record<keyof IncomingLead, string[]> = {
   propertyType: ["property_type", "propertytype", "property", "category", "property_category", "listing_type"],
   location: ["location", "area", "city", "society", "address", "preferred_location"],
   budget: ["budget", "price", "amount", "demand", "budget_range"],
+  csrAgent: ["csr_agent", "csr", "agent_name", "caller", "called_by"],
 };
 
 /** Maps an incoming payload with any of the common field names to an IncomingLead. first_name + last_name are joined. */
@@ -75,6 +76,8 @@ async function nextAssignee(via?: IntakeVia) {
 export type IncomingLead = {
   name?: string; phone?: string; email?: string; source?: string; campaign?: string; message?: string;
   interest?: string; propertyType?: string; location?: string; budget?: string;
+  /** Calling-team leads: the CSR agent who sent it. */
+  csrAgent?: string;
   /** Where the lead came from and what was said there (e.g. the calling team's remarks): saved as Source information, not notes. */
   sourceInfo?: string;
 };
@@ -133,7 +136,7 @@ export async function ingestLead(input: IncomingLead, origin: "webform" | "faceb
   const lead = await db.lead.create({
     data: {
       number: await nextNumber("lead"), name, phone: phone || null, phoneKey: key, email, sourceId: source?.id ?? null, campaign: clip(input.campaign) || read.cc?.campaign || null,
-      csrAgent: read.cc?.agent ?? null, sizeWanted: read.size,
+      csrAgent: clip(input.csrAgent) || read.cc?.agent || null, sizeWanted: read.size,
       interest, propertyType: clip(input.propertyType) || read.propertyType, location: clip(input.location) || read.location,
       budgetMin: budget ?? read.budgetMin, budgetMax: budget ?? read.budgetMax, notes: input.message ? clip(input.message, 2000) : null,
       sourceInfo: input.sourceInfo ? clip(input.sourceInfo, 2000) : null,

@@ -115,7 +115,9 @@ export async function convertToLead(targetId: string, agentName: string, agentId
   if (!t) return { error: "Number not found." };
   if (t.leadId) return { ok: true as const, leadId: t.leadId };
   const res = await ingestLead(
-    { name: t.name ?? undefined, phone: t.phone, source: t.campaign.sourceName ?? undefined, campaign: t.campaign.name, sourceInfo: [`Calling team · ${t.campaign.name} · ${agentName}`, t.notes].filter(Boolean).join("\n") },
+    { name: t.name ?? undefined, phone: t.phone, source: t.campaign.sourceName ?? undefined, campaign: t.campaign.name, csrAgent: agentName,
+      // Source info is exactly what the CSR agent wrote; campaign and agent have their own fields.
+      sourceInfo: t.notes?.trim() || `Calling team · ${t.campaign.name} · ${agentName}` },
     "api",
     // A sales agent who sends a number to the CRM gets the lead themselves (sales campaigns, or a sales agent working
     // any campaign); CSR agents' leads go round the sales team.
