@@ -305,13 +305,8 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                   <Row label="Source">{lead.source?.name && <span className="inline-flex rounded-md bg-navy-900/5 px-2 py-0.5 text-xs font-semibold text-navy-900">{lead.source.name}</span>}</Row>
                   {(lead.campaign || read.cc?.campaign) && <Row label="Campaign">{lead.campaign || read.cc?.campaign}</Row>}
                   {(lead.csrAgent || read.cc?.agent) && <Row label="CSR agent">{lead.csrAgent || read.cc?.agent}</Row>}
-                  {/* Exactly what the CSR agent / the form wrote (an old "Calling team · …" first line is left out: it's in the fields above). */}
-                  {(read.cc ? read.remarks : lead.sourceInfo) && (
-                    <div className="py-2">
-                      <p className="mb-1 text-xs text-muted">Source info{(lead.csrAgent || read.cc) ? " (as the CSR agent wrote it)" : ""}</p>
-                      <blockquote className="whitespace-pre-line rounded-lg border-l-2 border-gold-400 bg-canvas/70 px-3 py-2 text-sm leading-relaxed">{read.cc ? read.remarks : lead.sourceInfo}</blockquote>
-                    </div>
-                  )}
+                  {/* Source info exactly as saved — never shortened or rewritten. */}
+                  <Row label="Source info">{lead.sourceInfo && <span className="whitespace-pre-line">{lead.sourceInfo}</span>}</Row>
                   {customRows("source")}
                 </Section>
                 <section>

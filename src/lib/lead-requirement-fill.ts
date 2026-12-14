@@ -3,7 +3,7 @@ import { readRequirement } from "./lead-requirement";
 
 /**
  * Once (start-up, Dec 2026): existing leads get their CSR agent, campaign and requirement read from the source
- * info, filling only fields that are empty; calling-team leads' source info keeps just what the CSR agent wrote. Returns how many leads were filled, or -1 when it already ran.
+ * info, filling only fields that are empty. Source info itself is never changed. Returns how many leads were filled, or -1 when it already ran.
  */
 export async function fillLeadRequirements() {
   const KEY = "leads.requirementFilled";
@@ -21,8 +21,6 @@ export async function fillLeadRequirements() {
       const data: Record<string, unknown> = {};
       if (!l.campaign && r.cc?.campaign) data.campaign = r.cc.campaign;
       if (!l.csrAgent && r.cc?.agent) data.csrAgent = r.cc.agent;
-      // Source info keeps only what the CSR agent wrote; the "Calling team · campaign · agent" line is in the fields now.
-      if (r.cc && r.remarks && (l.campaign || r.cc.campaign) && (l.csrAgent || r.cc.agent)) data.sourceInfo = r.remarks;
       if (!l.sizeWanted && r.size) data.sizeWanted = r.size;
       if (!l.interest && r.interest) data.interest = r.interest;
       if (!l.propertyType && r.propertyType) data.propertyType = r.propertyType;
