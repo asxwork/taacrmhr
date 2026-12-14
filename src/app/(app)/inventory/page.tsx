@@ -4,7 +4,7 @@ import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { subDays } from "date-fns";
-import { Bath, BedDouble, Building, Camera, ExternalLink, Eye, Flame, Globe, ImageOff, CopyX, LayoutGrid, List, MapPin, Pencil, Plus, Ruler, Search, SlidersHorizontal, Sparkles, Upload } from "lucide-react";
+import { Bath, BedDouble, Building, Camera, ExternalLink, Eye, Flame, Globe, ImageOff, CopyX, BarChart3, Map as MapIcon, LayoutGrid, List, MapPin, Pencil, Plus, Ruler, Search, SlidersHorizontal, Sparkles, Upload } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { can, scopeFor } from "@/lib/permissions";
@@ -23,7 +23,7 @@ import { PropertyArt } from "@/components/inventory/property-art";
 import { CardPhotos } from "@/components/inventory/card-photos";
 import { plainText } from "@/lib/listing-text";
 import { demoProjectsLoaded } from "@/lib/demo-projects";
-import { toggleDemoProjects } from "./actions";
+import { confirmStillAvailable, toggleDemoProjects } from "./actions";
 
 // Units with no Type of their own get one from their listing type.
 const KIND_FROM_LISTING: Record<string, string> = { "Off-plan": "project", Sale: "resale", Rental: "rental" };
@@ -110,6 +110,12 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             )}
             {tab === "listings" && (user.isSuperAdmin || (can(user, "inventory.units", "edit") && scopeFor(user, "inventory.units", "edit") === "all")) && (
               <LinkButton href="/inventory/duplicates" variant="secondary"><CopyX className="size-4" /> Duplicates</LinkButton>
+            )}
+            {tab === "listings" && (
+              <LinkButton href="/inventory/map" variant="secondary"><MapIcon className="size-4" /> Map</LinkButton>
+            )}
+            {tab === "projects" && (
+              <LinkButton href="/inventory/projects/stock" variant="secondary"><BarChart3 className="size-4" /> Stock board</LinkButton>
             )}
             {tab === "projects" && user.isSuperAdmin && (
               <form action={toggleDemoProjects}>
@@ -423,6 +429,13 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         {zameenN > 0 && <Link href={hrefWith("/inventory", {}, { src: "zameen" })} className="hover:text-ink"><b className="text-ink tabular-nums">{zameenN}</b> from Zameen</Link>}
         {staleN > 0 && <Link href={hrefWith("/inventory", keep, { stale: sp.stale ? undefined : "1", page: undefined })} className={cn("hover:text-ink", sp.stale && "font-medium text-amber-700")}><b className="text-amber-700 tabular-nums">{staleN}</b> need an update</Link>}
       </div>
+
+      {sp.stale && tab === "listings" && staleN > 0 && (
+        <form action={confirmStillAvailable} className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm">
+          <span className="flex-1">These listings haven&apos;t been updated in 30 days. Not confirmed within 7 days of the reminder, they go off market by themselves.</span>
+          <button className="rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700">Yes, my listings here are still available</button>
+        </form>
+      )}
 
       {tab === "units" && projectStock.size > 0 && (
         <div className="mb-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">

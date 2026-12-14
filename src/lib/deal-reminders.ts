@@ -32,9 +32,22 @@ export async function runDealReminders(now = new Date()) {
   const byOwner = new Map<string, string[]>();
   for (const u of stale) byOwner.set(u.ownerId!, [...(byOwner.get(u.ownerId!) ?? []), u.id]);
   for (const [owner, ids] of byOwner) {
-    await notify(owner, `${ids.length} listing${ids.length === 1 ? "" : "s"} not updated in 30 days — still available?`, { body: "Open each one and confirm it's available, update the price, or mark it sold / off market.", link: "/inventory?stale=1" }).catch(() => {});
+    await notify(owner, `${ids.length} listing${ids.length === 1 ? "" : "s"} not updated in 30 days — still available?`, { body: "Confirm they're still available, update the price, or mark them sold / off market. Not confirmed in 7 days = off market.", link: "/inventory?stale=1" }).catch(() => {});
     await db.unit.updateMany({ where: { id: { in: ids } }, data: { staleAskedAt: now } });
     sent++;
+  }
+  // Listing expiry: asked "still available?" 7+ days ago and nobody touched the listing since → off market.
+  if (!(await (await import("./features")).disabledFeatures()).has("inv-expiry")) {
+    const asked = await db.unit.findMany({ where: { status: "available", ownerId: { not: null }, staleAskedAt: { lt: new Date(+today - 7 * DAY) } }, select: { id: true, ownerId: true, updatedAt: true, staleAskedAt: true }, take: 2000 });
+    // The "asked" update itself moved updatedAt; anything later means someone confirmed or edited it.
+    const gone = asked.filter((u) => +u.updatedAt - +u.staleAskedAt! < 120_000);
+    const expired = new Map<string, string[]>();
+    for (const u of gone) expired.set(u.ownerId!, [...(expired.get(u.ownerId!) ?? []), u.id]);
+    for (const [owner, ids] of expired) {
+      await db.unit.updateMany({ where: { id: { in: ids } }, data: { status: "offmarket" } });
+      await notify(owner, `${ids.length} listing${ids.length === 1 ? "" : "s"} moved off market`, { body: "Nobody confirmed they were still available within 7 days. Set them back to Available if they are.", link: "/inventory?status=offmarket" }).catch(() => {});
+      sent++;
+    }
   }
   return sent;
 }

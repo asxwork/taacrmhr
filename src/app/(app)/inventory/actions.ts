@@ -323,3 +323,12 @@ export async function toggleDemoProjects(fd: FormData) {
   if ("ok" in res) await audit(user.id, fd.get("op") === "remove" ? "delete" : "create", "project", "demo", `${fd.get("op") === "remove" ? "Removed" : "Loaded"} ${res.projects} demo projects`);
   revalidatePath("/inventory", "layout");
 }
+
+
+/** Inventory → "need an update": the agent confirms in one click that their stale listings are still available. */
+export async function confirmStillAvailable() {
+  const user = await requireUser();
+  const r = await db.unit.updateMany({ where: { ownerId: user.id, status: "available", updatedAt: { lt: new Date(Date.now() - 30 * 86_400_000) } }, data: { staleAskedAt: null } });
+  await audit(user.id, "update", "unit", null, `Confirmed ${r.count} listing(s) still available`);
+  revalidatePath("/inventory", "layout");
+}
