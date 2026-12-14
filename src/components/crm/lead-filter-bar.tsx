@@ -176,6 +176,7 @@ export function LeadFilterBar({ filters, view, presets, options, onApply, busy }
               </F>
               <F label="Stage"><Multi options={options.stages} value={draft.stage} onChange={(v) => set({ stage: v })} /></F>
               <F label="Source"><Multi options={options.sources} value={draft.source} onChange={(v) => set({ source: v })} /></F>
+              {(options.csrAgents?.length ?? 0) > 0 && <F label="CSR agent"><Multi options={options.csrAgents!.map((n) => ({ id: n, name: n }))} value={draft.csr} onChange={(v) => set({ csr: v })} /></F>}
               <F label="Project"><Multi options={options.projects} value={draft.project} onChange={(v) => set({ project: v })} /></F>
               {(options.branches?.length ?? 0) > 1 && <F label="Branch"><Multi options={options.branches!} value={draft.branch} onChange={(v) => set({ branch: v })} /></F>}
               {options.owners.length > 1 && <F label="Responsible person"><Multi options={[{ id: "me", name: "Me" }, ...options.owners]} value={draft.owner} onChange={(v) => set({ owner: v })} /></F>}
@@ -196,7 +197,6 @@ export function LeadFilterBar({ filters, view, presets, options, onApply, busy }
                 let input: React.ReactNode;
                 if (k === "interest") input = <Multi options={INTERESTS.map((i) => ({ id: i.value, name: i.label }))} value={draft.interest} onChange={(v) => set({ interest: v })} />;
                 else if (k === "ptype") input = <Multi options={PROPERTY_TYPES.map((t) => ({ id: t, name: t }))} value={draft.ptype} onChange={(v) => set({ ptype: v })} />;
-                else if (k === "csr") input = <Multi options={(options.csrAgents ?? []).map((n) => ({ id: n, name: n }))} value={draft.csr} onChange={(v) => set({ csr: v })} />;
                 else if (k === "cby") input = <Multi options={[{ id: "me", name: "Me" }, ...options.owners]} value={draft.cby} onChange={(v) => set({ cby: v })} />;
                 else if (k === "budget") input = <span className="grid grid-cols-2 gap-1.5"><input value={draft.bmin ?? ""} onChange={(e) => set({ bmin: e.target.value }, 500)} placeholder="From, e.g. 50 lac" className="input" /><input value={draft.bmax ?? ""} onChange={(e) => set({ bmax: e.target.value }, 500)} placeholder="To, e.g. 2 cr" className="input" /></span>;
                 else if (cfd && (cfd.kind === "select" || cfd.kind === "multiselect")) input = <select value={cf[cfd.id] ?? ""} onChange={(e) => setCf(cfd.id, e.target.value)} className="input"><option value="">Any</option>{cfd.opts.map((o) => <option key={o}>{o}</option>)}</select>;

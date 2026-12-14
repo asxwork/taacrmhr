@@ -43,6 +43,6 @@ export function filterQuery(f: LeadFilters) {
 
 /** Fields that can be added to the filter panel ("+ Add field"). */
 export const EXTRA_FILTER_FIELDS = [
-  ["sinfo", "Source information"], ["campaign", "Campaign"], ["csr", "CSR agent"], ["email", "E-mail"], ["location", "Location"],
+  ["sinfo", "Source information"], ["campaign", "Campaign"], ["email", "E-mail"], ["location", "Location"],
   ["interest", "Interest"], ["ptype", "Property type"], ["budget", "Budget"], ["cby", "Created by"],
 ] as const;
