@@ -36,6 +36,15 @@ export async function runDaily(forceWeekly = false) {
   })().catch((e) => console.error("Daily leads report failed:", e));
   // Deals: down payments and instalments due; inventory: listings not updated in 30 days.
   await (await import("./deal-reminders")).runDealReminders().catch((e) => console.error("Deal reminders failed:", e));
+  // Morning: each sales agent's plan for the day.
+  await (await import("./day-summary")).sendMorningPlans().catch((e) => console.error("Morning plans failed:", e));
+  // Area assignment: Super Admins are told when leads are waiting for their approval.
+  await (async () => {
+    if ((await (await import("./features")).disabledFeatures()).has("crm-areaassign")) return;
+    const n = (await (await import("./area-assign")).areaSuggestions()).length;
+    if (!n) return;
+    for (const a of await db.user.findMany({ where: { isSuperAdmin: true, active: true }, select: { id: true } })) await notify(a.id, `${n} lead${n === 1 ? "" : "s"} could go to the agent who knows the area`, { body: "Approve or skip them.", link: "/crm/area-assign" }).catch(() => {});
+  })().catch((e) => console.error("Area suggestions failed:", e));
   // 1st of the month: each sales agent and their manager get last month's scorecard PDF.
   await (async () => {
     if (new Date(Date.now() + 5 * 3_600_000).getUTCDate() !== 1) return;
@@ -156,6 +165,8 @@ export async function runDueJobs() {
   if (Date.now() - +last("machines") > 10 * 60_000) await once("machines", runMachines);
   const lastDailyPk = new Date(+last("daily") + 5 * 3600_000).toISOString().slice(0, 10);
   if (lastDailyPk !== pkDay && pkHour >= 7) await once("daily", () => runDaily());
+  // Evening: each team's day to their manager (once a day, after 7 pm).
+  if (pkHour >= 19) await once("dayend", async () => { await (await import("./day-summary")).sendDaySummaries(); });
   // Data safety: new uploads copied to Google Drive every 15 minutes; a database copy on the server once a day.
   const fs = await db.setting.findUnique({ where: { key: "filesync.status" } });
   let fsAt = 0; try { fsAt = fs ? +new Date(JSON.parse(fs.value).at) : 0; } catch {}

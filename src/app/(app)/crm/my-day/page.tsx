@@ -57,6 +57,13 @@ export default async function MyDay() {
   const hot = allOpen.filter((l) => !l.activities.length).map((l) => ({ l, s: score(l, null) })).filter((x) => x.s.score >= 35).sort((a, b) => b.s.score - a.s.score).slice(0, 8);
   const noPlan = allOpen.filter((l) => !l.activities.length).length;
   const hour = Number(new Date(+now + 5 * 3_600_000).toISOString().slice(11, 13));
+  // Today's site visits in time order, with a Google Maps route through their addresses (lead location / listing).
+  const visitsToday = (await db.activity.findMany({ where: { ownerId: user.id, type: "visit", doneAt: null, dueAt: { gte: today, lt: tomorrow } }, orderBy: { dueAt: "asc" }, include: { lead: { select: { name: true, location: true, unit: { select: { address: true, area: true, lat: true, lng: true } }, project: { select: { name: true, location: true, city: true } } } } } }))
+    .map((v) => ({ ...v, place: v.lead?.unit?.lat && v.lead.unit.lng ? `${v.lead.unit.lat},${v.lead.unit.lng}` : v.lead?.unit?.address || (v.lead?.project ? [v.lead.project.name, v.lead.project.location, v.lead.project.city].filter(Boolean).join(", ") : v.lead?.location ? `${v.lead.location}, Karachi` : null) }));
+  const stops = visitsToday.map((v) => v.place).filter((p): p is string => !!p);
+  const routeUrl = stops.length ? `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(stops[stops.length - 1]!)}${stops.length > 1 ? `&waypoints=${encodeURIComponent(stops.slice(0, -1).join("|"))}` : ""}` : null;
+  const dayEndOff = (await (await import("@/lib/features")).disabledFeatures()).has("crm-dayend");
+  const myDay = await (await import("@/lib/day-summary")).agentDay(user.id);
   const firstName = emp?.firstName ?? emp?.fullName.split(" ")[0] ?? user.name.split(" ")[0];
 
   const Contact = ({ id, phone }: { id?: string; phone: string | null }) => phone && phoneMode !== "hidden" ? (
@@ -121,6 +128,22 @@ export default async function MyDay() {
           </Box>
         </div>
         <div className="space-y-6">
+          {visitsToday.length > 0 && (
+            <Box title="Today's visits" icon={MapPin} tone="bg-violet-50 text-violet-700" count={visitsToday.length}
+              action={routeUrl ? <a href={routeUrl} target="_blank" rel="noreferrer" className="rounded-md bg-navy-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-navy-800">Route in Google Maps</a> : undefined}>
+              <ol className="divide-y divide-line">{visitsToday.map((v, i) => (
+                <li key={v.id} className="flex items-center gap-3 px-4 py-2.5"><span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-semibold text-violet-700">{i + 1}</span><span className="min-w-0 flex-1"><span className="block truncate font-medium">{v.lead?.name ?? v.subject}</span><span className="block truncate text-xs text-muted">{format(v.dueAt!, "h:mm a")} · {v.place ?? "no address — add the location on the lead"}</span></span></li>
+              ))}</ol>
+            </Box>
+          )}
+          {!dayEndOff && hour >= 15 && (
+            <Box title="Your day so far" icon={CheckCircle2} tone="bg-emerald-50 text-emerald-700">
+              <dl className="grid grid-cols-3 gap-2 p-3 text-center">
+                {([["Calls", myDay.calls], ["Done", myDay.done], ["Moved", myDay.stages], ["Visits", myDay.visits], ["Deals", myDay.deals], ["Overdue", myDay.overdue]] as const).map(([k, v]) => <div key={k} className="rounded-lg bg-canvas/60 py-2"><dd className={cn("text-lg font-semibold tabular-nums", k === "Overdue" && v ? "text-red-600" : "")}>{v}</dd><dt className="text-[11px] text-muted">{k}</dt></div>)}
+              </dl>
+              <p className="px-4 pb-3 text-xs text-muted">Your manager gets this summary after 7 pm.</p>
+            </Box>
+          )}
           <Box title="New leads (24 h)" icon={Sparkles} tone="bg-emerald-50 text-emerald-700" count={newLeads.length} empty="No new leads assigned to you.">
             <ul className="divide-y divide-line">{newLeads.map((l) => (
               <li key={l.id} className="flex items-center gap-3 px-4 py-2.5"><span className="w-14 shrink-0 text-xs text-muted">{format(l.createdAt, "h:mm a")}</span><span className="min-w-0 flex-1"><Link href={`/crm/leads/${l.id}`} className="block truncate font-medium hover:underline">{l.name}</Link><span className="block truncate text-xs text-muted">{l.source?.name ?? "No source"} · {l.status.name}</span></span><Contact id={l.id} phone={l.phone} /></li>
