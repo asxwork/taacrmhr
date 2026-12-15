@@ -7,7 +7,7 @@ import Link from "@/components/link";
 import { fmtPhone, telHref } from "@/lib/crm-shared";
 import { notFound } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
-import { ArrowLeft, ArrowRightLeft, ChevronDown, FileText, Mail, MessageCircle, Pencil, Phone, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, CalendarClock, ChevronDown, FileText, Mail, MessageCircle, Pencil, Phone, Trash2 } from "lucide-react";
 import { disabledFeatures } from "@/lib/features";
 import { startFollowUpPlan } from "../../activity-actions";
 import { CADENCES } from "@/lib/deal-health";
@@ -299,11 +299,19 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                   {score.tips.length > 0 && <p className="mt-1.5 text-[11px] text-muted"><b className="font-medium text-ink">To make it hotter:</b> {score.tips.join(" · ")}</p>}
                 </div>
                 {!cadenceOff && lead.status.kind === "open" && can(user, "crm.activities", "create") && (
-                  <ActionForm action={startFollowUpPlan} className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-line p-2.5">
+                  <ActionForm action={startFollowUpPlan} review={false} className="rounded-xl border border-line bg-surface p-3">
                     <input type="hidden" name="leadId" value={lead.id} />
-                    <span className="text-xs font-semibold uppercase tracking-wider text-muted">Follow-up plan</span>
-                    <select name="plan" className="input h-8 min-w-0 flex-1 text-sm" defaultValue="standard">{CADENCES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-                    <SubmitButton variant="secondary" pendingText="…">Schedule</SubmitButton>
+                    <div className="mb-2 flex items-center gap-2"><span className="grid size-6 place-items-center rounded-md bg-navy-900/[0.07] text-navy-900"><CalendarClock className="size-3.5" /></span><span className="text-xs font-semibold uppercase tracking-wider text-muted">Follow-up plan</span></div>
+                    <div className="grid gap-1.5">
+                      {CADENCES.map(([k, l, days]) => (
+                        <label key={k} className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-line px-2.5 py-2 hover:bg-canvas has-[:checked]:border-navy-900 has-[:checked]:bg-navy-900/[0.04]">
+                          <input type="radio" name="plan" value={k} defaultChecked={k === "standard"} className="accent-navy-900" />
+                          <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{l.split(":")[0]}</span><span className="mt-0.5 flex flex-wrap gap-1">{days.map((d) => <span key={d} className="rounded bg-canvas px-1.5 text-[11px] tabular-nums text-muted">{d === 0 ? "Today" : `Day ${d}`}</span>)}</span></span>
+                          <span className="shrink-0 text-xs text-muted">{days.length} calls</span>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="mt-2.5 [&_button]:w-full"><SubmitButton variant="secondary" pendingText="Scheduling…">Schedule follow-ups</SubmitButton></div>
                   </ActionForm>
                 )}
                 <Section title="Contact">
