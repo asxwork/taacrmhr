@@ -30,12 +30,15 @@ export default async function FinanceReport({ params, searchParams }: { params: 
     db.finEntry.groupBy({ by: ["categoryId", "accountId"], where: companyExpense({ date: { gte: yFrom, lte: mTo } }), _sum: { amount: true } }),
     db.finEntry.aggregate({ where: companyExpense({ date: { gte: pFrom, lte: pTo } }), _sum: { amount: true } }),
     // Each expense listed (private holders' lines only for boss view; the category totals above still count them).
-    db.finEntry.findMany({ where: { AND: [companyExpense({ date: { gte: mFrom, lte: mTo } }), ...(privateHidden(user) ? [privateHidden(user)!] : [])] }, include: { account: true, proofs: { take: 1 } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] }),
+    db.finEntry.findMany({ where: { AND: [companyExpense({ date: { gte: mFrom, lte: mTo } }), ...(privateHidden(user) ? [privateHidden(user)!] : [])] }, include: { account: true, proofs: { take: 1 }, category: { select: { name: true, parent: { select: { name: true } } } } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] }),
     seePersonal ? db.finEntry.findMany({ where: { status: "approved", kind: "expense", personal: true, date: { gte: mFrom, lte: mTo } }, orderBy: { date: "asc" } }) : [],
     balances(mTo),
     db.setting.findUnique({ where: { key: "company.name" } }),
   ]);
   const holderName = new Map(holders.map((h) => [h.id, h.name]));
+  // Only the office petty cash (Bushra's): not branch cash, owner money, cards or Sir personal.
+  const petty0 = holders.filter((h) => h.active && h.kind === "petty" && !h.branch && !/personal/i.test(h.name));
+  const pettyCash = petty0.length ? petty0 : holders.filter((h) => h.active && /petty/i.test(h.name) && !/personal/i.test(h.name));
   const groups = categoryBreakdown(byCat, byCatYear, tree, holderName);
   const total = byCat.reduce((s, r) => s + (r._sum.amount ?? 0), 0);
   const yearTotal = byCatYear.reduce((s, r) => s + (r._sum.amount ?? 0), 0);
@@ -87,7 +90,8 @@ export default async function FinanceReport({ params, searchParams }: { params: 
           <table className="w-full"><thead className="bg-slate-50"><tr><th className={th}>Category</th><th className={`${th} text-right`}>{format(month, "MMM")}</th><th className={`${th} w-14 text-right`}>Share</th><th className={`${th} text-right`}>Year to date</th></tr></thead>
             <tbody>{groups.map((g, gi) => [
               <tr key={g.id} className="break-inside-avoid border-t border-slate-200 bg-white font-semibold"><td className={td}><span className="inline-flex items-center gap-2"><span className={"size-2.5 rounded-sm " + (g.now ? BAR[groups.filter((x) => x.now).indexOf(g) % BAR.length] : "bg-slate-200")} />{g.name}{g.byHolder && <span className="rounded bg-violet-50 px-1.5 text-[10px] font-medium text-violet-700">by who paid</span>}</span></td><td className={`${td} text-right tabular-nums`}>{pkr(g.now)}</td><td className={`${td} text-right text-slate-500`}>{pct(g.now)}%</td><td className={`${td} text-right tabular-nums`}>{pkr(g.year)}</td></tr>,
-              ...g.lines.map((l) => (
+              // Lines with nothing this month are left out (their money still counts in the year-to-date totals).
+              ...g.lines.filter((l) => l.now).map((l) => (
                 <tr key={`${gi}-${l.key}`} className={l.kind === "holder" ? "bg-violet-50/60 text-[12px] font-medium text-violet-900" : "text-[12px] text-slate-600"}>
                   <td className={`py-2 pr-3 ${l.kind === "holderSub" ? "pl-12" : "pl-8"} ${l.kind === "general" ? "italic" : ""}`}>{l.kind === "holderSub" && <span className="mr-1.5 text-slate-300">└</span>}{l.name}</td>
                   <td className={`${td} text-right tabular-nums`}>{pkr(l.now)}</td><td className={`${td} text-right text-slate-400`}>{l.kind === "holder" || l.kind === "sub" || l.kind === "general" ? `${pct(l.now)}%` : ""}</td><td className={`${td} text-right tabular-nums`}>{pkr(l.year)}</td>
@@ -103,15 +107,15 @@ export default async function FinanceReport({ params, searchParams }: { params: 
           {payers.map(([id, v]) => <div key={id} className="mb-2"><div className="flex justify-between text-[12px]"><span>{holderName.get(id) ?? "—"}</span><b className="tabular-nums">{pkr(v)}</b></div><div className="mt-1 h-1.5 rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#0f2a4a]" style={{ width: `${pct(v)}%` }} /></div></div>)}
           {byOffice.size > 1 && <div className="mt-3 border-t border-slate-100 pt-2 text-[12px]">{[...byOffice].map(([o, v]) => <div key={o} className="flex justify-between py-0.5"><span className="text-slate-500">{o}</span><span className="tabular-nums">{pkr(v)}</span></div>)}</div>}
         </div>
-        <div className={card + " p-4"}><h2 className="mb-2 text-sm font-semibold">Balances on {format(mTo, "d MMM")}</h2>
-          {holders.filter((h) => h.active).map((h) => <div key={h.id} className="flex justify-between border-b border-slate-100 py-1.5 text-[12px] last:border-0"><span>{h.name}</span><span className={"tabular-nums " + (h.kind !== "owner" && h.kind !== "card" && h.balance < 0 ? "text-red-600" : "")}>{h.kind === "owner" && h.balance < 0 ? `${pkr(-h.balance)} put in` : h.kind === "card" ? `${pkr(Math.max(0, -h.balance))} on card` : pkr(h.balance)}</span></div>)}
+        <div className={card + " p-4"}><h2 className="mb-2 text-sm font-semibold">Petty cash on {format(mTo, "d MMM")}</h2>
+          {pettyCash.map((h) => <div key={h.id} className="flex justify-between border-b border-slate-100 py-1.5 text-[12px] last:border-0"><span>{h.name}</span><span className={"tabular-nums " + (h.kind !== "owner" && h.kind !== "card" && h.balance < 0 ? "text-red-600" : "")}>{h.kind === "owner" && h.balance < 0 ? `${pkr(-h.balance)} put in` : h.kind === "card" ? `${pkr(Math.max(0, -h.balance))} on card` : pkr(h.balance)}</span></div>)}
         </div>
       </section>
 
       <section className="mb-6">
         <h2 className="mb-2 text-sm font-semibold">Biggest expenses</h2>
-        <div className={card + " overflow-hidden"}><table className="w-full"><thead className="bg-slate-50"><tr><th className={th}>Date</th><th className={th}>What</th><th className={th}>Paid by</th><th className={`${th} text-right`}>Amount</th><th className={`${th} text-center`}>Bill</th></tr></thead>
-          <tbody>{biggest.map((e) => <tr key={e.id} className="border-t border-slate-100"><td className={`${td} whitespace-nowrap text-slate-500`}>{format(e.date, "d MMM")}</td><td className={td}>{e.description}</td><td className={`${td} text-[11px] text-slate-500`}>{e.account.name}</td><td className={`${td} whitespace-nowrap text-right font-medium tabular-nums`}>{pkr(e.amount)}</td><td className={`${td} text-center`}>{e.receipt || e.proofs.length ? <span className="text-emerald-600">✓</span> : <span className="text-slate-300">—</span>}</td></tr>)}</tbody></table></div>
+        <div className={card + " overflow-hidden"}><table className="w-full"><thead className="bg-slate-50"><tr><th className={th}>Date</th><th className={th}>What</th><th className={th}>Category</th><th className={th}>Paid by</th><th className={`${th} text-right`}>Amount</th><th className={`${th} text-center`}>Bill</th></tr></thead>
+          <tbody>{biggest.map((e) => <tr key={e.id} className="border-t border-slate-100"><td className={`${td} whitespace-nowrap text-slate-500`}>{format(e.date, "d MMM")}</td><td className={td}>{e.description}</td><td className={`${td} text-[11px] text-slate-500`}>{e.category ? (e.category.parent ? <>{e.category.parent.name} › <span className="text-slate-700">{e.category.name}</span></> : e.category.name) : <span className="text-amber-700">No category</span>}</td><td className={`${td} text-[11px] text-slate-500`}>{e.account.name}</td><td className={`${td} whitespace-nowrap text-right font-medium tabular-nums`}>{pkr(e.amount)}</td><td className={`${td} text-center`}>{e.receipt || e.proofs.length ? <span className="text-emerald-600">✓</span> : <span className="text-slate-300">—</span>}</td></tr>)}</tbody></table></div>
       </section>
       {seePersonal && personal.length > 0 && (
         <section className="mb-6 break-before-page">

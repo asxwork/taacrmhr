@@ -15,6 +15,7 @@ export default async function CategoriesPage() {
   await ensureFinanceDefaults();
   const [tree, used] = await Promise.all([categoryTree(), db.finEntry.groupBy({ by: ["categoryId"], _count: true })]);
   const n = (id: string) => used.find((u) => u.categoryId === id)?._count ?? 0;
+  const all = tree.flatMap((c) => [{ id: c.id, label: c.name }, ...c.subs.map((x) => ({ id: x.id, label: `${c.name} › ${x.name}` }))]);
 
   const row = (c: { id: string; name: string; personal: boolean }, sub: boolean) => (
     <div key={c.id} className={`flex flex-wrap items-center gap-2 py-2 ${sub ? "pl-6" : ""}`}>
@@ -26,6 +27,13 @@ export default async function CategoriesPage() {
         <span className="text-xs text-muted">{n(c.id)} entries</span>
         <SubmitButton variant="secondary" className="h-8 px-3 text-xs">Save</SubmitButton>
       </ActionForm>
+      {n(c.id) > 0 && (
+        <ActionForm action={saveCategory} className="flex items-center gap-1 text-xs">
+          <input type="hidden" name="op" value="move" /><input type="hidden" name="id" value={c.id} />
+          <select name="to" required defaultValue="" aria-label={`Move ${c.name} entries to`} className="input h-8 w-36 py-0 text-xs"><option value="">Move entries to…</option>{all.filter((x) => x.id !== c.id).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+          <ConfirmButton message={`Move all ${n(c.id)} entries of ${c.name} to the chosen category?${sub ? " The empty sub-category is then removed." : ""}`} className="rounded-md px-2 py-1.5 text-xs font-medium text-navy-900 hover:bg-canvas">Move</ConfirmButton>
+        </ActionForm>
+      )}
       <ActionForm action={saveCategory} className="flex max-w-[14rem] flex-col items-end text-right text-xs">
         <input type="hidden" name="op" value="delete" /><input type="hidden" name="id" value={c.id} />
         <ConfirmButton message={`Delete ${c.name}?`} title="Delete" className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted hover:bg-red-50 hover:text-red-600"><Trash2 className="size-3.5" /> Delete</ConfirmButton>

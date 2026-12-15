@@ -159,6 +159,19 @@ export async function saveCategory(_: FormState, fd: FormData): Promise<FormStat
   const user = await requirePermission("finance.categories", "edit");
   const op = str(fd, "op");
   const id = str(fd, "id");
+  if (op === "move") {
+    // Merge: every entry (and budget / bill) on this category moves to another one; an empty sub-category is then removed.
+    const to = str(fd, "to");
+    const [c, target] = await Promise.all([db.finCategory.findUnique({ where: { id }, include: { _count: { select: { children: true } } } }), db.finCategory.findUnique({ where: { id: to } })]);
+    if (!c || !target || c.id === target.id) return { error: "Choose where to move them." };
+    const moved = (await db.finEntry.updateMany({ where: { categoryId: c.id }, data: { categoryId: target.id } })).count;
+    await db.finRecurring.updateMany({ where: { categoryId: c.id }, data: { categoryId: target.id } }).catch(() => {});
+    await db.finBudget.deleteMany({ where: { categoryId: c.id } }).catch(() => {});
+    if (!c._count.children) await db.finCategory.delete({ where: { id: c.id } }).catch(() => {});
+    await audit(user.id, "update", "finCategory", c.id, `Moved ${moved} entries from ${c.name} to ${target.name}`);
+    refresh();
+    return { ok: true, message: `${moved} entr${moved === 1 ? "y" : "ies"} moved to ${target.name}.` };
+  }
   if (op === "delete") {
     const c = await db.finCategory.findUnique({ where: { id }, include: { _count: { select: { entries: true } }, children: { include: { _count: { select: { entries: true } } } } } });
     if (!c) return { error: "Already deleted." };
