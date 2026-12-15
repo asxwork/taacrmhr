@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { endOfMonth, format, parse, startOfMonth, startOfYear, subMonths } from "date-fns";
+import { differenceInCalendarMonths, isValid, endOfMonth, format, parse, startOfMonth, startOfYear, subMonths } from "date-fns";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
 import { redirect } from "next/navigation";
@@ -20,19 +20,32 @@ export default async function FinanceReport({ params, searchParams }: { params: 
   const { financeLimit, privateHidden } = await import("@/lib/finance");
   if (financeLimit(user)) redirect("/no-access");
   const { month: m } = await params;
-  if (!/^\d{4}-\d{2}$/.test(m)) notFound();
-  const month = parse(m, "yyyy-MM", new Date());
-  const mFrom = startOfMonth(month), mTo = endOfMonth(month), yFrom = startOfYear(month), pFrom = startOfMonth(subMonths(month, 1)), pTo = endOfMonth(subMonths(month, 1));
+  // One month ("2026-11"), a whole year ("2026") or a range of months ("2026-01_2026-06").
+  const range = m.match(/^(\d{4}-\d{2})_(\d{4}-\d{2})$/);
+  if (!/^\d{4}(-\d{2})?$/.test(m) && !range) notFound();
+  const whole = /^\d{4}$/.test(m);
+  const month = parse(whole ? `${m}-01` : range ? range[1]! : m, "yyyy-MM", new Date());
+  const lastMonth = whole ? parse(`${m}-12`, "yyyy-MM", new Date()) : range ? parse(range[2]!, "yyyy-MM", new Date()) : month;
+  if (!isValid(month) || !isValid(lastMonth) || lastMonth < month || differenceInCalendarMonths(lastMonth, month) > 59) notFound();
+  const multi = whole || !!range;
+  const months = differenceInCalendarMonths(lastMonth, month) + 1;
+  const mFrom = startOfMonth(month), mTo = endOfMonth(lastMonth);
+  // Previous period of the same length (last month, last year, or the months just before the range).
+  const pFrom = startOfMonth(subMonths(month, months)), pTo = endOfMonth(subMonths(month, 1));
+  // Second column: year to date for one month; the previous period for a year / range.
+  const yFrom = multi ? pFrom : startOfYear(month), yTo = multi ? pTo : mTo;
+  const title = whole ? `Year ${m}` : range ? `${format(month, "MMM yyyy")} – ${format(lastMonth, "MMM yyyy")}` : format(month, "MMMM yyyy");
+  const prevLabel = whole ? String(Number(m) - 1) : range ? `${format(pFrom, "MMM yy")} – ${format(pTo, "MMM yy")}` : format(pFrom, "MMMM");
   const seePersonal = can(user, "finance.personal");
   const [tree, byCat, byCatYear, prevTotal, entries, personal, holders, company] = await Promise.all([
     categoryTree(),
     db.finEntry.groupBy({ by: ["categoryId", "accountId"], where: companyExpense({ date: { gte: mFrom, lte: mTo } }), _sum: { amount: true } }),
-    db.finEntry.groupBy({ by: ["categoryId", "accountId"], where: companyExpense({ date: { gte: yFrom, lte: mTo } }), _sum: { amount: true } }),
+    db.finEntry.groupBy({ by: ["categoryId", "accountId"], where: companyExpense({ date: { gte: yFrom, lte: yTo } }), _sum: { amount: true } }),
     db.finEntry.aggregate({ where: companyExpense({ date: { gte: pFrom, lte: pTo } }), _sum: { amount: true } }),
     // Each expense listed (private holders' lines only for boss view; the category totals above still count them).
     db.finEntry.findMany({ where: { AND: [companyExpense({ date: { gte: mFrom, lte: mTo } }), ...(privateHidden(user) ? [privateHidden(user)!] : [])] }, include: { account: true, proofs: { take: 1 }, category: { select: { name: true, parent: { select: { name: true } } } } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] }),
     seePersonal ? db.finEntry.findMany({ where: { status: "approved", kind: "expense", personal: true, date: { gte: mFrom, lte: mTo } }, orderBy: { date: "asc" } }) : [],
-    balances(mTo),
+    balances(mTo > new Date() ? new Date() : mTo),
     db.setting.findUnique({ where: { key: "company.name" } }),
   ]);
   const holderName = new Map(holders.map((h) => [h.id, h.name]));
@@ -53,6 +66,8 @@ export default async function FinanceReport({ params, searchParams }: { params: 
   const images = withProof.map((e) => ({ e, path: e.proofs[0]?.path ?? e.receipt! })).filter((x) => isImage(x.path)).slice(0, 60);
   const biggest = [...entries].sort((a, b) => b.amount - a.amount).slice(0, 15);
   const prev = prevTotal._sum.amount ?? 0;
+  const perMonth = Array.from({ length: months }, (_, i) => { const d = startOfMonth(subMonths(lastMonth, months - 1 - i)); const k = format(d, "yyyy-MM");
+    return { k, label: format(d, months > 12 ? "MMM yy" : "MMM"), v: entries.filter((e) => format(e.date, "yyyy-MM") === k).reduce((a, e) => a + e.amount, 0) }; });
   const delta = prev ? Math.round(((total - prev) / prev) * 100) : null;
   const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
   const th = "px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-500";
@@ -66,15 +81,15 @@ export default async function FinanceReport({ params, searchParams }: { params: 
 
       <header className="mb-5 overflow-hidden rounded-2xl bg-[#0f2a4a] px-6 py-5 text-white">
         <p className="text-[10px] uppercase tracking-[0.25em] text-white/60">{company?.value || "The Advisor Associates"} · Finance</p>
-        <h1 className="mt-1 text-2xl font-semibold">{format(month, "MMMM yyyy")} report</h1>
+        <h1 className="mt-1 text-2xl font-semibold">{title} report</h1>
         <p className="mt-0.5 text-[11px] text-white/60">Prepared {format(new Date(), "d MMM yyyy, h:mm a")} by {user.name}</p>
       </header>
 
       <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {([
           ["Company spent", pkr(total), `${entries.length} expenses`],
-          [`vs ${format(pFrom, "MMMM")}`, delta == null ? "—" : `${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta)}%`, prev ? `was ${pkr(prev)}` : "no data"],
-          ["Year so far", pkr(yearTotal), `since ${format(yFrom, "d MMM")}`],
+          [`vs ${prevLabel}`, delta == null ? "—" : `${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta)}%`, prev ? `was ${pkr(prev)}` : "no data"],
+          multi ? ["Average a month", pkr(total / months), `${months} months`] : ["Year so far", pkr(yearTotal), `since ${format(yFrom, "d MMM")}`],
           ["With a bill", `${proofPct}%`, `${withProof.length} of ${entries.length}`],
         ] as const).map(([l, v, sub], i) => (
           <div key={l} className={card + " p-3"}><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{l}</p>
@@ -87,7 +102,7 @@ export default async function FinanceReport({ params, searchParams }: { params: 
         <div className="mb-3 flex h-3 overflow-hidden rounded-full bg-slate-100">{groups.filter((g) => g.now).map((g, i) => <div key={g.id} className={BAR[i % BAR.length]} style={{ width: `${pct(g.now)}%` }} title={g.name} />)}</div>
         <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">{groups.filter((g) => g.now).map((g, i) => <span key={g.id} className="inline-flex items-center gap-1.5"><span className={"size-2.5 rounded-sm " + BAR[i % BAR.length]} />{g.name} <b className="tabular-nums">{pct(g.now)}%</b></span>)}</div>
         <div className={card + " overflow-hidden"}>
-          <table className="w-full"><thead className="bg-slate-50"><tr><th className={th}>Category</th><th className={`${th} text-right`}>{format(month, "MMM")}</th><th className={`${th} w-14 text-right`}>Share</th><th className={`${th} text-right`}>Year to date</th></tr></thead>
+          <table className="w-full"><thead className="bg-slate-50"><tr><th className={th}>Category</th><th className={`${th} text-right`}>{multi ? "This period" : format(month, "MMM")}</th><th className={`${th} w-14 text-right`}>Share</th><th className={`${th} text-right`}>{multi ? prevLabel : "Year to date"}</th></tr></thead>
             <tbody>{groups.map((g, gi) => [
               <tr key={g.id} className="break-inside-avoid border-t border-slate-200 bg-white font-semibold"><td className={td}><span className="inline-flex items-center gap-2"><span className={"size-2.5 rounded-sm " + (g.now ? BAR[groups.filter((x) => x.now).indexOf(g) % BAR.length] : "bg-slate-200")} />{g.name}{g.byHolder && <span className="rounded bg-violet-50 px-1.5 text-[10px] font-medium text-violet-700">by who paid</span>}</span></td><td className={`${td} text-right tabular-nums`}>{pkr(g.now)}</td><td className={`${td} text-right text-slate-500`}>{pct(g.now)}%</td><td className={`${td} text-right tabular-nums`}>{pkr(g.year)}</td></tr>,
               // Lines with nothing this month are left out (their money still counts in the year-to-date totals).
@@ -102,12 +117,22 @@ export default async function FinanceReport({ params, searchParams }: { params: 
         </div>
       </section>
 
+      {multi && (
+        <section className="mb-6 break-inside-avoid">
+          <h2 className="mb-2 text-sm font-semibold">Month by month</h2>
+          <div className={card + " p-4"}>
+            {(() => { const max = Math.max(1, ...perMonth.map((x) => x.v)); return perMonth.map((x) => (
+              <div key={x.k} className="flex items-center gap-3 py-1 text-[12px]"><span className="w-16 shrink-0 text-slate-500">{x.label}</span><div className="h-2.5 flex-1 rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#0f2a4a]" style={{ width: `${(x.v / max) * 100}%` }} /></div><span className="w-28 shrink-0 text-right font-medium tabular-nums">{pkr(x.v)}</span></div>
+            )); })()}
+          </div>
+        </section>
+      )}
       <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 break-inside-avoid">
         <div className={card + " p-4"}><h2 className="mb-2 text-sm font-semibold">Who paid</h2>
           {payers.map(([id, v]) => <div key={id} className="mb-2"><div className="flex justify-between text-[12px]"><span>{holderName.get(id) ?? "—"}</span><b className="tabular-nums">{pkr(v)}</b></div><div className="mt-1 h-1.5 rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#0f2a4a]" style={{ width: `${pct(v)}%` }} /></div></div>)}
           {byOffice.size > 1 && <div className="mt-3 border-t border-slate-100 pt-2 text-[12px]">{[...byOffice].map(([o, v]) => <div key={o} className="flex justify-between py-0.5"><span className="text-slate-500">{o}</span><span className="tabular-nums">{pkr(v)}</span></div>)}</div>}
         </div>
-        <div className={card + " p-4"}><h2 className="mb-2 text-sm font-semibold">Petty cash on {format(mTo, "d MMM")}</h2>
+        <div className={card + " p-4"}><h2 className="mb-2 text-sm font-semibold">Petty cash on {format(mTo > new Date() ? new Date() : mTo, "d MMM")}</h2>
           {pettyCash.map((h) => <div key={h.id} className="flex justify-between border-b border-slate-100 py-1.5 text-[12px] last:border-0"><span>{h.name}</span><span className={"tabular-nums " + (h.kind !== "owner" && h.kind !== "card" && h.balance < 0 ? "text-red-600" : "")}>{h.kind === "owner" && h.balance < 0 ? `${pkr(-h.balance)} put in` : h.kind === "card" ? `${pkr(Math.max(0, -h.balance))} on card` : pkr(h.balance)}</span></div>)}
         </div>
       </section>
