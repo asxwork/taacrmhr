@@ -177,6 +177,18 @@ html[data-theme="dark"] .app-wallpaper[data-app] .grid > .card { background-imag
     @apply h-auto py-2;
   }
 
+  /* Side pop-ups (Drawer): calmer, roomier forms everywhere in AMS. */
+  .drawer-body label > span:first-child:not(:only-child) { @apply text-xs font-semibold uppercase tracking-wide text-muted; }
+  .drawer-body .input { @apply h-11 rounded-xl bg-canvas/50 focus:bg-surface; }
+  .drawer-body textarea.input { @apply h-auto; }
+  .drawer-body form { @apply space-y-5; }
+  /* A tick box with its words becomes a tappable row. */
+  .drawer-body label:has(> input[type="checkbox"]:first-child) { @apply flex cursor-pointer items-center gap-3 rounded-xl border border-line px-3.5 py-3 text-sm transition hover:border-navy-900/30 has-[:checked]:border-navy-900/40 has-[:checked]:bg-navy-900/[0.04]; }
+  .drawer-body label > input[type="checkbox"]:first-child { @apply size-4 accent-navy-900; }
+  /* The form's own save button: full width at the end. */
+  .drawer-body form > button[type="submit"]:last-of-type { @apply h-11 w-full rounded-xl text-[15px]; }
+  .drawer-body form > p:last-child { @apply text-center; }
+
   .th {
     @apply sticky top-0 z-[1] bg-canvas px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-muted;
   }

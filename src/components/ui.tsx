@@ -143,19 +143,26 @@ export function Dialog({ title, closeHref, top, children, width = "sm:max-w-[640
 }
 
 export function Drawer({ title, closeHref, children, width = "max-w-lg" }: { title: string; closeHref: string; children: React.ReactNode; width?: string }) {
+  // "Salary · Aamir Hussain" → a heading and the person / thing it's about underneath.
+  const [head, ...rest] = title.split(" · ");
   return (
     <DrawerPortal>
     <div className="fixed inset-0 z-40 flex justify-end overflow-hidden">
-      <Link href={closeHref} scroll={false} aria-label="Close" className="anim-fade absolute inset-0 bg-navy-950/35" />
-      <aside role="dialog" aria-modal="true" aria-label={title} className={cn("anim-slide-right relative flex h-full w-full flex-col bg-surface shadow-2xl", width)}>
-        <header className="flex items-center justify-between border-b border-line px-4 py-3 sm:px-6 sm:py-4">
-          <h2 className="font-semibold">{title}</h2>
-          <Link href={closeHref} scroll={false} className="rounded-md p-1.5 text-muted hover:bg-canvas hover:text-ink" aria-label="Close">
+      <Link href={closeHref} scroll={false} aria-label="Close" className="anim-fade absolute inset-0 bg-navy-950/40 backdrop-blur-[2px]" />
+      <aside role="dialog" aria-modal="true" aria-label={title} className={cn("drawer anim-slide-right relative flex h-full w-full flex-col bg-surface shadow-2xl sm:rounded-l-2xl", width)}>
+        <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-navy-900 via-navy-700 to-gold-400 sm:rounded-tl-2xl" />
+        <header className="flex items-start justify-between gap-3 px-5 pb-4 pt-6 sm:px-7">
+          <div className="min-w-0">
+            <h2 className="font-display text-xl font-semibold leading-tight tracking-tight">{head}</h2>
+            {rest.length > 0 && <p className="mt-0.5 truncate text-sm text-muted">{rest.join(" · ")}</p>}
+          </div>
+          <Link href={closeHref} scroll={false} className="grid size-9 shrink-0 place-items-center rounded-full border border-line text-muted transition hover:bg-canvas hover:text-ink" aria-label="Close">
             <X className="size-4" />
           </Link>
         </header>
+        <div className="mx-5 h-px bg-line sm:mx-7" />
         {/* Forms inside close the drawer after a successful save (and show the message as a toast). */}
-        <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-5"><AfterSave href={closeHref}>{children}</AfterSave></div>
+        <div className="drawer-body flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-7"><AfterSave href={closeHref}>{children}</AfterSave></div>
       </aside>
     </div>
     </DrawerPortal>

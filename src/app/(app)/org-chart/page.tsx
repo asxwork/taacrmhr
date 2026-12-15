@@ -35,9 +35,9 @@ export default async function HierarchyPage({ searchParams }: { searchParams: Pr
 
   // ── Node building blocks
   const Dot = ({ kids }: { kids: boolean }) => <span className={cn("absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rounded-full ring-2 ring-surface", kids ? "bg-gold-400" : "bg-slate-300")} />;
-  const Fold = ({ kids, count, card, children }: { kids: boolean; count: number; card: React.ReactNode; children?: React.ReactNode }) =>
+  const Fold = ({ kids, count, card, children, closed }: { kids: boolean; count: number; card: React.ReactNode; children?: React.ReactNode; closed?: boolean }) =>
     kids ? (
-      <details open>
+      <details open={!closed}>
         <summary className="group relative flex flex-col items-center">
           {card}
           <span className="relative z-10 -mt-2.5 flex items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-muted shadow-sm group-hover:text-ink">
@@ -79,8 +79,10 @@ export default async function HierarchyPage({ searchParams }: { searchParams: Pr
     return linkable ? <Link href={`/hr/employees/${e.id}`} onClick={undefined}>{body}</Link> : body;
   };
 
-  const UnitCard = ({ icon, title, code, lines, kids, href }: { icon: React.ReactNode; title: string; code: string; lines: React.ReactNode[]; kids: boolean; href: string }) => (
-    <Link href={href} className="relative block w-56 rounded-xl border border-line bg-surface p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+  const UnitCard = ({ icon, title, code, lines, kids, href }: { icon: React.ReactNode; title: string; code: string; lines: React.ReactNode[]; kids: boolean; href?: string }) => {
+    const Box = href ? Link : "div";
+    return (
+    <Box href={href ?? ""} className="relative block w-56 cursor-pointer rounded-xl border border-line bg-surface p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
       <Dot kids={kids} />
       <div className="flex items-start gap-2.5">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-canvas text-navy-900">{icon}</span>
@@ -90,8 +92,9 @@ export default async function HierarchyPage({ searchParams }: { searchParams: Pr
         </div>
       </div>
       <div className="mt-2 space-y-0.5 border-t border-line pt-2 text-[11px] text-muted">{lines}</div>
-    </Link>
-  );
+    </Box>
+    );
+  };
 
   // ── Trees
   let tree: React.ReactNode;
@@ -102,15 +105,37 @@ export default async function HierarchyPage({ searchParams }: { searchParams: Pr
       <li>
         <Fold kids={branches.length > 0} count={branches.length} card={company(`${branches.length} branch(es) · ${all.length} people`)}>
           {branches.map((b) => {
-            const n = all.filter((e) => e.branchId === b.id).length;
-            const ds = new Set(all.filter((e) => e.branchId === b.id && e.departmentId).map((e) => e.departmentId)).size;
+            const staff = all.filter((e) => e.branchId === b.id);
+            const deptIds = [...new Set(staff.map((e) => e.departmentId ?? "none"))];
+            // Organization: a branch opens to its departments, a department to its people — all on this chart.
             return (
               <li key={b.id}>
-                <UnitCard icon={<Building2 className="size-5" />} title={b.name} code={b.code} kids={false} href={`/hr/employees?branch=${b.id}`}
-                  lines={[
-                    b.address ? <p key="a" className="line-clamp-2"><MapPin className="mr-1 inline size-3" />{b.address}</p> : null,
-                    <p key="n"><Users className="mr-1 inline size-3" />{n} people · {ds} department{ds === 1 ? "" : "s"}</p>,
-                  ]} />
+                <Fold closed kids={staff.length > 0} count={deptIds.length} card={
+                  <UnitCard icon={<Building2 className="size-5" />} title={b.name} code={b.code} kids={staff.length > 0}
+                    lines={[
+                      b.address ? <p key="a" className="line-clamp-2"><MapPin className="mr-1 inline size-3" />{b.address}</p> : null,
+                      <p key="n"><Users className="mr-1 inline size-3" />{staff.length} people · {deptIds.filter((d) => d !== "none").length} department{deptIds.length === 1 ? "" : "s"}</p>,
+                    ]} />
+                }>
+                  {deptIds.map((did) => {
+                    const d = depts.find((x) => x.id === did);
+                    const people = staff.filter((e) => (e.departmentId ?? "none") === did);
+                    const head = d?.headId ? byId.get(d.headId) : null;
+                    return (
+                      <li key={did}>
+                        <Fold closed kids={people.length > 0} count={people.length} card={
+                          <UnitCard icon={<Layers className="size-5" />} title={d?.name ?? "No department"} code={d?.code || "—"} kids={people.length > 0}
+                            lines={[
+                              <p key="n"><Users className="mr-1 inline size-3" />{people.length} {people.length === 1 ? "person" : "people"}</p>,
+                              head ? <p key="h" className="flex items-center gap-1 truncate"><PersonAvatar name={head.fullName} photo={head.photo} className="size-4 text-[7px]" />HOD: {head.fullName}</p> : null,
+                            ]} />
+                        }>
+                          {people.map((e) => <li key={e.id}><PersonCard e={e} kids={false} /></li>)}
+                        </Fold>
+                      </li>
+                    );
+                  })}
+                </Fold>
               </li>
             );
           })}
@@ -165,7 +190,7 @@ export default async function HierarchyPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader title="Hierarchy" description="Your company as a tree: branches, who reports to whom, and departments. Click a box to open it; click the number under it to fold." />
+      <PageHeader title="Hierarchy" description="Your company as a tree: branches, who reports to whom, and departments. Click a branch to see its departments, a department to see its people." />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="flex max-w-full overflow-x-auto rounded-xl bg-black/5 p-1">
           {TABS.map(([t, label, Icon]) => (

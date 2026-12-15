@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import { ReportActions } from "@/components/reports/report-actions";
 import { requirePermission } from "@/lib/permissions";
 import { attendanceEmployeeWhere } from "@/lib/attendance";
-import { ATT_REPORTS, attendanceReport, type AttReport } from "@/lib/attendance-reports";
+import { ATT_REPORTS, attendanceReport, timeReportData, type AttReport } from "@/lib/attendance-reports";
+import { TimeReportView } from "@/components/hr/time-report-view";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui";
 import { AutoFilterForm } from "@/components/auto-filter-form";
@@ -30,7 +31,11 @@ export default async function AttendanceReportPage({ params, searchParams }: { p
   if (type !== "travel" && isAfter(to, today)) to = today;
   const range = { from: format(from, "yyyy-MM-dd"), to: format(to, "yyyy-MM-dd") };
   const users = (await db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } })).map((u) => ({ id: u.id, name: u.name }));
-  const table = to < from ? { head: [], rows: [] } : await attendanceReport(type as AttReport, from, to, (await attendanceEmployeeWhere(user)) ?? { id: "none" });
+  const scope = (await attendanceEmployeeWhere(user)) ?? { id: "none" };
+  // Time: the modern view (tiles + a row per person); the other reports stay a sheet.
+  const timeData = type === "time" && to >= from ? await timeReportData(from, to, scope) : null;
+  const table = timeData || to < from ? { head: [], rows: [] } : await attendanceReport(type as AttReport, from, to, scope);
+  const sort = sp.sort ?? "name";
 
   return (
     <>
@@ -47,7 +52,9 @@ export default async function AttendanceReportPage({ params, searchParams }: { p
           <input type="date" name="to" defaultValue={range.to} max={type === "travel" ? undefined : format(endOfMonth(today) > today ? today : endOfMonth(today), "yyyy-MM-dd")} className="input h-9 min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="To" />
         </AutoFilterForm>
       </div>
-      <div id="att-plan-report" data-print-area><SheetView title={`${def.label} Report`} head={table.head} rows={table.rows} empty="Nothing in this period." /></div>
+      <div id="att-plan-report" data-print-area>{timeData
+        ? <TimeReportView data={timeData} sort={sort} sortHref={(s2) => `/hr/attendance/reports/time?from=${range.from}&to=${range.to}&sort=${s2}`} />
+        : <SheetView title={`${def.label} Report`} head={table.head} rows={table.rows} empty="Nothing in this period." />}</div>
     </>
   );
 }

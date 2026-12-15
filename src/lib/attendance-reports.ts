@@ -71,3 +71,28 @@ export async function attendanceReport(type: AttReport, from: Date, to: Date, sc
   });
   return { head: ["Code", "Employee", "Usual shift", "Planned days", "Days off", "Usual off days", "Roster changes", "Planned h", "Worked h", "Difference h"], rows };
 }
+
+/** Time report, structured for the modern view: per person and company totals. */
+export async function timeReportData(from: Date, to: Date, scope: Prisma.EmployeeWhereInput) {
+  const emps = await db.employee.findMany({ where: { ...scope, status: { not: "left" } }, select: { id: true, fullName: true, code: true, photo: true, department: { select: { name: true } } }, orderBy: { fullName: "asc" } });
+  const att = await loadAttendance(emps.map((e) => e.id), from, to);
+  const people = emps.map((e) => {
+    const d = att.get(e.id) ?? [];
+    const ins = d.filter((x) => x.checkIn).map((x) => x.checkIn!.getHours() * 60 + x.checkIn!.getMinutes());
+    const n = (...s: string[]) => d.filter((x) => s.includes(x.status)).length;
+    return {
+      id: e.id, name: e.fullName, code: e.code, photo: e.photo, dept: e.department?.name ?? null,
+      present: n("present", "half", "missing"), late: n("late"), absent: n("absent"), leave: n("leave"),
+      lateDays: d.filter((x) => x.lateMin > 0).length, lateMin: d.reduce((s, x) => s + x.lateMin, 0), earlyMin: d.reduce((s, x) => s + x.earlyMin, 0),
+      workedMin: d.reduce((s, x) => s + x.workedMin, 0), overtimeMin: d.reduce((s, x) => s + x.overtimeMin, 0),
+      avgIn: ins.length ? Math.round(ins.reduce((a, b) => a + b, 0) / ins.length) : null,
+    };
+  });
+  const sum = (k: "present" | "late" | "absent" | "leave" | "lateMin" | "overtimeMin" | "workedMin") => people.reduce((s, p) => s + p[k], 0);
+  const allIns = people.filter((p) => p.avgIn != null).map((p) => p.avgIn!);
+  const worked = sum("present") + sum("late");
+  return {
+    people,
+    totals: { people: people.length, onTimePct: worked ? Math.round((sum("present") / worked) * 100) : null, lateMin: sum("lateMin"), absent: sum("absent"), leave: sum("leave"), overtimeMin: sum("overtimeMin"), workedMin: sum("workedMin"), avgIn: allIns.length ? Math.round(allIns.reduce((a, b) => a + b, 0) / allIns.length) : null },
+  };
+}

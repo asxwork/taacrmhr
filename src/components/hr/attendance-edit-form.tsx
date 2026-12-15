@@ -76,8 +76,8 @@ export function AttendanceEditForm({ action, employeeId, date, checkIn, checkOut
         </label>
       </div>
 
-      <div className="sticky bottom-0 -mx-5 flex items-center gap-3 border-t border-line bg-surface/95 px-5 py-3 backdrop-blur">
-        <SubmitButton>Save changes</SubmitButton>
+      <div className="sticky bottom-0 -mx-5 flex items-center gap-3 border-t border-line bg-surface/95 px-5 py-3 backdrop-blur sm:-mx-7 sm:px-7">
+        <SubmitButton className="shrink-0 whitespace-nowrap">Save changes</SubmitButton>
         <span className="text-xs text-muted">Logged in the attendance history with your name.</span>
       </div>
     </ActionForm>

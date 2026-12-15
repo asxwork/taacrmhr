@@ -127,7 +127,6 @@ export const SECTIONS: Section[] = [
       { href: "/hr/attendance/schedule", label: "Scheduling", module: "hr.attendance" },
       { href: "/hr/attendance/shifts", label: "Shifts", module: "hr.attendance" },
       { href: "/hr/attendance/logs", label: "Logs", module: "hr.attendance", nested: true },
-      { href: "/hr/attendance/machines", label: "Machines", module: "hr.attendance", nested: true },
       { href: "/hr/attendance/device-changes", label: "Device approvals", module: "hr.attendance" },
       { href: "/hr/attendance/anomalies", label: "Anomalies", module: "hr.attendance" },
       { href: "/hr/attendance/swaps", label: "Shift swaps", module: "hr.shiftswap" },
