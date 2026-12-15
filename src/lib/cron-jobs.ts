@@ -141,6 +141,8 @@ export async function runMachines() {
   const machines = await syncAllPullMachines();
   const leadRules = await (await import("./lead-rules")).runTimedLeadRules().catch(() => 0);
   const callReports = await (await import("./call-daily")).sendDueCallReports().catch(() => 0);
+  // Leads and deals take the branch of the person they're with.
+  await (await import("./crm")).syncOwnerBranches().catch(() => 0);
   await beat("machines");
   return { ok: true, machines, leadRules, callReports };
 }

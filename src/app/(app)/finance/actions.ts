@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { disabledFeatures } from "@/lib/features";
 import { can, requirePermission } from "@/lib/permissions";
+import { requireUser } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { saveUpload } from "@/lib/files";
 import { balances, checkBudget, cleanTags, financeLimit, holderLimit, holderPick, listLimit, payeeKey, financeApproverIds, financeConfig, isClosed, pkr, saveFinanceConfig } from "@/lib/finance";
@@ -712,4 +713,50 @@ export async function toggleCard(fd: FormData) {
   await db.finCard.update({ where: { id: c.id }, data: { active: !c.active } });
   await audit(user.id, "update", "finCard", c.id, `${c.active ? "Switched off" : "Switched on"} card ${c.name}`);
   revalidatePath("/finance/cards");
+}
+
+/** Entries list → tick rows → one action: category, paid by, add tag, verify proof, or delete. Closed months and
+ *  entries the person can't see are left alone. */
+export async function bulkEntries(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const ids = fd.getAll("ids").map(String);
+  const op = str(fd, "op"), value = str(fd, "value");
+  if (!ids.length) return { error: "Tick at least one entry." };
+  const cfg = await financeConfig();
+  const lim = listLimit(user);
+  const rows = await db.finEntry.findMany({ where: { AND: [{ id: { in: ids } }, ...(lim ? [lim] : [])] } });
+  const modOf = (e: (typeof rows)[number]) => (e.personal ? "finance.personal" : "finance");
+  const need = op === "delete" ? "delete" : op === "verify" || op === "approve" ? "approve" : "edit";
+  const ok = rows.filter((e) => !isClosed(e.date, cfg) && can(user, need === "approve" ? "finance" : modOf(e), need));
+  if (!ok.length) return { error: "None of these can be changed (closed month or no access)." };
+  let n = 0;
+  if (op === "category") {
+    const cat = await db.finCategory.findUnique({ where: { id: value }, include: { parent: true } });
+    if (!cat) return { error: "Choose the category." };
+    const exp = ok.filter((e) => e.kind === "expense");
+    n = (await db.finEntry.updateMany({ where: { id: { in: exp.map((e) => e.id) } }, data: { categoryId: cat.id } })).count;
+  } else if (op === "holder") {
+    if (!(await holderAllowed(user, value, null))) return { error: "You can't use that money holder." };
+    const list = ok.filter((e) => e.toAccountId !== value);
+    n = (await db.finEntry.updateMany({ where: { id: { in: list.map((e) => e.id) } }, data: { accountId: value } })).count;
+  } else if (op === "tag") {
+    for (const e of ok) { await db.finEntry.update({ where: { id: e.id }, data: { tags: cleanTags(`${e.tags ?? ""},${value}`) } }); n++; }
+  } else if (op === "verify") {
+    n = (await db.finEntry.updateMany({ where: { id: { in: ok.map((e) => e.id) }, verifiedAt: null }, data: { verifiedAt: new Date(), verifiedById: user.id } })).count;
+  } else if (op === "approve") {
+    n = (await db.finEntry.updateMany({ where: { id: { in: ok.map((e) => e.id) }, status: "pending" }, data: { status: "approved" } })).count;
+  } else if (op === "delete") {
+    for (const e of ok) {
+      await db.finEntry.delete({ where: { id: e.id } });
+      if (e.sourceType === "expense" && e.sourceId) await db.expense.updateMany({ where: { id: e.sourceId, status: "paid", runId: null }, data: { status: "approved" } });
+      if (e.sourceType === "payable" && e.sourceId) await db.finPayable.updateMany({ where: { id: e.sourceId }, data: { status: "open", entryId: null } });
+      await db.finBankLine.updateMany({ where: { entryId: e.id }, data: { entryId: null } });
+      await db.finTopup.updateMany({ where: { entryId: e.id }, data: { entryId: null } });
+      n++;
+    }
+  } else return { error: "Choose an action." };
+  await audit(user.id, op === "delete" ? "delete" : "update", "finEntry", null, `Bulk ${op} on ${n} entr${n === 1 ? "y" : "ies"}`);
+  refresh();
+  const skipped = ids.length - n;
+  return { ok: true, message: `${n} entr${n === 1 ? "y" : "ies"} updated${skipped > 0 ? ` · ${skipped} skipped (closed month, no access or not applicable)` : ""}.` };
 }

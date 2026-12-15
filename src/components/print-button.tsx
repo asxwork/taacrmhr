@@ -50,12 +50,38 @@ export async function downloadPdf(fileName = "document", target?: string) {
       const w = pageW - margin * 2;
       const pxPerMm = canvas.width / w;
       const sliceH = Math.floor((pageH - margin * 2) * pxPerMm);
-      for (let y = 0, page = 0; y < canvas.height; y += sliceH, page++) {
+      // Break pages between rows / blocks, never through a line of text; "break-before-page" starts a new page.
+      const scale = canvas.height / el.scrollHeight;
+      const top0 = el.getBoundingClientRect().top;
+      const at = (n: Element, edge: "top" | "bottom") => Math.round((n.getBoundingClientRect()[edge] - top0) * scale);
+      const ends = [...el.querySelectorAll("tr, h1, h2, h3, p, li, figure, header, section, .break-inside-avoid, [data-pdf-block]")].map((n) => at(n, "bottom")).sort((a, b) => a - b);
+      const forced = [...el.querySelectorAll(".break-before-page")].map((n) => at(n, "top")).filter((y) => y > 0).sort((a, b) => a - b);
+      // Blocks that must not be split (cards, figures, table rows): a cut inside one moves up to its top.
+      const keep = [...el.querySelectorAll(".break-inside-avoid, figure, tr, header")].map((n) => [at(n, "top"), at(n, "bottom")] as const).filter(([t, b]) => b - t < sliceH);
+      const cuts: number[] = [];
+      for (let y = 0; y < canvas.height;) {
+        const limit = y + sliceH;
+        const force = forced.find((f) => f > y + 20 && f <= limit);
+        let end = force ?? limit;
+        if (!force && limit < canvas.height) {
+          const ok = ends.filter((b) => b > y + sliceH * 0.4 && b <= limit);
+          if (ok.length) end = ok[ok.length - 1]! + Math.round(2 * scale);
+        }
+        if (!force && end < canvas.height) for (const [t, b] of keep) if (t > y + 20 && t < end && b > end) end = Math.min(end, t);
+        end = Math.min(end, canvas.height);
+        cuts.push(y, end);
+        y = end;
+      }
+      for (let i = 0, page = 0; i < cuts.length; i += 2, page++) {
+        const y = cuts[i]!, h = cuts[i + 1]! - y;
+        if (h <= 2) continue;
         const part = document.createElement("canvas");
-        part.width = canvas.width; part.height = Math.min(sliceH, canvas.height - y);
-        part.getContext("2d")!.drawImage(canvas, 0, y, canvas.width, part.height, 0, 0, canvas.width, part.height);
+        part.width = canvas.width; part.height = h;
+        const ctx = part.getContext("2d")!;
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, part.width, part.height);
+        ctx.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
         if (page) pdf.addPage();
-        pdf.addImage(part.toDataURL("image/jpeg", 0.92), "JPEG", margin, margin, w, part.height / pxPerMm);
+        pdf.addImage(part.toDataURL("image/jpeg", 0.92), "JPEG", margin, margin, w, h / pxPerMm);
       }
       pdf.save(`${fileName.replace(/[^\w\- ]+/g, "").trim() || "document"}.pdf`);
     } catch {

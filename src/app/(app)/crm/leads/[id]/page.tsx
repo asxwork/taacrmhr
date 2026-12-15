@@ -43,7 +43,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   const scope = (await scopeWhere(user, "crm.leads"))!;
   const lead = await db.lead.findFirst({
     where: { id, ...scope },
-    include: { status: true, source: true, project: true, unit: { include: { project: { select: { name: true } }, block: { select: { name: true } } } }, owner: true, createdBy: true, branch: true, contact: true, deals: { include: { stage: true } } },
+    include: { status: true, source: true, project: true, unit: { include: { project: { select: { name: true } }, block: { select: { name: true } } } }, owner: { include: { branch: { select: { name: true } } } }, createdBy: true, branch: true, contact: true, deals: { include: { stage: true } } },
   });
   if (!lead) notFound();
 
@@ -353,7 +353,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                 <Section title="More">
                   {customRows("more")}
                   <Row label="Responsible">{canEdit && owners.length > 1 ? <OwnerPicker leadId={lead.id} current={lead.owner ? { id: lead.owner.id, name: lead.owner.name } : null} people={owners.map((o) => ({ id: o.id, name: o.name }))} action={assignLeadOwner} /> : lead.owner?.name}</Row>
-                  <Row label="Branch">{lead.branch?.name}</Row>
+                  <Row label="Branch">{lead.owner ? (lead.owner.branch?.name ? <>{lead.owner.branch.name} <span className="text-xs text-muted">· {lead.owner.name}&apos;s branch</span></> : <span className="text-muted">— <span className="text-xs">({lead.owner.name} has no branch)</span></span>) : lead.branch?.name}</Row>
                   <Row label="Created">{`${fmtDateTime(lead.createdAt)}${lead.createdBy ? ` · ${lead.createdBy.name}` : ""}`}</Row>
                   <Row label="Modified">{fmtDateTime(lead.updatedAt)}</Row>
                   {lead.notes && <Row label="Notes"><span className="whitespace-pre-line">{lead.notes}</span></Row>}

@@ -19,7 +19,7 @@ export function BulkAll({ form }: { form: string }) {
 /** Sticky bar once rows are ticked: pick an action (and, for some, a person), Apply. */
 export function BulkBar({ form, action, ops, people = [], noun, personLabel = "Choose agent…" }: {
   form: string; action: (s: FormState, fd: FormData) => Promise<FormState>; noun: string; personLabel?: string;
-  ops: { value: string; label: string; danger?: boolean; needsPerson?: boolean }[]; people?: { id: string; name: string }[];
+  ops: { value: string; label: string; danger?: boolean; needsPerson?: boolean; choices?: { id: string; name: string }[]; choiceLabel?: string; needsText?: string }[]; people?: { id: string; name: string }[];
 }) {
   const [count, setCount] = useState(0);
   const [op, setOp] = useState("");
@@ -42,7 +42,14 @@ export function BulkBar({ form, action, ops, people = [], noun, personLabel = "C
           <option value="">Choose action…</option>
           {ops.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
-        {chosen?.needsPerson && (
+        {chosen?.choices && (
+          <select name="value" required className="input h-9 w-56" aria-label={chosen.choiceLabel ?? "Choose"} key={op}>
+            <option value="">{chosen.choiceLabel ?? "Choose…"}</option>
+            {chosen.choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        )}
+        {chosen?.needsText && <input name="value" required placeholder={chosen.needsText} className="input h-9 w-48 text-ink" key={op} />}
+        {chosen?.needsPerson && !chosen.choices && (
           <select name="value" required className="input h-9 w-56" aria-label="Agent" key={op}>
             <option value="">{personLabel}</option>
             {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

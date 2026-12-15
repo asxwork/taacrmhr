@@ -15,7 +15,8 @@ import { Card, Dialog, EmptyState, Field, PageHeader } from "@/components/ui";
 import { BigAmount, SaveWithAmount } from "./entry-pop";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { ConfirmButton } from "@/components/confirm-button";
-import { deleteEntry, saveEntry, setDefaultView } from "./actions";
+import { bulkEntries, deleteEntry, saveEntry, setDefaultView } from "./actions";
+import { BulkAll, BulkBar, BulkTick } from "@/components/calls/bulk-bar";
 import { SORTS, defaultViewFor, viewQuery } from "./entry-view-prefs";
 import { QuickProof } from "./quick-proof";
 import { BillFields } from "./bill-fields";
@@ -58,6 +59,8 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
   };
   const mod = personal ? "finance.personal" : "finance";
   const canAdd = can(user, mod, "create"), canEdit = can(user, mod, "edit"), canDel = can(user, mod, "delete");
+  const canApprove = can(user, "finance", "approve");
+  const canBulk = canEdit || canDel || canApprove;
   // Default view (holder, sort, filters) the Entries list opens on for this user: defaultView, loaded above.
   const defaultHolder = new URLSearchParams(defaultView ?? "").get("holder");
   const currentView = viewQuery(sp);
@@ -117,11 +120,12 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
           <EdgeScrollBox>
             <table className="w-full min-w-[880px] text-sm">
               <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted">
-                <tr><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">What</th><th className="px-4 py-2.5">Category</th><th className="px-4 py-2.5">By</th><th className="px-4 py-2.5">To / from</th><th className="px-4 py-2.5 text-right">Amount</th><th className="px-3 py-2.5">Proof</th><th className="w-20" /></tr>
+                <tr>{canBulk && <th className="w-8 pl-4"><BulkAll form="fin-bulk" /></th>}<th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">What</th><th className="px-4 py-2.5">Category</th><th className="px-4 py-2.5">By</th><th className="px-4 py-2.5">To / from</th><th className="px-4 py-2.5 text-right">Amount</th><th className="px-3 py-2.5">Proof</th><th className="w-20" /></tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {entries.map((e) => (
                   <tr key={e.id} className="group hover:bg-canvas/50">
+                    {canBulk && <td className="pl-4">{!isClosed(e.date, cfg) && <BulkTick form="fin-bulk" id={e.id} label={e.description} />}</td>}
                     <td className="whitespace-nowrap px-4 py-2.5 text-muted">{format(e.date, "d MMM yyyy")}</td>
                     <td className="max-w-80 px-4 py-2.5">
                       <span className="flex items-center gap-1.5">
@@ -157,6 +161,15 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
             </table>
           </EdgeScrollBox>
         )}
+        {canBulk && <BulkBar form="fin-bulk" action={bulkEntries} noun="entries" ops={[
+          ...(canEdit ? [
+            { value: "category", label: "Change category (expenses)", choices: tree.filter((c) => personal ? c.personal : !c.personal).flatMap((c) => [{ id: c.id, name: c.name }, ...c.subs.map((x) => ({ id: x.id, name: `${c.name} › ${x.name}` }))]), choiceLabel: "Choose category…" },
+            { value: "holder", label: "Change who paid", choices: holders.map((h) => ({ id: h.id, name: h.name })), choiceLabel: "Choose money holder…" },
+            { value: "tag", label: "Add a tag", needsText: "Tag, e.g. Office move" },
+          ] : []),
+          ...(canApprove ? [{ value: "approve", label: "Approve (waiting ones)" }, { value: "verify", label: "Mark proof checked" }] : []),
+          ...(canDel ? [{ value: "delete", label: "Delete", danger: true }] : []),
+        ]} />}
         {count > PAGE && (
           <div className="flex items-center justify-between border-t border-line px-4 py-3 text-sm">
             <span className="text-muted">{(page - 1) * PAGE + 1}–{Math.min(page * PAGE, count)} of {count}</span>

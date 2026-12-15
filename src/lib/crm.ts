@@ -77,3 +77,18 @@ export async function editableDealFor(user: SessionUser, id: string) {
   const scope = await scopeWhere(user, "crm.deals", "edit");
   return scope ? db.deal.findFirst({ where: { id, ...scope }, include: { stage: true } }) : null;
 }
+
+/**
+ * A lead's (and deal's) branch follows the person it is with: Saad in Bahadurabad → Bahadurabad. Run every few
+ * minutes, so reassigning a lead or moving a person to another branch updates their leads on its own.
+ */
+export async function syncOwnerBranches() {
+  const users = await db.user.findMany({ select: { id: true, branchId: true } });
+  let n = 0;
+  for (const u of users) {
+    const differs = u.branchId ? { OR: [{ branchId: null }, { branchId: { not: u.branchId } }] } : { branchId: { not: null } };
+    n += (await db.lead.updateMany({ where: { ownerId: u.id, ...differs }, data: { branchId: u.branchId } })).count;
+    n += (await db.deal.updateMany({ where: { ownerId: u.id, ...differs }, data: { branchId: u.branchId } })).count;
+  }
+  return n;
+}

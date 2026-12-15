@@ -336,7 +336,10 @@ button:not(:disabled):active, a.inline-flex:active { transform: scale(0.98); }
   .print-sheet { border: none !important; box-shadow: none !important; padding: 0 !important; }
   .anim-page, .stagger > * { animation: none !important; }
   body { background: white !important; }
+  [data-print-area] tr, [data-print-area] figure, [data-print-area] .break-inside-avoid { break-inside: avoid; }
+  [data-print-area] h2 { break-after: avoid; }
 }
+@page { size: A4; margin: 10mm; }
 
 /* Access permissions grid: menus pop in, opened sections slide their rows in one by one. */
 .anim-pop { animation: palette-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
