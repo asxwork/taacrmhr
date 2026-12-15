@@ -71,7 +71,8 @@ export default async function FinanceReport({ params, searchParams }: { params: 
   const biggest = [...entries].sort((a, b) => b.amount - a.amount).slice(0, 15).sort((a, b) => +a.date - +b.date);
   const prev = prevTotal._sum.amount ?? 0;
   // No data for the earlier period (e.g. last year not entered): leave the comparison out.
-  const showSecond = !multi || yearTotal > 0;
+  // Whole year: no comparison with the year before (earlier years aren't in AMS). Ranges: only when there's data.
+  const showSecond = !multi || (!whole && yearTotal > 0);
   const perMonth = Array.from({ length: months }, (_, i) => { const d = startOfMonth(subMonths(lastMonth, months - 1 - i)); const k = format(d, "yyyy-MM");
     return { k, label: format(d, months > 12 ? "MMM yy" : "MMM"), v: entries.filter((e) => format(e.date, "yyyy-MM") === k).reduce((a, e) => a + e.amount, 0) }; });
   const delta = prev ? Math.round(((total - prev) / prev) * 100) : null;
