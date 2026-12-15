@@ -47,6 +47,8 @@ export async function saveEntry(_: FormState, fd: FormData): Promise<FormState> 
   // Quick add: no description typed → use the category name.
   if (!description && fd.get("quick") && categoryId) description = (await db.finCategory.findUnique({ where: { id: categoryId } }))?.name ?? "";
   if (!(amount > 0)) return { error: "Enter the amount." };
+  if (kind === "transfer" && !can(user, "finance.transfer", "create")) return { error: "You don't have access to transfer money between holders." };
+  if (kind === "in" && !can(user, "finance.income", "create")) return { error: "You don't have access to record money received." };
   if (Number.isNaN(date.getTime())) return { error: "Enter the date." };
   if (!accountId) return { error: kind === "in" ? "Who received the money?" : "Who paid?" };
   if (kind === "transfer" && (!toAccountId || toAccountId === accountId)) return { error: "Choose who the money went to (someone else)." };
@@ -59,7 +61,7 @@ export async function saveEntry(_: FormState, fd: FormData): Promise<FormState> 
   if (!(await holderAllowed(user, accountId, toAccountId || null))) return { error: "You can only use your own office's money holders." };
   const cfg = await financeConfig();
   const before = id ? await db.finEntry.findUnique({ where: { id } }) : null;
-  if (isClosed(date, cfg) || (before && isClosed(before.date, cfg))) return { error: `${cfg.closedThrough} and earlier months are closed. Ask a Super Admin to reopen the month in Finance → Settings.` };
+  if ((isClosed(date, cfg) || (before && isClosed(before.date, cfg))) && !can(user, "finance.closed", "edit")) return { error: `${cfg.closedThrough} and earlier months are closed. Ask a Super Admin to reopen the month in Finance → Settings.` };
   // Big expenses wait for the boss (unless the person saving can approve).
   const needsApproval = kind === "expense" && cfg.approvalAbove > 0 && amount >= cfg.approvalAbove && !can(user, "finance", "approve");
   // A rejected entry that is corrected goes back for approval (or straight through when no approval is needed).
@@ -132,7 +134,7 @@ export async function saveHolder(_: FormState, fd: FormData): Promise<FormState>
   if (name.length < 2) return { error: "Enter a name." };
   const clash = await db.finAccount.findUnique({ where: { name } });
   if (clash && clash.id !== id) return { error: `“${name}” already exists.` };
-  const data = { name, kind: str(fd, "kind") || "person", opening: parseFloat(str(fd, "opening").replace(/,/g, "")) || 0, notes: str(fd, "notes") || null, branch: str(fd, "branch").slice(0, 40) || null, lowAlert: parseFloat(str(fd, "lowAlert").replace(/,/g, "")) || null, active: id ? fd.get("active") === "on" : true, ...(fd.has("restrictedShown") && { restricted: fd.get("restricted") === "on" }) };
+  const data = { name, kind: str(fd, "kind") || "person", opening: parseFloat(str(fd, "opening").replace(/,/g, "")) || 0, notes: str(fd, "notes") || null, branch: str(fd, "branch").slice(0, 40) || null, lowAlert: parseFloat(str(fd, "lowAlert").replace(/,/g, "")) || null, active: id ? fd.get("active") === "on" : true, ...(fd.has("restrictedShown") && { restricted: fd.get("restricted") === "on", viewers: fd.get("restricted") === "on" ? fd.getAll("viewers").map(String).filter(Boolean).join(",") || null : null }) };
   if (id) await db.finAccount.update({ where: { id }, data });
   else await db.finAccount.create({ data });
   await audit(user.id, id ? "update" : "create", "finAccount", id || null, `${id ? "Updated" : "Added"} money holder ${name}`);

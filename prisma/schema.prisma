@@ -2441,6 +2441,8 @@ model FinAccount {
   lowAlert   Float?
   /// Private holder (e.g. Samad's): its entries are hidden from people without Finance boss view; totals still count them.
   restricted Boolean     @default(false)
+  /// Private holder: user ids (comma-separated) who may still see its entries, e.g. Bushra on Samad's.
+  viewers    String?     @db.Text // @text
   createdAt  DateTime    @default(now())
   topups     FinTopup[]
   recurring  FinRecurring[]

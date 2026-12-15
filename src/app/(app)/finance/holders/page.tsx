@@ -32,6 +32,7 @@ export default async function HoldersPage({ searchParams }: { searchParams: Prom
   const settleFor = sp.settle ? list.find((a) => a.id === sp.settle) : undefined;
   const editing = sp.edit && sp.edit !== "new" ? list.find((a) => a.id === sp.edit) : undefined;
   const canEdit = can(user, "finance.holders", "edit");
+  const people = sp.edit ? await db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
   const branches = [HEAD, ...[...new Set(list.map((a) => a.branch).filter((b): b is string => !!b && b !== HEAD))].sort()];
 
   return (
@@ -129,6 +130,11 @@ export default async function HoldersPage({ searchParams }: { searchParams: Prom
             <Field label="Low cash alert below (Rs)" hint="Approvers get a notification when the balance drops below this. Empty = no alert."><input name="lowAlert" inputMode="decimal" defaultValue={editing?.lowAlert ?? ""} className="input" /></Field>
             <input type="hidden" name="restrictedShown" value="1" />
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="restricted" defaultChecked={!!editing?.restricted} className="mt-1 accent-navy-900" /><span>Private: only people with Finance boss view see this holder&apos;s entries (others still see the company totals, and can&apos;t pick it when adding entries).</span></label>
+            <details className="rounded-lg border border-line" open={!!editing?.viewers}>
+              <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Who else can see it {editing?.viewers ? <span className="font-normal text-muted">· {editing.viewers.split(",").length} people</span> : <span className="font-normal text-muted">· only when Private is ticked</span>}</summary>
+              <p className="px-3 text-xs text-muted">Ticked people see this holder&apos;s entries and spending, and can pick it in forms (e.g. Bushra on Samad&apos;s).</p>
+              <div className="grid max-h-56 grid-cols-1 gap-1 overflow-y-auto p-3 sm:grid-cols-2">{people.map((u) => <label key={u.id} className="flex items-center gap-2 text-sm"><input type="checkbox" name="viewers" value={u.id} defaultChecked={!!editing?.viewers?.split(",").includes(u.id)} className="accent-navy-900" />{u.name}</label>)}</div>
+            </details>
             <Field label="Notes"><input name="notes" defaultValue={editing?.notes ?? ""} className="input" /></Field>
             {editing && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={editing.active} className="accent-navy-900" /> Active (shows in forms)</label>}
             <SubmitButton>{editing ? "Save" : "Add"}</SubmitButton>

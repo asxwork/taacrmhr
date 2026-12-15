@@ -46,7 +46,9 @@ export default async function FinanceDashboard({ searchParams }: { searchParams:
   ]).then(async (r) => {
     const hl = holderLimit(user);
     const ok = hl ? new Set((await db.finAccount.findMany({ where: hl, select: { id: true } })).map((a) => a.id)) : null;
-    r[8] = r[8].filter((h) => (!ok || ok.has(h.id)) && (!sp.office || (sp.office === "head" ? !h.branch : h.branch === sp.office)));
+    // Without "see every holder's balance": only the holder that is theirs (Finance → Money holders → employee).
+    const mine = can(user, "finance.balances") ? null : (await db.employee.findUnique({ where: { userId: user.id }, select: { id: true } }))?.id ?? "-";
+    r[8] = r[8].filter((h) => (!ok || ok.has(h.id)) && (!mine || h.employeeId === mine) && (!sp.office || (sp.office === "head" ? !h.branch : h.branch === sp.office)));
     return r;
   }),
   ]);
@@ -64,7 +66,7 @@ export default async function FinanceDashboard({ searchParams }: { searchParams:
   return (
     <>
       <PageHeader title="Finance" description="Where the money went, who spent it, and who holds what."
-        actions={<div className="flex flex-wrap items-center gap-2">{offices.length > 0 && !financeLimit(user) && <OfficeSwitch offices={offices} value={sp.office} base={`/finance?month=${mk(month)}`} />}<Link href={`/finance/report?month=${mk(month)}`} className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Detailed report</Link>{!financeLimit(user) && <ReportButtons month={mk(month)} />}<div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1">
+        actions={<div className="flex flex-wrap items-center gap-2">{offices.length > 0 && !financeLimit(user) && <OfficeSwitch offices={offices} value={sp.office} base={`/finance?month=${mk(month)}`} />}{can(user, "finance.report") && <Link href={`/finance/report?month=${mk(month)}`} className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Detailed report</Link>}{!financeLimit(user) && <ReportButtons month={mk(month)} />}<div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1">
           <Link href={nav(subMonths(month, 1))} aria-label="Previous month" className="rounded-md p-1.5 text-muted hover:bg-canvas"><ChevronLeft className="size-4" /></Link>
           <span className="min-w-28 text-center text-sm font-medium">{format(month, "MMMM yyyy")}</span>
           <Link href={nav(addMonths(month, 1))} aria-label="Next month" className="rounded-md p-1.5 text-muted hover:bg-canvas"><ChevronRight className="size-4" /></Link>

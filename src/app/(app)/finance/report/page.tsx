@@ -17,7 +17,7 @@ export const metadata = { title: "Finance report" };
  * budget), by day, by payer, payee and tag; money in vs out; bills attached; and every expense in date order.
  */
 export default async function FinanceReport({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  const user = await requirePermission("finance");
+  const user = await requirePermission("finance.report");
   const sp = await searchParams;
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? parse(sp.month, "yyyy-MM", new Date()) : new Date();
   const mFrom = startOfMonth(month), mTo = endOfMonth(month), pFrom = startOfMonth(subMonths(month, 1)), pTo = endOfMonth(subMonths(month, 1));
@@ -118,7 +118,7 @@ export default async function FinanceReport({ searchParams }: { searchParams: Pr
       <PageHeader eyebrow="Finance" title="Finance report" description="The month in detail: against last month and the 12-month average, by category, day, payer, payee and tag, with every expense in date order."
         actions={<div className="flex flex-wrap items-center gap-2">
           <CopyReport target="fin-report" text={text} fileName={`Finance report ${format(month, "MMMM yyyy")}`} />
-          {can(user, "finance", "export") && <a href={`/api/finance/export?month=${mk(month)}&kind=expense`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><Download className="size-4" /> Excel</a>}
+          {can(user, "finance.report", "export") && <a href={`/api/finance/export?month=${mk(month)}&kind=expense`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><Download className="size-4" /> Excel</a>}
           <div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1">
             <Link href={`/finance/report?month=${mk(subMonths(month, 1))}`} aria-label="Previous month" className="rounded-md p-1.5 text-muted hover:bg-canvas"><ChevronLeft className="size-4" /></Link>
             <span className="min-w-28 text-center text-sm font-medium">{format(month, "MMMM yyyy")}</span>

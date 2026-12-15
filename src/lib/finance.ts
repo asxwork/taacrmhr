@@ -299,10 +299,16 @@ export function financeLimit(user: { id: string; isSuperAdmin: boolean; branchNa
   if (s === "branch" && user.branchName) return { OR: [{ account: { branch: user.branchName } }, { toAccount: { branch: user.branchName } }] };
   return { createdById: user.id };
 }
-/** Entries of private money holders (e.g. Samad's) are hidden from people without boss view (totals still count them). */
-export function privateHidden(user: { isSuperAdmin: boolean; perms: unknown }): Prisma.FinEntryWhereInput | null {
-  if (user.isSuperAdmin || scopeFor(user as never, "finance.boss") !== "none") return null;
-  return { NOT: { OR: [{ account: { restricted: true } }, { toAccount: { restricted: true } }] } };
+/**
+ * Private money holders (e.g. Samad's) a person may NOT see: private, and they're not on its "who can see" list.
+ * (Written without NOT on the nullable list, so an empty list hides it.)
+ */
+const hiddenHolder = (userId: string): Prisma.FinAccountWhereInput => ({ restricted: true, OR: [{ viewers: null }, { NOT: { viewers: { contains: userId } } }] });
+/** Entries of private money holders are hidden from people without boss view who aren't on the holder's list (totals still count them). */
+export function privateHidden(user: { id?: string; isSuperAdmin: boolean; perms: unknown }): Prisma.FinEntryWhereInput | null {
+  if (user.isSuperAdmin || scopeFor(user as never, "finance.boss") !== "none" || scopeFor(user as never, "finance.private") !== "none") return null;
+  const h = hiddenHolder(user.id ?? "-");
+  return { NOT: { OR: [{ account: h }, { toAccount: h }] } };
 }
 /** What a person may see in lists of single entries: their Finance limit plus private holders hidden. */
 export function listLimit(user: { id: string; isSuperAdmin: boolean; branchName: string | null; perms: unknown }): Prisma.FinEntryWhereInput | null {
@@ -311,7 +317,7 @@ export function listLimit(user: { id: string; isSuperAdmin: boolean; branchName:
 }
 /** Holders a person may pick when adding an entry (private ones only for boss view). */
 export function holderPick(user: { id: string; isSuperAdmin: boolean; branchName: string | null; perms: unknown }): Prisma.FinAccountWhereInput {
-  return { ...holderLimit(user), ...(privateHidden(user) ? { restricted: false } : {}) };
+  return { ...holderLimit(user), ...(privateHidden(user) ? { NOT: hiddenHolder(user.id) } : {}) };
 }
 export function holderLimit(user: { id: string; isSuperAdmin: boolean; branchName: string | null; perms: unknown }): Prisma.FinAccountWhereInput | null {
   const s = scopeFor(user as never, "finance");

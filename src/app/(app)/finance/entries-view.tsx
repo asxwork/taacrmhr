@@ -78,8 +78,8 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
           {can(user, mod, "export") && <a href={exportHref} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-sm hover:bg-canvas"><Download className="size-4" /> Excel</a>}
           {canAdd && <>
             <Link href={href({ new: "expense" })} scroll={false} className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-3 py-2 text-sm font-medium text-white hover:bg-navy-800"><Plus className="size-4" /> Expense</Link>
-            {<Link href={href({ new: "in" })} scroll={false} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-sm hover:bg-canvas"><ArrowDownLeft className="size-4 text-emerald-600" /> Money in</Link>}
-            {!personal && <Link href={href({ new: "transfer" })} scroll={false} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-sm hover:bg-canvas"><ArrowRight className="size-4 text-sky-600" /> Transfer</Link>}
+            {(personal || can(user, "finance.income", "create")) && <Link href={href({ new: "in" })} scroll={false} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-sm hover:bg-canvas"><ArrowDownLeft className="size-4 text-emerald-600" /> Money in</Link>}
+            {!personal && can(user, "finance.transfer", "create") && <Link href={href({ new: "transfer" })} scroll={false} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-sm hover:bg-canvas"><ArrowRight className="size-4 text-sky-600" /> Transfer</Link>}
           </>}
         </div>} />
 
@@ -167,7 +167,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
 
       {formKind && (canAdd || canEdit) && (() => {
         const title = editing ? "Edit entry" : copy ? "Duplicate entry" : formKind === "in" ? "Money in" : formKind === "transfer" ? "Transfer between holders" : personal ? "Sir personal expense" : "New expense";
-        const kinds = ([["expense", "− Expense", "bg-red-700"], ["in", "+ Money in", "bg-emerald-700"], ...(personal ? [] : [["transfer", "⇄ Transfer", "bg-sky-700"]])] as const);
+        const kinds = ([["expense", "− Expense", "bg-red-700"], ...(personal || can(user, "finance.income", "create") ? [["in", "+ Money in", "bg-emerald-700"]] : []), ...(personal || !can(user, "finance.transfer", "create") ? [] : [["transfer", "⇄ Transfer", "bg-sky-700"]])] as const);
         const canSwitch = !editing && !copy && !bill;
         const control = "block w-full truncate bg-transparent text-sm font-semibold text-ink outline-none";
         const tile = "flex min-h-14 items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2 focus-within:border-navy-900 focus-within:ring-2 focus-within:ring-navy-900/10";

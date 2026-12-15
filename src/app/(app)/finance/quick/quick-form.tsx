@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Camera, Check, Loader2, Sparkles } from "lucide-react";
+import { Camera, Check, Image as ImageIcon, Loader2, Sparkles } from "lucide-react";
 import { fillForm, readBill } from "../read-receipt";
 import { useFormStatus } from "react-dom";
 import { cn } from "@/lib/utils";
@@ -12,25 +12,38 @@ export function QuickForm({ top, all, holders, defaultHolder, payees }: { top: C
   const [cat, setCat] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
   const [reading, setReading] = useState<string | null>(null);
+  const [count, setCount] = useState(0);
   const { pending } = useFormStatus();
+  const pickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = [...(e.target.files ?? [])]; const f = files[0]; const form = e.target.form;
+    setCount(files.length);
+    setPhoto(f && f.type.startsWith("image/") ? URL.createObjectURL(f) : null);
+    if (!f) return;
+    setReading("Reading the bill…");
+    readBill(f).then((r) => {
+      if (!r) return setReading(null);
+      if ("error" in r) return setReading(r.error);
+      fillForm(form, r); if (r.categoryId) setCat(r.categoryId);
+      setReading("Filled from the bill. Check the amount, then save.");
+    });
+  };
   return (
     <>
-      <label className={cn("relative flex h-36 cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl border-2 border-dashed text-sm", photo ? "border-emerald-400" : "border-line bg-surface")}>
+      {/* Take a photo with the camera, or pick one (or several) already on the phone. */}
+      <div className={cn("relative h-36 overflow-hidden rounded-2xl border-2 border-dashed", photo ? "border-emerald-400" : "border-line bg-surface")}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {photo ? <img src={photo} alt="Bill" className="h-full w-full object-cover" /> : <><Camera className="size-9 text-emerald-600" /><span className="font-medium">Take a photo of the bill</span></>}
-        <input type="file" name="photo" accept="image/*" capture="environment" className="sr-only" onChange={(e) => {
-          const f = e.target.files?.[0]; const form = e.target.form;
-          setPhoto(f ? URL.createObjectURL(f) : null);
-          if (!f) return;
-          setReading("Reading the bill…");
-          readBill(f).then((r) => {
-            if (!r) return setReading(null);
-            if ("error" in r) return setReading(r.error);
-            fillForm(form, r); if (r.categoryId) setCat(r.categoryId);
-            setReading("Filled from the bill. Check the amount, then save.");
-          });
-        }} />
-      </label>
+        {photo && <img src={photo} alt="Bill" className="absolute inset-0 h-full w-full object-cover opacity-90" />}
+        <div className={cn("relative grid h-full grid-cols-2", photo && "bg-black/25 text-white")}>
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 text-sm">
+            <Camera className={cn("size-9", photo ? "text-white" : "text-emerald-600")} /><span className="font-medium">{photo ? "Retake" : "Take photo"}</span>
+            <input type="file" name="photo" accept="image/*" capture="environment" className="sr-only" onChange={pickPhoto} />
+          </label>
+          <label className={cn("flex cursor-pointer flex-col items-center justify-center gap-2 border-l text-sm", photo ? "border-white/40" : "border-line")}>
+            <ImageIcon className={cn("size-9", photo ? "text-white" : "text-navy-900")} /><span className="font-medium">{count > 1 ? `${count} chosen` : "From photos"}</span>
+            <input type="file" name="proofs" multiple accept="image/*,application/pdf" className="sr-only" onChange={pickPhoto} />
+          </label>
+        </div>
+      </div>
       {reading && <p className="-mt-2 flex items-center gap-1.5 text-sm text-emerald-700">{reading.startsWith("Reading") ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}{reading}</p>}
       <label className="block">
         <span className="mb-1 block text-sm font-medium">Amount</span>

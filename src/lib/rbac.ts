@@ -65,6 +65,12 @@ export const MODULES: readonly ModuleDef[] = [
   { key: "hr.vault", label: "Password vault (employees' work logins)", group: "HR", actions: ["view", "create", "edit", "delete"], scoped: true },
   { key: "calls", label: "Calls (calling centre)", group: "CRM", actions: [...CRUD, "assign", "listen"], scoped: true },
   { key: "finance", label: "Finance: dashboard, entries & approvals", group: "Finance", actions: [...CRUD, "approve"], scoped: true },
+  { key: "finance.transfer", label: "Finance: give / transfer money to another holder", group: "Finance", actions: ["create"], scoped: false },
+  { key: "finance.income", label: "Finance: record money received (money in)", group: "Finance", actions: ["create"], scoped: false },
+  { key: "finance.closed", label: "Finance: add or change entries in a closed month", group: "Finance", actions: ["edit"], scoped: false },
+  { key: "finance.report", label: "Finance: detailed monthly report", group: "Finance", actions: ["view", "export"], scoped: false },
+  { key: "finance.balances", label: "Finance: see every holder's balance (cash with everyone)", group: "Finance", actions: ["view"], scoped: false },
+  { key: "finance.private", label: "Finance: see private holders' entries (e.g. Samad's marketing)", group: "Finance", actions: ["view"], scoped: false },
   { key: "finance.holders", label: "Finance: money holders (top-ups, settle)", group: "Finance", actions: ["view", "create", "edit", "delete", "approve"], scoped: false },
   { key: "finance.cards", label: "Finance: company cards", group: "Finance", actions: ["view", "create", "edit"], scoped: false },
   { key: "finance.cashcount", label: "Finance: cash count", group: "Finance", actions: ["view", "create"], scoped: false },
@@ -140,6 +146,10 @@ export const FINANCE_SPLIT: Record<string, string> = {
   "finance.payees": "finance", "finance.checks": "finance", "finance.bank": "finance", "finance.import": "finance",
   "finance.pnl": "finance.boss", "finance.forecast": "finance.boss", "finance.marketing": "finance.boss",
   "finance.budgets": "finance.settings", "finance.categories": "finance.settings",
+};
+/** Second split (Dec 2026): finer Finance options, each starting with what the old module gave. */
+export const FINANCE_SPLIT_2: Record<string, string> = {
+  "finance.transfer": "finance", "finance.income": "finance", "finance.report": "finance", "finance.balances": "finance", "finance.private": "finance.boss",
 };
 
 // ─── Default roles (used by seed; admins can edit afterwards) ───────────────

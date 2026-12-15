@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   if (!user) return new Response("Unauthorized", { status: 401 });
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const personal = sp.personal === "1";
-  if (!can(user, personal ? "finance.personal" : "finance", "export")) return new Response("Forbidden", { status: 403 });
+  if (!can(user, personal ? "finance.personal" : "finance", "export") && !(!personal && can(user, "finance.report", "export"))) return new Response("Forbidden", { status: 403 });
   const limit = listLimit(user);
   const where = limit ? { AND: [entryWhere(sp, personal, await categoryTree()), limit] } : entryWhere(sp, personal, await categoryTree());
   const rows = await db.finEntry.findMany({ where, include: { account: true, toAccount: true, category: { include: { parent: true } }, _count: { select: { proofs: true } } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }], take: 50000 });
