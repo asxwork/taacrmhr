@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui";
 import { DrillTiles, type DrillTile } from "@/components/drill-tiles";
 import { BarList } from "@/components/charts";
+import { ReportButtons } from "@/app/(app)/finance/report-buttons";
 
 /** Finance tab: money in and out for the period against the one before, cash with everyone, where it went, bills. */
 export async function BossFinanceReport({ from, to }: { from: Date; to: Date }) {
@@ -60,6 +61,10 @@ export async function BossFinanceReport({ from, to }: { from: Date; to: Date }) 
 
   return (
     <>
+      <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+        <span className="mr-auto text-xs text-muted">Printable report: this month, a whole year or any months</span>
+        <ReportButtons month={format(to, "yyyy-MM")} />
+      </div>
       <DrillTiles tiles={tiles} className="mb-6 sm:grid-cols-3 xl:grid-cols-6" />
       <div className="mb-6 grid grid-cols-1 items-start gap-4 xl:grid-cols-[3fr_2fr]">
         <Card className="p-5">

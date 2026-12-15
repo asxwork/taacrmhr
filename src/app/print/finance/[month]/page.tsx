@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { differenceInCalendarMonths, isValid, endOfMonth, format, parse, startOfMonth, startOfYear, subMonths } from "date-fns";
 import { db } from "@/lib/db";
-import { can, requirePermission } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
+import { requireUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { balances, categoryTree, companyExpense, pkr } from "@/lib/finance";
 import { fileUrl } from "@/lib/files";
@@ -15,7 +16,9 @@ const isImage = (p: string) => /\.(jpe?g|png|webp|gif)$/i.test(p);
 /** Printable monthly report (Print, or Download PDF): summary, categories, offices, holders, Sir personal, bill images. */
 export default async function FinanceReport({ params, searchParams }: { params: Promise<{ month: string }>; searchParams: Promise<{ auto?: string }> }) {
   const auto = (await searchParams).auto;
-  const user = await requirePermission("finance");
+  // Finance users and the Boss (Boss dashboard → Finance tab) can open it.
+  const user = await requireUser();
+  if (!user.isSuperAdmin && !can(user, "finance") && !can(user, "finance.boss")) redirect("/no-access");
   // The month report is the whole company's spending: only people who see all Finance entries.
   const { financeLimit, privateHidden } = await import("@/lib/finance");
   if (financeLimit(user)) redirect("/no-access");
