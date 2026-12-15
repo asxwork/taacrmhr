@@ -15,7 +15,7 @@ import { SafeImg } from "@/components/safe-img";
 
 const ICONS = NAV_ICONS;
 
-type Props = { apps: UserApp[]; initialApp: AppKey; user: { name: string; roles: string; branch: string | null; photo: string | null }; unread: number; urgent?: number; chat?: number; initiallyCollapsed: boolean };
+type Props = { apps: UserApp[]; initialApp: AppKey; user: { name: string; roles: string; branch: string | null; photo: string | null }; unread: number; urgent?: number; chat?: number; initiallyCollapsed: boolean; /** Menu paths changed in the last week ("What's new"): a small dot. */ fresh?: string[] };
 
 const pathOf = (href: string) => href.split(/[?#]/)[0]!;
 const isActive = (pathname: string, href: string) => {
@@ -23,7 +23,7 @@ const isActive = (pathname: string, href: string) => {
   return pathname === path || (path !== "/me" && path !== "/hr" && pathname.startsWith(path + "/"));
 };
 
-export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgent0 = 0, chat: chat0 = -1, initiallyCollapsed }: Props) {
+export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgent0 = 0, chat: chat0 = -1, initiallyCollapsed, fresh = [] }: Props) {
   // Bell / chat counts: start from the server, then updated live by the notification check (no page reload).
   const [counts, setCounts] = useState({ unread: unread0, urgent: urgent0, chat: chat0 });
   useEffect(() => setCounts({ unread: unread0, urgent: urgent0, chat: chat0 }), [unread0, urgent0, chat0]);
@@ -149,6 +149,7 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
         <Icon className={cn("size-[18px] shrink-0 transition-colors", active ? "text-gold-400" : "text-white/55 group-hover:text-white/80")} />
         {!rail && <span className="flex-1 truncate">{item.label}</span>}
         {!rail && item.phase && <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-white/45">soon</span>}
+        {fresh.includes(item.href.split("?")[0]!) && !active && <span title="New this week" className={cn("size-1.5 shrink-0 rounded-full bg-gold-400", rail && "absolute right-1.5 top-1.5")} />}
       </Link>
     );
   };

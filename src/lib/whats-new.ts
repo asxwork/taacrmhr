@@ -1,0 +1,157 @@
+// "What's new in AMS": release notes written in plain words, shown to each person once (a pop-up after a release),
+// only for the parts of AMS they can use. Super Admins also see "How to check" steps and who has seen each release.
+// Add a release at the TOP of RELEASES every time something ships.
+import { db } from "./db";
+import { can, teamUserIds } from "./permissions";
+import type { SessionUser } from "./auth";
+
+type Ctx = { user: SessionUser; off: Set<string>; manager: boolean };
+export type WhatsNewItem = {
+  id: string;
+  /** Who sees it, in words (shown to Super Admins). */
+  who?: string;
+  title: string;
+  body: string;
+  /** Opens with "Show me". */
+  href?: string;
+  /** Super Admin only: where to click to see it working. */
+  check?: string[];
+  /** Who it's for (default everyone). A switched-off feature hides the item too. */
+  show?: (c: Ctx) => boolean;
+  feature?: string;
+};
+export type Release = { id: string; date: string; title: string; items: WhatsNewItem[] };
+
+const sa = (c: Ctx) => c.user.isSuperAdmin;
+const boss = (c: Ctx) => c.user.isSuperAdmin || c.user.isBoss;
+const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ctx) => c.user.isSuperAdmin || can(c.user, module, action);
+
+export const RELEASES: Release[] = [
+  {
+    id: "2026-12-15",
+    date: "2026-12-15",
+    title: "Daily report, better finance report, and more",
+    items: [
+      {
+        id: "dayreport", who: "Everyone", title: "Daily report for everyone",
+        body: "Write what you did today in My Space → Daily report. Your calls, follow-ups, visits and check-in times are already filled in with exact times; add a photo or a voice note if you like. A reminder comes at 6:30 pm.",
+        href: "/me/report", feature: "me-dayreport",
+        check: ["Open My Space → Daily report: the left side lists today's work with times.", "Write a line, press Send report, then open Team daily reports to see it."],
+      },
+      {
+        id: "dayreport-team", who: "Managers & Boss", title: "See your team's daily reports",
+        body: "Managers see who sent a report and who hasn't, with each person's day minute by minute and any blockers. Long breaks with nothing in AMS (90 min or more) are marked in red.",
+        href: "/reports/day-reports", feature: "me-dayreport", show: (c) => c.manager || boss(c),
+        check: ["Reports → Team daily reports (or the button on My Space → Daily report).", "Click a name: what they wrote, their timeline and any long gap."],
+      },
+      {
+        id: "dayreport-questions", who: "HR & Super Admin", title: "Department questions on the daily report",
+        body: "Add each department's own questions (e.g. Sales: Meetings fixed today?) — they appear on everyone's report in that department.",
+        href: "/reports/day-reports/questions", feature: "me-dayreport", show: (c) => m("hr.employees", "edit")(c),
+        check: ["Team daily reports → Department questions: one question per line, Save.", "Open your own Daily report: the questions show under What I did."],
+      },
+      {
+        id: "boss-reports", who: "Boss", title: "Boss dashboard: Daily reports tab",
+        body: "Today's reports live (sent / not yet / blockers) and everyone's record for the month. A summary also comes every Saturday at 8 pm.",
+        href: "/boss?tab=reports", show: boss,
+        check: ["Boss dashboard → Daily reports tab."],
+      },
+      {
+        id: "fin-report", who: "Finance (report access)", title: "Finance report: clearer, and for a whole year",
+        body: "Every rupee now sits on a line (no more totals that don't add up), Marketing is split by who paid (Bushra / Samad), and you can print a whole year or any months. Expenses are in date order.",
+        href: "/finance/report", show: m("finance.report"),
+        check: ["Finance → Year / range → Whole year → PDF.", "Check that Marketing shows 'Paid by …' lines that add up to its total."],
+      },
+      {
+        id: "fin-bulk", who: "Finance (edit)", title: "Change many entries at once",
+        body: "In Finance → Entries, tick the entries and pick an action: change category, who paid, add a tag, approve, mark proof checked or delete.",
+        href: "/finance/entries", show: m("finance", "edit"),
+        check: ["Finance → Entries: tick 2 rows, choose Add a tag, Apply."],
+      },
+      {
+        id: "fin-photos", who: "Finance (add expenses)", title: "Add expense on the phone: pick photos",
+        body: "Besides Take photo, you can now pick bills already on your phone (From photos), several at once.",
+        href: "/finance/quick", show: m("finance", "create"),
+        check: ["On a phone: Finance → Add expense → From photos."],
+      },
+      {
+        id: "fin-categories", who: "Finance (categories)", title: "Merge duplicate categories",
+        body: "Finance → Categories: 'Move entries to…' moves everything from one category to another (e.g. two 'Guest Lunches' categories).",
+        href: "/finance/categories", show: m("finance.categories", "edit"),
+        check: ["Finance → Categories → on a duplicate, pick the right one in Move entries to…, press Move."],
+      },
+      {
+        id: "fin-access", who: "Super Admin", title: "Detailed Finance access options",
+        body: "Settings → Access permissions has new Finance rows: transfer money, money in, closed months, monthly report, everyone's balances and private holders. Private holders (Samad's) also have a 'Who else can see it' list.",
+        href: "/settings/roles", show: sa,
+        check: ["Settings → Roles → a role → Finance rows (Give / transfer money, Detailed monthly report…).", "Finance → Money holders → Samad → Edit → Who else can see it → tick Bushra."],
+      },
+      {
+        id: "area-assign", who: "Super Admin", title: "Area assignment: branches and bulk actions",
+        body: "Give an area to a whole branch or to agents, approve or skip many suggestions at once, and pick a different agent per lead.",
+        href: "/crm/area-assign", show: sa,
+        check: ["CRM → Area assignment → Areas & agents → Edit an area → tick a branch.", "Suggestions tab: tick leads → Approve."],
+      },
+      {
+        id: "lead-branch", who: "CRM", title: "A lead's branch follows its agent",
+        body: "Leads and deals now take the branch of the person they're assigned to, and change by themselves when reassigned.",
+        show: m("crm.leads"),
+        check: ["Open any lead → More → Branch shows e.g. 'DHA · Saad's branch'."],
+      },
+      {
+        id: "followup-plan", who: "CRM", title: "Follow-up plan, easier to pick",
+        body: "On a lead, choose Standard, Hot lead or Slow and see exactly which days the calls fall on, then Schedule.",
+        show: m("crm.activities", "create"),
+        check: ["Open an open lead: the Follow-up plan card is under the lead score."],
+      },
+      {
+        id: "shifts-night", who: "HR", title: "Shifts that end after midnight",
+        body: "A shift can now end the next day (e.g. 11 am – 3 am). Flexible shifts can also say how many hours are needed inside that window.",
+        href: "/hr/attendance/shifts", show: m("hr.employees", "edit"),
+        check: ["Attendance → Shifts → Edit → Flexible hours → Latest out 3:00 am (shows 'next day') → Hours needed 9."],
+      },
+      {
+        id: "attendance-edit", who: "HR (attendance)", title: "Editing attendance is simpler",
+        body: "Choose what to change (check-in, check-out, both or status), and you stay on the view you were on. Time boxes use AMS's own clock picker.",
+        href: "/hr/attendance", show: m("hr.attendance", "edit"),
+        check: ["Attendance → Timesheet → click a day → Edit → pick Check-out only."],
+      },
+    ],
+  },
+];
+
+type Overrides = { hidden?: string[]; text?: Record<string, { title?: string; body?: string }> };
+export const OVERRIDES_KEY = "whatsnew.overrides";
+export async function overrides(): Promise<Overrides> {
+  const raw = (await db.setting.findUnique({ where: { key: OVERRIDES_KEY } }))?.value;
+  try { return raw ? JSON.parse(raw) : {}; } catch { return {}; }
+}
+export const itemKey = (r: Release, i: WhatsNewItem) => `${r.id}:${i.id}`;
+
+/** The releases with only what this person can use (hidden items left out, edited text applied). */
+export async function releasesFor(user: SessionUser, off: Set<string>, opts: { all?: boolean } = {}) {
+  const [ov, team] = await Promise.all([overrides(), user.isSuperAdmin ? Promise.resolve([]) : teamUserIds(user.id)]);
+  const ctx: Ctx = { user, off, manager: team.length > 1 };
+  const hidden = new Set(ov.hidden ?? []);
+  return RELEASES.map((r) => ({
+    ...r,
+    items: r.items
+      .filter((i) => opts.all || ((!i.feature || !off.has(i.feature)) && (!i.show || i.show(ctx)) && !hidden.has(itemKey(r, i))))
+      .map((i) => ({ ...i, show: undefined, ...ov.text?.[itemKey(r, i)], hidden: hidden.has(itemKey(r, i)) })),
+  })).filter((r) => r.items.length);
+}
+
+/** The newest release (last 30 days) this person hasn't seen yet and has something in it for them. */
+export async function unseenRelease(user: SessionUser, off: Set<string>) {
+  const recent = RELEASES.filter((r) => Date.now() - +new Date(`${r.date}T00:00:00+05:00`) < 30 * 86_400_000);
+  if (!recent.length) return null;
+  const seen = new Set((await db.whatsNewSeen.findMany({ where: { userId: user.id, releaseId: { in: recent.map((r) => r.id) } }, select: { releaseId: true } })).map((s) => s.releaseId));
+  const mine = (await releasesFor(user, off)).find((r) => recent.some((x) => x.id === r.id) && !seen.has(r.id));
+  return mine ?? null;
+}
+
+/** Menu paths that changed in the last 7 days (a small dot shows next to them). */
+export async function freshPaths(user: SessionUser, off: Set<string>) {
+  const rs = (await releasesFor(user, off)).filter((r) => Date.now() - +new Date(`${r.date}T00:00:00+05:00`) < 7 * 86_400_000);
+  return [...new Set(rs.flatMap((r) => r.items.map((i) => i.href?.split("?")[0]).filter((x): x is string => !!x)))];
+}

@@ -18,6 +18,8 @@ import { isCallSupervisor } from "@/lib/calls";
 import { db } from "@/lib/db";
 import { memo } from "@/lib/memo";
 import { FloatingBell } from "@/components/floating-bell";
+import { WhatsNewPop } from "@/components/whats-new-pop";
+import { freshPaths, unseenRelease } from "@/lib/whats-new";
 import { GlobalEdgeScroll } from "@/components/global-edge-scroll";
 import { PageSearchKey } from "@/components/page-search-key";
 import { isTestSite } from "@/lib/test-site";
@@ -57,6 +59,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     sectionVideos(), videoVersions(),
   ]);
 
+  // "What's new": the newest release this person hasn't seen (once), and menu dots for things changed this week.
+  const [whatsNew, fresh] = user.viewAs ? [null, [] as string[]] : await Promise.all([unseenRelease(user, off).catch(() => null), freshPaths(user, off).catch(() => [] as string[])]);
   // "We just posted" pop-ups: live posts this person hasn't acted on (Later = asked again after 4 hours).
   const popupPosts = user.viewAs || off.has("app-marketing") || off.has("mkt-posts") ? [] : await (async () => {
     const live = await memo("mktPosts:live", 30_000, () => db.mktPost.findMany({ where: { until: { gt: new Date() } }, orderBy: { createdAt: "asc" }, take: 5 }));
@@ -122,6 +126,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         urgent={unread[1]}
         chat={unread[2]}
         initiallyCollapsed={collapsed}
+        fresh={fresh}
       />
       <main className="app-main">
         {banner && <div className="sticky top-0 z-30 bg-sky-600 px-4 py-2 text-center text-sm font-medium text-white print:hidden" role="status">{banner}</div>}
@@ -171,6 +176,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </main>
       <CommandPalette pages={pages} />
       {popupPosts.length > 0 && <PostPopup posts={popupPosts} />}
+      {popupPosts.length === 0 && whatsNew && <WhatsNewPop release={{ id: whatsNew.id, title: whatsNew.title, date: whatsNew.date, items: whatsNew.items.map((i) => ({ id: i.id, title: i.title, body: i.body, href: i.href })) }} />}
       {!user.viewAs && <IdleSignOut minutes={security.idleMinutes} signOut={logout} />}
     </div>
   );

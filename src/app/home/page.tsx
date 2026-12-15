@@ -10,6 +10,8 @@ import { can } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { logout } from "@/app/login/actions";
 import { NAV_ICONS } from "@/components/nav-icons";
+import { WhatsNewPop } from "@/components/whats-new-pop";
+import { unseenRelease } from "@/lib/whats-new";
 
 export const metadata = { title: "Apps" };
 
@@ -34,6 +36,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const badges: Record<string, [number, string]> = { chat: [chat, "unread"], invoices: [invoices, "to sign"], finance: [finance, "to approve"] };
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+
+  // "What's new": shown once after a release (also inside the apps, wherever they land first).
+  const whatsNew = user.viewAs ? null : await unseenRelease(user, await (await import("@/lib/features")).disabledFeatures()).catch(() => null);
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-navy-950 px-5 pb-16 pt-6 text-white sm:px-10">
@@ -83,6 +88,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           })}
         </ul>
       </section>
+      {whatsNew && <WhatsNewPop release={{ id: whatsNew.id, title: whatsNew.title, date: whatsNew.date, items: whatsNew.items.map((i) => ({ id: i.id, title: i.title, body: i.body, href: i.href })) }} />}
     </main>
   );
 }

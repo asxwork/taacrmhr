@@ -3446,3 +3446,14 @@ model SavedReport {
 
   @@index([userId])
 }
+
+/// "What's new": who has seen which release (the pop-up shows once per release).
+model WhatsNewSeen {
+  id        String   @id @default(cuid())
+  userId    String
+  releaseId String
+  seenAt    DateTime @default(now())
+
+  @@unique([userId, releaseId])
+  @@index([releaseId])
+}

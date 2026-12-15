@@ -8,6 +8,11 @@
   switched off on its own. Switched off = gone from every menu, pages show a notice, data kept.
 - My Space, Tutorials and Settings stay always on.
 
+## What's new (every release)
+- Whenever something staff can see is shipped, add it at the top of `RELEASES` in `src/lib/whats-new.ts`: plain words,
+  a "Show me" link, who it's for (`who` + `show`/`feature`) and `check` steps for the Super Admin. Staff see it once as
+  a pop-up; Tutorials → What's new keeps the history.
+
 ## Emails
 - Every email link is a button with the plain link under it ("Button not working? Copy this link…"). With
   `brandedEmail` just put the link on its own line (`Label: https://…`, or a line ending in `:` then the link);

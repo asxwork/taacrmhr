@@ -565,6 +565,7 @@ export const APPS: AppDef[] = [
       {
         label: "Tutorials",
         items: [
+          { href: "/help/whats-new", label: "What's new", icon: "sparkles" },
           { href: "/help", label: "All tutorials", icon: "sparkles" },
           { href: "/help?g=start", label: "Getting started", icon: "home" },
           { href: "/help?g=crm", label: "CRM", icon: "target", module: "crm.leads", anyModule: ["crm.deals", "crm.contacts"] },
