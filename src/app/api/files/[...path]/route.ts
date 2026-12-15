@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { employeeAllows } from "@/lib/hr";
 import { can, scopeMatcher } from "@/lib/permissions";
 
-const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf", gif: "image/gif", heic: "image/heic" };
+const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf", gif: "image/gif", heic: "image/heic", webm: "audio/webm", ogg: "audio/ogg", m4a: "audio/mp4", mp3: "audio/mpeg", wav: "audio/wav" };
 
 export async function GET(req: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const user = await getCurrentUser();
@@ -58,6 +58,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
     const punch = await db.attendancePunch.findFirst({ where: { photo: rel }, select: { employee: { select: { userId: true, branchId: true } } } });
     if (!punch || !(punch.employee.userId === user.id || can(user, "hr.attendance"))) return new Response("Not found", { status: 404 });
   }
+  // Daily report photos and voice notes (work-reports/<userId>/…): the person, their managers, the Boss.
+  if (rel.startsWith("work-reports/") && !(await (await import("@/lib/work-report")).canSeeReportsOf(user, parts[1] ?? ""))) return new Response("Not found", { status: 404 });
   // CVs: recruitment team only.
   if (rel.startsWith("cvs/") && !can(user, "hr.recruitment") && !(await db.employeeDocument.findUnique({ where: { path: rel } }))) return new Response("Not found", { status: 404 });
   const abs = resolveUpload(rel);
@@ -82,8 +84,17 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
   try {
     const data = await readFile(abs);
     const dl = new URL(req.url).searchParams.get("download");
+    // Audio: answer byte ranges, which Safari / iPhone needs to play (and seek) a voice note.
+    const range = type.startsWith("audio/") && req.headers.get("range")?.match(/bytes=(\d*)-(\d*)/);
+    if (range) {
+      const size = data.length;
+      const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2] || 0));
+      const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      if (start >= size || start > end) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
+      return new Response(new Uint8Array(data.subarray(start, end + 1)), { status: 206, headers: { "Content-Type": type, "Content-Range": `bytes ${start}-${end}/${size}`, "Accept-Ranges": "bytes", "Content-Length": String(end - start + 1), "Cache-Control": "private, max-age=86400" } });
+    }
     return new Response(new Uint8Array(data), {
-      headers: { ...(dl && { "Content-Disposition": `attachment; filename="${(dl === "1" ? path.basename(abs) : dl).replace(/[^\w. -]/g, "_")}"` }), "Content-Type": type, "Cache-Control": /^(hr|expenses|cvs)\//.test(rel) ? "private, no-store" : "private, max-age=86400", "X-Content-Type-Options": "nosniff" },
+      headers: { ...(dl && { "Content-Disposition": `attachment; filename="${(dl === "1" ? path.basename(abs) : dl).replace(/[^\w. -]/g, "_")}"` }), "Content-Type": type, ...(type.startsWith("audio/") && { "Accept-Ranges": "bytes" }), "Cache-Control": /^(hr|expenses|cvs)\//.test(rel) ? "private, no-store" : "private, max-age=86400", "X-Content-Type-Options": "nosniff" },
     });
   } catch {
     return new Response("Not found", { status: 404 });

@@ -5,7 +5,9 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { disabledFeatures } from "@/lib/features";
 import { teamUserIds } from "@/lib/permissions";
-import { dayTimeline, pkToday } from "@/lib/work-report";
+import { dayTimeline, fmtMin, parseJson, pkToday, type ReportAnswer, type ReportFile } from "@/lib/work-report";
+import { ReportFilesView } from "@/components/report-attachments";
+import { can } from "@/lib/permissions";
 import { DayTimeline } from "@/components/day-timeline";
 import { Card, Drawer, PageHeader } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -19,7 +21,7 @@ export default async function TeamDayReports({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const today = pkToday();
   const date = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) && sp.date <= today ? sp.date : today;
-  const ids = user.isSuperAdmin ? null : (await teamUserIds(user.id)).filter((id) => id !== user.id);
+  const ids = user.isSuperAdmin || user.isBoss ? null : (await teamUserIds(user.id)).filter((id) => id !== user.id);
   if (ids && !ids.length) redirect("/me/report");
   const people = await db.user.findMany({ where: { active: true, ...(ids ? { id: { in: ids } } : {}) }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   const [reports, days] = await Promise.all([
@@ -39,12 +41,12 @@ export default async function TeamDayReports({ searchParams }: { searchParams: P
   return (
     <>
       <PageHeader title="Team daily reports" description={`${sent} of ${rows.length} sent a report for ${format(new Date(`${date}T12:00:00`), "EEE d MMM")}. Open anyone to see their day minute by minute.`}
-        actions={<form className="flex items-center gap-2"><input type="date" name="date" defaultValue={date} max={today} className="input h-9 w-40" aria-label="Day" /><button className="h-9 rounded-lg border border-line px-3 text-sm hover:bg-canvas">Open</button></form>} />
+        actions={<form className="flex flex-wrap items-center gap-2">{(user.isSuperAdmin || can(user, "hr.employees", "edit")) && <Link href="/reports/day-reports/questions" className="inline-flex h-9 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink">Department questions</Link>}<input type="date" name="date" defaultValue={date} max={today} className="input h-9 w-40" aria-label="Day" /><button className="h-9 rounded-lg border border-line px-3 text-sm hover:bg-canvas">Open</button></form>} />
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[820px] text-sm">
+        <table className="w-full min-w-[900px] text-sm">
           <thead className="bg-canvas text-left text-xs text-muted"><tr>
             <th className="px-4 py-2.5 font-medium">Person</th><th className="px-3 font-medium">Report</th><th className="px-3 font-medium">In</th><th className="px-3 font-medium">Out</th>
-            <th className="px-3 text-right font-medium">Calls</th><th className="px-3 text-right font-medium">Reached</th><th className="px-3 text-right font-medium">Moved</th><th className="px-3 text-right font-medium">Follow-ups</th><th className="px-3 text-right font-medium">Visits</th><th className="px-3 text-right font-medium">Deals</th><th className="px-3 font-medium">First → last action</th>
+            <th className="px-3 text-right font-medium">Calls</th><th className="px-3 text-right font-medium">Reached</th><th className="px-3 text-right font-medium">Moved</th><th className="px-3 text-right font-medium">Follow-ups</th><th className="px-3 text-right font-medium">Visits</th><th className="px-3 text-right font-medium">Deals</th><th className="px-3 font-medium">First → last action</th><th className="px-3 font-medium">Longest gap</th>
           </tr></thead>
           <tbody className="divide-y divide-line">
             {rows.map((r) => { const t = r.day.totals; return (
@@ -54,8 +56,9 @@ export default async function TeamDayReports({ searchParams }: { searchParams: P
                 <td className="px-3 tabular-nums">{hm(t.checkIn)}</td><td className="px-3 tabular-nums">{hm(t.checkOut)}</td>
                 {[t.calls, t.reached, t.moved, t.done, t.visits, t.deals].map((n, i) => <td key={i} className={cn("px-3 text-right tabular-nums", !n && "text-muted")}>{n}</td>)}
                 <td className="px-3 tabular-nums text-muted">{t.first ? `${hm(t.first)} → ${hm(t.last)}` : "—"}</td>
+                <td className="px-3 tabular-nums">{t.longestGap ? <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", t.longestGap >= 180 ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700")}>{fmtMin(t.longestGap)}</span> : <span className="text-muted">—</span>}</td>
               </tr>); })}
-            {!rows.length && <tr><td colSpan={11} className="px-4 py-10 text-center text-muted">Nobody did anything in AMS this day.</td></tr>}
+            {!rows.length && <tr><td colSpan={12} className="px-4 py-10 text-center text-muted">Nobody did anything in AMS this day.</td></tr>}
           </tbody>
         </table>
       </Card>
@@ -68,8 +71,10 @@ export default async function TeamDayReports({ searchParams }: { searchParams: P
               {open.report ? (
                 <div className="space-y-3 rounded-xl border border-line p-4 text-sm">
                   <p className="whitespace-pre-line">{open.report.done}</p>
+                  {parseJson<ReportAnswer[]>(open.report.answers, []).filter((a) => a.a).map((a) => <p key={a.q}><b>{a.q}</b> {a.a}</p>)}
                   {open.report.tomorrow && <p className="whitespace-pre-line"><b>Tomorrow:</b> {open.report.tomorrow}</p>}
                   {open.report.blockers && <p className="whitespace-pre-line rounded-lg bg-red-50 p-2 text-red-800"><b>Blocker:</b> {open.report.blockers}</p>}
+                  <ReportFilesView files={parseJson<ReportFile[]>(open.report.files, [])} />
                   <p className="text-xs text-muted">Sent at {hm(open.report.submittedAt)}{+open.report.updatedAt - +open.report.submittedAt > 60_000 ? `, edited ${hm(open.report.updatedAt)}` : ""}</p>
                 </div>
               ) : <p className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">No written report yet.</p>}

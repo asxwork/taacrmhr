@@ -169,6 +169,8 @@ export async function runDueJobs() {
   if (pkHour >= 19) await once("dayend", async () => { await (await import("./day-summary")).sendDaySummaries(); });
   // 6:30 pm: remind people who worked today to send their daily report.
   if (pkHour * 60 + pk.getUTCMinutes() >= 18 * 60 + 30) await once("workreport", async () => { await (await import("./work-report")).remindWorkReports(); });
+  // Saturday 8 pm: the week's daily reports summed up for the Boss.
+  if (pk.getUTCDay() === 6 && pkHour >= 20) await once("workreportweek", async () => { await (await import("./work-report")).sendWeeklyReportDigest(); });
   // Data safety: new uploads copied to Google Drive every 15 minutes; a database copy on the server once a day.
   const fs = await db.setting.findUnique({ where: { key: "filesync.status" } });
   let fsAt = 0; try { fsAt = fs ? +new Date(JSON.parse(fs.value).at) : 0; } catch {}

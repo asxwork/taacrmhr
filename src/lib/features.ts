@@ -126,7 +126,7 @@ export const FEATURES = [
   { key: "hr-machines", label: "Attendance machines", group: "HR", app: "hr", paths: ["/hr/attendance/machines"], about: "ZKTeco machines, mapping and fetch" },
   { key: "hr-machinetransfer", label: "Machine transfer", group: "HR", app: "hr", paths: ["/hr/attendance/machines/transfer"], about: "Copy or move employees from one attendance machine to another" },
   { key: "hr-attreports", label: "Attendance reports", group: "HR", app: "hr", paths: ["/hr/attendance/reports"], about: "Report templates and scheduled emails" },
-  { key: "me-dayreport", label: "Daily work report", group: "HR", app: "hr", paths: ["/me/report", "/reports/day-reports"], about: "Everyone writes what they did each day next to an automatic timeline of their AMS work with exact times; managers see the team's reports; 6:30 pm reminder" },
+  { key: "me-dayreport", label: "Daily work report", group: "HR", app: "hr", paths: ["/me/report", "/reports/day-reports"], about: "Everyone writes what they did each day (with photos, voice notes and their department's own questions) next to an automatic timeline of their AMS work with exact times and long gaps flagged; managers see the team's reports; 6:30 pm reminder; Saturday weekly summary to the Boss" },
   { key: "hr-leave", label: "Leave", group: "HR", app: "hr", paths: ["/hr/leave", "/me/leave"], about: "Leave requests and balances" },
   { key: "hr-requests", label: "Other requests (WFH, travel, overtime…)", group: "HR", app: "hr", paths: ["/hr/requests"], about: "WFH, official duty, overtime, travel, tickets and more" },
   { key: "hr-payday", label: "Payday messages", group: "HR", app: "hr", paths: [], about: "On Mark as paid: a Salary paid notice and email to everyone, and WhatsApp payslip messages per employee" },
@@ -218,6 +218,7 @@ export const FEATURES = [
   { key: "boss-agent", label: "Agent detail", group: "Boss dashboard", app: "boss", paths: ["/boss?tab=agent"], about: "Pick an agent: leads by stage, calls, follow-ups, closed deals and commission" },
   { key: "boss-finance", label: "Finance report", group: "Boss dashboard", app: "boss", paths: ["/boss?tab=finance"], about: "Money in and out, cash with everyone, biggest expenses and bills on the Boss dashboard" },
   { key: "boss-hr", label: "HR report", group: "Boss dashboard", app: "boss", paths: ["/boss?tab=hr"], about: "Detailed HR report tab" },
+  { key: "boss-reports", label: "Daily reports", group: "Boss dashboard", app: "boss", paths: ["/boss?tab=reports"], about: "Today's daily reports live (sent, not yet, blockers) and everyone's report record for the period" },
   { key: "boss-tv", label: "Boss TV", group: "Boss dashboard", app: "boss", paths: ["/tv"], about: "Live all-in-one screen for a TV: today's leads, calls, visits, deals, agent leaderboard, pipeline, office and money; private TV link" },
   { key: "boss-layouts", label: "Boss layouts", group: "Boss dashboard", app: "boss", paths: ["/boss/layouts"], about: "What the boss dashboard shows" },
 ] as const;

@@ -31,7 +31,7 @@ export function ShrinkPhotos({ children, maxSide = 2400, maxBytes = 1_500_000 }:
   return <div ref={box} className="contents">{children}</div>;
 }
 
-async function shrink(file: File, maxSide: number): Promise<File> {
+export async function shrink(file: File, maxSide: number): Promise<File> {
   const bmp = await createImageBitmap(file);
   const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
   const canvas = document.createElement("canvas");

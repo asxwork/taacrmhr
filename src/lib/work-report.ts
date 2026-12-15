@@ -1,14 +1,31 @@
+import { format } from "date-fns";
 import { db } from "./db";
 import { outcome } from "./calls";
+import { teamUserIds } from "./permissions";
 
 /** A Karachi day "yyyy-MM-dd" as UTC bounds. */
 export function pkDayRange(date: string) {
   const start = new Date(`${date}T00:00:00+05:00`);
   return { start, end: new Date(+start + 86_400_000) };
 }
+export const GAP_MIN = 90;
+export const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}` : `${m}m`);
+export type ReportFile = { path: string; name: string; kind: "photo" | "voice" };
+export type ReportAnswer = { q: string; a: string };
+export const parseJson = <T,>(s: string | null | undefined, fallback: T): T => { try { return s ? (JSON.parse(s) as T) : fallback; } catch { return fallback; } };
+
+/** Each department's own questions on the daily report ("all" = asked of everyone). Settings → kept in one row. */
+export const QUESTIONS_KEY = "workreport.questions";
+export async function allQuestions(): Promise<Record<string, string[]>> {
+  return parseJson((await db.setting.findUnique({ where: { key: QUESTIONS_KEY } }))?.value, {} as Record<string, string[]>);
+}
+export async function questionsFor(userId: string) {
+  const [all, emp] = await Promise.all([allQuestions(), db.employee.findUnique({ where: { userId }, select: { departmentId: true } })]);
+  return [...(all.all ?? []), ...((emp?.departmentId && all[emp.departmentId]) || [])];
+}
 export const pkToday = () => new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
 
-export type TimelineItem = { at: Date; kind: "in" | "out" | "call" | "stage" | "task" | "visit" | "lead" | "deal" | "money" | "other"; text: string; href?: string };
+export type TimelineItem = { at: Date; kind: "in" | "out" | "call" | "stage" | "task" | "visit" | "lead" | "deal" | "money" | "other" | "gap"; text: string; href?: string };
 
 /**
  * Everything one person did in AMS on a day, with the exact time: check-in / out, calls and their result, leads moved,
@@ -41,15 +58,26 @@ export async function dayTimeline(userId: string, date: string) {
     ...audit.map((a) => ({ at: a.createdAt, kind: "other" as const, text: a.summary })),
   ].sort((a, b) => +a.at - +b.at);
 
+  // Long stretches with nothing in AMS between the first and last thing of the day (90 min or more) are flagged.
+  const gaps: TimelineItem[] = [];
+  let longestGap = 0;
+  for (let i = 1; i < items.length; i++) {
+    const min = Math.round((+items[i].at - +items[i - 1].at) / 60_000);
+    if (min >= GAP_MIN) {
+      longestGap = Math.max(longestGap, min);
+      gaps.push({ at: new Date(+items[i - 1].at + 1000), kind: "gap", text: `No activity in AMS for ${fmtMin(min)} (until ${format(items[i].at, "h:mm a")})` });
+    }
+  }
+  const withGaps = [...items, ...gaps].sort((a, b) => +a.at - +b.at);
   const reached = calls.filter((c) => c.channel !== "whatsapp" && outcome(c.outcome)?.reached).length;
   const first = items[0]?.at ?? null, last = items.at(-1)?.at ?? null;
   const totals = {
     checkIn: punches[0]?.at ?? null, checkOut: punches.length > 1 ? punches.at(-1)!.at : null,
     calls: calls.filter((c) => c.channel !== "whatsapp").length, reached, whatsapp: calls.filter((c) => c.channel === "whatsapp").length,
     moved: events.filter((e) => e.kind === "stage").length, done: acts.length, visits: acts.filter((a) => a.type === "visit").length,
-    leads: leads.length, deals: deals.length, entries: money.length, first, last,
+    leads: leads.length, deals: deals.length, entries: money.length, first, last, gaps: gaps.length, longestGap,
   };
-  return { items, totals };
+  return { items: withGaps, totals };
 }
 
 /** The day in a few plain sentences, to start the written report from. */
@@ -84,4 +112,70 @@ export async function remindWorkReports() {
   const { notify } = await import("./notify");
   for (const u of users) await notify(u.id, "Send your daily report", { body: "Your day in AMS is filled in for you — add a line on what you did and tomorrow's plan.", link: "/me/report" }).catch(() => {});
   return users.length;
+}
+
+/** Who may see a person's reports: themselves, Super Admin, the Boss, and anyone they report to. */
+export async function canSeeReportsOf(viewer: { id: string; isSuperAdmin: boolean; isBoss: boolean }, userId: string) {
+  return viewer.id === userId || viewer.isSuperAdmin || viewer.isBoss || (await teamUserIds(viewer.id)).includes(userId);
+}
+
+/**
+ * Per person over a period (yyyy-MM-dd, inclusive): reports sent, days they worked in AMS, calls, leads moved,
+ * follow-ups, visits, deals, blockers. Grouped queries, so it stays quick for the whole company.
+ */
+export async function periodReportStats(from: string, to: string) {
+  const start = pkDayRange(from).start, end = pkDayRange(to).end;
+  const when = { gte: start, lt: end };
+  const [users, reports, calls, moves, acts, visits, deals, punches] = await Promise.all([
+    db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.workReport.findMany({ where: { date: { gte: from, lte: to } }, select: { userId: true, date: true, blockers: true, submittedAt: true } }),
+    db.callLog.groupBy({ by: ["agentId"], where: { startedAt: when, channel: { not: "whatsapp" } }, _count: true }).catch(() => []),
+    db.leadEvent.groupBy({ by: ["byId"], where: { at: when, kind: "stage" }, _count: true }),
+    db.activity.groupBy({ by: ["ownerId"], where: { doneAt: when, type: { not: "system" } }, _count: true }),
+    db.activity.groupBy({ by: ["ownerId"], where: { doneAt: when, type: "visit" }, _count: true }),
+    db.deal.groupBy({ by: ["ownerId"], where: { closedAt: when, stage: { kind: "won" } }, _count: true }),
+    db.attendancePunch.findMany({ where: { at: when }, select: { at: true, employee: { select: { userId: true } } } }),
+  ]);
+  const count = (rows: { _count: number }[], key: string) => new Map(rows.map((r) => [(r as unknown as Record<string, string>)[key], r._count]));
+  const c = count(calls, "agentId"), m = count(moves, "byId"), a = count(acts, "ownerId"), v = count(visits, "ownerId"), d = count(deals, "ownerId");
+  const days = new Map<string, Set<string>>();
+  for (const p of punches) {
+    const u = p.employee?.userId; if (!u) continue;
+    if (!days.has(u)) days.set(u, new Set());
+    days.get(u)!.add(new Date(+p.at + 5 * 3_600_000).toISOString().slice(0, 10));
+  }
+  const rows = users.map((u) => {
+    const mine = reports.filter((r) => r.userId === u.id);
+    // Late = sent after 9 pm or on a later day.
+    const late = mine.filter((r) => new Date(+r.submittedAt + 5 * 3_600_000).toISOString().slice(0, 16) > `${r.date}T21:00`).length;
+    return { id: u.id, name: u.name, sent: mine.length, late, blockers: mine.filter((r) => r.blockers).length, daysIn: days.get(u.id)?.size ?? 0,
+      calls: c.get(u.id) ?? 0, moved: m.get(u.id) ?? 0, done: a.get(u.id) ?? 0, visits: v.get(u.id) ?? 0, deals: d.get(u.id) ?? 0 };
+  }).filter((r) => r.sent || r.daysIn || r.calls || r.moved || r.done || r.deals);
+  return rows;
+}
+
+/** Saturday evening: the week's reports summed up for the Boss and Super Admins. Once a week. */
+export async function sendWeeklyReportDigest() {
+  if ((await (await import("./features")).disabledFeatures()).has("me-dayreport")) return 0;
+  const to = pkToday();
+  const KEY = "cron.workreport.week";
+  if ((await db.setting.findUnique({ where: { key: KEY } }))?.value === to) return 0;
+  await db.setting.upsert({ where: { key: KEY }, update: { value: to }, create: { key: KEY, value: to } });
+  const from = new Date(+pkDayRange(to).start - 5 * 86_400_000 + 5 * 3_600_000).toISOString().slice(0, 10); // Mon–Sat
+  const rows = await periodReportStats(from, to);
+  if (!rows.length) return 0;
+  const sent = rows.reduce((s, r) => s + r.sent, 0), worked = rows.reduce((s, r) => s + Math.max(r.daysIn, r.sent), 0);
+  const missing = rows.filter((r) => r.daysIn > r.sent).sort((x, y) => (y.daysIn - y.sent) - (x.daysIn - x.sent)).slice(0, 5);
+  const score = (r: (typeof rows)[number]) => r.calls + r.moved * 2 + r.done + r.visits * 5 + r.deals * 20;
+  const top = rows.filter((r) => score(r) > 0).sort((x, y) => score(y) - score(x)).slice(0, 3);
+  const body = [
+    `${sent} reports sent out of ${worked} working days.`,
+    top.length && `Most active: ${top.map((r) => `${r.name} (${r.calls} calls, ${r.moved} moved, ${r.done} follow-ups${r.deals ? `, ${r.deals} deals` : ""})`).join("; ")}.`,
+    missing.length && `Missed reports: ${missing.map((r) => `${r.name} ${r.daysIn - r.sent}`).join(", ")}.`,
+    rows.some((r) => r.blockers) && `Blockers raised: ${rows.filter((r) => r.blockers).map((r) => r.name).join(", ")}.`,
+  ].filter(Boolean).join("\n");
+  const bosses = await db.user.findMany({ where: { active: true, OR: [{ isSuperAdmin: true }, { roles: { some: { role: { key: "boss" } } } }] }, select: { id: true } });
+  const { notify } = await import("./notify");
+  for (const b of bosses) await notify(b.id, "Team reports this week", { body, link: `/boss?tab=reports&period=custom&from=${from}&to=${to}` }).catch(() => {});
+  return bosses.length;
 }

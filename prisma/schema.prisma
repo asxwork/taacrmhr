@@ -3299,6 +3299,10 @@ model WorkReport {
   done        String    @db.Text // @text
   tomorrow    String?   @db.Text // @text
   blockers    String?   @db.Text // @text
+  /// The department's own questions and the answers, JSON [{q,a}].
+  answers     String?   @db.Text // @text
+  /// Photos and voice notes, JSON [{path,name,kind:"photo"|"voice"}] under uploads/work-reports/<userId>/.
+  files       String?   @db.Text // @text
   submittedAt DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
