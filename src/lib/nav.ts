@@ -121,6 +121,7 @@ export const APPS: AppDef[] = [
             { href: "/reports/daily", label: "Daily leads report", icon: "calendar", module: "reports.crm" },
             { href: "/reports/weekly", label: "Weekly & monthly", icon: "trending", module: "reports.crm" },
             { href: "/reports/agent-report", label: "Agent report", icon: "user", module: "reports.crm" },
+            { href: "/reports/day-reports", label: "Team daily reports", icon: "clipboard", module: "reports.crm" },
             { href: "/reports/agents", label: "Agent performance", icon: "award", module: "reports.crm" },
             { href: "/reports/sla", label: "Response time", icon: "timer", module: "reports.crm" },
             { href: "/reports/sources", label: "Source ROI", icon: "chart", module: "reports.crm" },
@@ -408,6 +409,7 @@ export const APPS: AppDef[] = [
         items: [
           { href: "/me/home", label: "Home", icon: "home" },
           { href: "/me/attendance", label: "Attendance", icon: "fingerprint" },
+          { href: "/me/report", label: "Daily report", icon: "clipboard", also: ["/reports/day-reports"] },
           { href: "/me/leave", label: "Requests", icon: "palm", also: ["/me/expenses", "/me/swaps", "/hr/requests", "/approvals", "/me/requests"] },
           { href: "/me/documents", label: "HR documents", icon: "filecheck", also: ["/me/policies", "/me/payslips"] },
           { href: "/me/assets", label: "Assets", icon: "laptop" },

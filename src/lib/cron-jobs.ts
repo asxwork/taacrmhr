@@ -167,6 +167,8 @@ export async function runDueJobs() {
   if (lastDailyPk !== pkDay && pkHour >= 7) await once("daily", () => runDaily());
   // Evening: each team's day to their manager (once a day, after 7 pm).
   if (pkHour >= 19) await once("dayend", async () => { await (await import("./day-summary")).sendDaySummaries(); });
+  // 6:30 pm: remind people who worked today to send their daily report.
+  if (pkHour * 60 + pk.getUTCMinutes() >= 18 * 60 + 30) await once("workreport", async () => { await (await import("./work-report")).remindWorkReports(); });
   // Data safety: new uploads copied to Google Drive every 15 minutes; a database copy on the server once a day.
   const fs = await db.setting.findUnique({ where: { key: "filesync.status" } });
   let fsAt = 0; try { fsAt = fs ? +new Date(JSON.parse(fs.value).at) : 0; } catch {}

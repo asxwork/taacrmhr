@@ -3290,6 +3290,22 @@ model DealDocument {
   @@index([dealId])
 }
 
+/// Daily work report: what someone wrote about their day (AMS adds the timeline of what they did itself).
+model WorkReport {
+  id          String    @id @default(cuid())
+  userId      String
+  /// Karachi day, yyyy-MM-dd.
+  date        String
+  done        String    @db.Text // @text
+  tomorrow    String?   @db.Text // @text
+  blockers    String?   @db.Text // @text
+  submittedAt DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId, date])
+  @@index([date])
+}
+
 /// Calls → Quality: a supervisor's score of one call (1–5 on each point), to coach agents.
 model CallReview {
   id         String   @id @default(cuid())

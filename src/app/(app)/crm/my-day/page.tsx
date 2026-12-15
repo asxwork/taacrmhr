@@ -141,7 +141,7 @@ export default async function MyDay() {
               <dl className="grid grid-cols-3 gap-2 p-3 text-center">
                 {([["Calls", myDay.calls], ["Done", myDay.done], ["Moved", myDay.stages], ["Visits", myDay.visits], ["Deals", myDay.deals], ["Overdue", myDay.overdue]] as const).map(([k, v]) => <div key={k} className="rounded-lg bg-canvas/60 py-2"><dd className={cn("text-lg font-semibold tabular-nums", k === "Overdue" && v ? "text-red-600" : "")}>{v}</dd><dt className="text-[11px] text-muted">{k}</dt></div>)}
               </dl>
-              <p className="px-4 pb-3 text-xs text-muted">Your manager gets this summary after 7 pm.</p>
+              <p className="px-4 pb-3 text-xs text-muted">Your manager gets this summary after 7 pm. <Link href="/me/report" className="font-medium text-navy-900 underline">Write your daily report →</Link></p>
             </Box>
           )}
           <Box title="New leads (24 h)" icon={Sparkles} tone="bg-emerald-50 text-emerald-700" count={newLeads.length} empty="No new leads assigned to you.">
