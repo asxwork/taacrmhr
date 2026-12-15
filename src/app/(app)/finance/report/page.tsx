@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Download, FileWarning, Paperclip } from "luc
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
 import { categoryTree, companyExpense, financeLimit, listLimit, pkr, PROOF_WHERE } from "@/lib/finance";
+import { categoryBreakdown } from "@/lib/finance-breakdown";
 import { cn } from "@/lib/utils";
 import { Card, PageHeader } from "@/components/ui";
 import { BarList, ColumnChart } from "@/components/charts";
@@ -46,15 +47,19 @@ export default async function FinanceReport({ searchParams }: { searchParams: Pr
   ]);
   // Extra views (Dec 2026): 6-month trend, money in by category, supplier bills still unpaid, new payees.
   const trendFrom = startOfMonth(subMonths(month, 5));
-  const [trendOut, trendIn, inByCat, payables, earlierPayees] = await Promise.all([
+  const [trendOut, trendIn, inByCat, payables, earlierPayees, splitNow, splitYear] = await Promise.all([
     db.finEntry.findMany({ where: T(companyExpense({ date: range(trendFrom, mTo) })), select: { date: true, amount: true } }),
     db.finEntry.findMany({ where: T({ kind: "in", status: "approved", personal: false, date: range(trendFrom, mTo) }), select: { date: true, amount: true } }),
     db.finEntry.groupBy({ by: ["categoryId"], where: T({ kind: "in", status: "approved", personal: false, date: range(mFrom, mTo) }), _sum: { amount: true }, _count: true }),
     db.finPayable.findMany({ where: { status: "open", OR: [{ dueDate: { lte: mTo } }, { dueDate: null, billDate: { lte: mTo } }] }, orderBy: [{ dueDate: "asc" }], take: 12 }),
     db.finEntry.findMany({ where: T(companyExpense({ date: { lt: mFrom }, party: { in: byPayee.map((r) => r.party).filter((x): x is string => !!x) } })), select: { party: true }, distinct: ["party"] }),
+    db.finEntry.groupBy({ by: ["categoryId", "accountId"], where: T(companyExpense({ date: range(mFrom, mTo) })), _sum: { amount: true } }),
+    db.finEntry.groupBy({ by: ["categoryId", "accountId"], where: T(companyExpense({ date: range(yFrom, mTo) })), _sum: { amount: true } }),
   ]);
 
-  const company = tree.filter((c) => !c.personal);
+  // Every category (entries are already company-only), so nothing filed under a "personal" category goes missing.
+  const company = tree;
+  const breakdown = new Map(categoryBreakdown(splitNow, splitYear, tree, new Map(holders.map((h) => [h.id, h.name]))).map((g) => [g.id, g]));
   const ids = (c: (typeof company)[number]) => [c.id, ...c.subs.map((s) => s.id)];
   const sum = (rs: { categoryId: string | null; _sum: { amount: number | null } }[], is: string[]) => rs.filter((r) => r.categoryId && is.includes(r.categoryId)).reduce((a, r) => a + (r._sum.amount ?? 0), 0);
   const total = thisCat.reduce((a, r) => a + (r._sum.amount ?? 0), 0), count = thisCat.reduce((a, r) => a + r._count, 0);
@@ -205,7 +210,11 @@ export default async function FinanceReport({ searchParams }: { searchParams: Pr
                 {catRows.map(({ c, now, prev, avg, year, budget }) => (
                   <tr key={c.id} className="hover:bg-canvas/60">
                     <td className="px-4 py-2"><Link href={`/finance/entries?cat=${c.id}&month=${mk(month)}`} className="font-medium hover:underline">{c.name}</Link>
-                      {c.subs.some((s) => sum(thisCat, [s.id])) && <span className="mt-0.5 block text-xs text-muted">{c.subs.map((s) => ({ n: s.name, v: sum(thisCat, [s.id]) })).filter((x) => x.v).sort((a, b) => b.v - a.v).slice(0, 4).map((x) => `${x.n} ${pkr(x.v)}`).join(" · ")}</span>}
+                      {(breakdown.get(c.id)?.lines.filter((l) => l.now).length ?? 0) > 0 && (
+                        <span className="mt-1 grid gap-0.5 text-xs text-muted">{breakdown.get(c.id)!.lines.filter((l) => l.now).map((l) => (
+                          <span key={l.key} className={cn("flex justify-between gap-3", l.kind === "holder" ? "mt-1 font-medium text-violet-800" : l.kind === "holderSub" ? "pl-3" : "", l.kind === "general" && "italic")}><span className="truncate">{l.name}</span><span className="tabular-nums">{pkr(l.now)}</span></span>
+                        ))}</span>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-right font-semibold tabular-nums">{now ? pkr(now) : "—"}</td>
                     <td className="px-3 py-2 text-right"><div className="ml-auto flex w-24 items-center gap-1.5"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-canvas"><div className="h-full rounded-full bg-navy-900" style={{ width: `${pct(now, total)}%` }} /></div><span className="w-8 text-right text-xs tabular-nums text-muted">{pct(now, total)}%</span></div></td>
@@ -216,7 +225,7 @@ export default async function FinanceReport({ searchParams }: { searchParams: Pr
                     <td className="px-3 py-2 text-right tabular-nums text-muted">{year ? pkr(year) : "—"}</td>
                   </tr>
                 ))}
-                {(() => { const none = (rs: typeof thisCat | typeof prevCat) => rs.filter((r) => !r.categoryId).reduce((x, r) => x + (r._sum.amount ?? 0), 0); const n = none(thisCat), pv = none(prevCat), yr = none(yearCat); return n || pv || yr ? (
+                {(() => { const knownCats = new Set(tree.flatMap((c) => [c.id, ...c.subs.map((x) => x.id)])); const none = (rs: typeof thisCat | typeof prevCat) => rs.filter((r) => !r.categoryId || !knownCats.has(r.categoryId)).reduce((x, r) => x + (r._sum.amount ?? 0), 0); const n = none(thisCat), pv = none(prevCat), yr = none(yearCat); return n || pv || yr ? (
                   <tr className="text-amber-800"><td className="px-4 py-2"><Link href={`/finance/entries?month=${mk(month)}&kind=expense`} className="font-medium hover:underline">No category</Link><span className="block text-xs text-muted">give these a category so they count in the right place</span></td><td className="px-3 py-2 text-right font-semibold tabular-nums">{n ? pkr(n) : "—"}</td><td className="px-3 py-2 text-right text-xs tabular-nums text-muted">{pct(n, total)}%</td><td className="px-3 py-2 text-right tabular-nums text-muted">{pv ? pkr(pv) : "—"}</td><td className="px-3 py-2 text-right"><Delta now={n} before={pv} /></td><td /><td /><td className="px-3 py-2 text-right tabular-nums text-muted">{yr ? pkr(yr) : "—"}</td></tr>
                 ) : null; })()}
                 <tr className="border-t-2 border-ink/60 font-semibold"><td className="px-4 py-2.5">Total</td><td className="px-3 py-2.5 text-right tabular-nums">{pkr(total)}</td><td /><td className="px-3 py-2.5 text-right tabular-nums">{pkr(prevTotal)}</td><td className="px-3 py-2.5 text-right"><Delta now={total} before={prevTotal} /></td><td className="px-3 py-2.5 text-right tabular-nums">{pkr(avgTotal)}</td><td /><td className="px-3 py-2.5 text-right tabular-nums">{pkr(yearTotal)}</td></tr>

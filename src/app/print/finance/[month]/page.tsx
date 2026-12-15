@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { balances, categoryTree, companyExpense, pkr } from "@/lib/finance";
 import { fileUrl } from "@/lib/files";
 import { PrintButton } from "@/components/print-button";
+import { categoryBreakdown } from "@/lib/finance-breakdown";
 
 export const metadata = { title: "Monthly finance report" };
 const isImage = (p: string) => /\.(jpe?g|png|webp|gif)$/i.test(p);
@@ -25,8 +26,8 @@ export default async function FinanceReport({ params, searchParams }: { params: 
   const seePersonal = can(user, "finance.personal");
   const [tree, byCat, byCatYear, prevTotal, entries, personal, holders, company] = await Promise.all([
     categoryTree(),
-    db.finEntry.groupBy({ by: ["categoryId"], where: companyExpense({ date: { gte: mFrom, lte: mTo } }), _sum: { amount: true } }),
-    db.finEntry.groupBy({ by: ["categoryId"], where: companyExpense({ date: { gte: yFrom, lte: mTo } }), _sum: { amount: true } }),
+    db.finEntry.groupBy({ by: ["categoryId", "accountId"], where: companyExpense({ date: { gte: mFrom, lte: mTo } }), _sum: { amount: true } }),
+    db.finEntry.groupBy({ by: ["categoryId", "accountId"], where: companyExpense({ date: { gte: yFrom, lte: mTo } }), _sum: { amount: true } }),
     db.finEntry.aggregate({ where: companyExpense({ date: { gte: pFrom, lte: pTo } }), _sum: { amount: true } }),
     // Each expense listed (private holders' lines only for boss view; the category totals above still count them).
     db.finEntry.findMany({ where: { AND: [companyExpense({ date: { gte: mFrom, lte: mTo } }), ...(privateHidden(user) ? [privateHidden(user)!] : [])] }, include: { account: true, proofs: { take: 1 } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] }),
@@ -34,53 +35,88 @@ export default async function FinanceReport({ params, searchParams }: { params: 
     balances(mTo),
     db.setting.findUnique({ where: { key: "company.name" } }),
   ]);
-  const sum = (rows: typeof byCat, ids: string[]) => rows.filter((r) => r.categoryId && ids.includes(r.categoryId)).reduce((s, r) => s + (r._sum.amount ?? 0), 0);
-  const total = entries.reduce((s, e) => s + e.amount, 0);
+  const holderName = new Map(holders.map((h) => [h.id, h.name]));
+  const groups = categoryBreakdown(byCat, byCatYear, tree, holderName);
+  const total = byCat.reduce((s, r) => s + (r._sum.amount ?? 0), 0);
+  const yearTotal = byCatYear.reduce((s, r) => s + (r._sum.amount ?? 0), 0);
+  const listed = entries.reduce((s, e) => s + e.amount, 0);
   const withProof = entries.filter((e) => e.receipt || e.proofs.length);
-  const proofPct = total ? Math.round((withProof.reduce((s, e) => s + e.amount, 0) / total) * 100) : 100;
+  const proofPct = listed ? Math.round((withProof.reduce((s, e) => s + e.amount, 0) / listed) * 100) : 100;
+  const byPayer = new Map<string, number>();
+  for (const r of byCat) byPayer.set(r.accountId, (byPayer.get(r.accountId) ?? 0) + (r._sum.amount ?? 0));
+  const payers = [...byPayer].sort((a, b) => b[1] - a[1]);
   const byOffice = new Map<string, number>();
   for (const e of entries) byOffice.set(e.account.branch || "Head office (DHA)", (byOffice.get(e.account.branch || "Head office (DHA)") ?? 0) + e.amount);
   const images = withProof.map((e) => ({ e, path: e.proofs[0]?.path ?? e.receipt! })).filter((x) => isImage(x.path)).slice(0, 60);
+  const biggest = [...entries].sort((a, b) => b.amount - a.amount).slice(0, 15);
   const prev = prevTotal._sum.amount ?? 0;
-  const th = "border-b border-gray-300 px-2 py-1.5 text-left text-[11px] uppercase text-gray-500";
-  const td = "border-b border-gray-100 px-2 py-1.5";
+  const delta = prev ? Math.round(((total - prev) / prev) * 100) : null;
+  const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
+  const th = "px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-500";
+  const td = "px-3 py-2";
+  const card = "rounded-xl border border-slate-200 bg-white";
+  const BAR = ["bg-[#0f2a4a]", "bg-sky-600", "bg-emerald-600", "bg-amber-500", "bg-violet-600", "bg-rose-500", "bg-teal-600", "bg-slate-400", "bg-lime-600", "bg-fuchsia-500", "bg-orange-700", "bg-cyan-400"];
 
   return (
-    <div data-print-area className="mx-auto max-w-[210mm] bg-white p-4 text-[13px] sm:p-8 text-gray-900 print:p-0">
-      <div className="mb-6 flex items-center justify-between print:hidden"><Link href="/finance" className="text-sm text-gray-500 hover:underline">← Finance</Link><PrintButton target="[data-print-area]" fileName={`Finance report ${m}`} auto={auto === "print" || auto === "pdf" ? auto : undefined} /></div>
-      <header className="mb-6 border-b-2 border-gray-900 pb-3">
-        <p className="text-xs uppercase tracking-widest text-gray-500">{company?.value || "The Advisor Associates"}</p>
-        <h1 className="text-2xl font-semibold">Finance report · {format(month, "MMMM yyyy")}</h1>
-        <p className="text-xs text-gray-500">Prepared {format(new Date(), "d MMM yyyy, h:mm a")} by {user.name}</p>
+    <div data-print-area className="mx-auto max-w-[210mm] bg-white p-4 text-[12.5px] text-slate-900 [print-color-adjust:exact] [-webkit-print-color-adjust:exact] sm:p-8 print:p-0">
+      <div className="mb-6 flex items-center justify-between print:hidden"><Link href="/finance" className="text-sm text-slate-500 hover:underline">← Finance</Link><PrintButton target="[data-print-area]" fileName={`Finance report ${m}`} auto={auto === "print" || auto === "pdf" ? auto : undefined} /></div>
+
+      <header className="mb-5 overflow-hidden rounded-2xl bg-[#0f2a4a] px-6 py-5 text-white">
+        <p className="text-[10px] uppercase tracking-[0.25em] text-white/60">{company?.value || "The Advisor Associates"} · Finance</p>
+        <h1 className="mt-1 text-2xl font-semibold">{format(month, "MMMM yyyy")} report</h1>
+        <p className="mt-0.5 text-[11px] text-white/60">Prepared {format(new Date(), "d MMM yyyy, h:mm a")} by {user.name}</p>
       </header>
+
       <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[["Company spent", pkr(total)], [`vs ${format(pFrom, "MMMM")}`, prev ? `${total >= prev ? "+" : "−"}${Math.abs(Math.round(((total - prev) / prev) * 100))}%` : "—"], ["Entries", String(entries.length)], ["With a bill", `${proofPct}%`]].map(([l, v]) => (
-          <div key={l} className="rounded border border-gray-300 p-3"><p className="text-[11px] text-gray-500">{l}</p><p className="text-lg font-semibold">{v}</p></div>
+        {([
+          ["Company spent", pkr(total), `${entries.length} expenses`],
+          [`vs ${format(pFrom, "MMMM")}`, delta == null ? "—" : `${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta)}%`, prev ? `was ${pkr(prev)}` : "no data"],
+          ["Year so far", pkr(yearTotal), `since ${format(yFrom, "d MMM")}`],
+          ["With a bill", `${proofPct}%`, `${withProof.length} of ${entries.length}`],
+        ] as const).map(([l, v, sub], i) => (
+          <div key={l} className={card + " p-3"}><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{l}</p>
+            <p className={"mt-1 text-lg font-semibold tabular-nums " + (i === 1 && delta != null ? (delta > 0 ? "text-red-600" : "text-emerald-600") : "")}>{v}</p><p className="text-[10px] text-slate-500">{sub}</p></div>
         ))}
       </section>
+
       <section className="mb-6">
-        <h2 className="mb-2 font-semibold">Spending by category</h2>
-        <div className="overflow-x-auto print:overflow-visible"><table className="w-full"><thead><tr><th className={th}>Category</th><th className={`${th} text-right`}>{format(month, "MMM")}</th><th className={`${th} text-right`}>Year to date</th></tr></thead>
-          <tbody>{tree.filter((c) => !c.personal).flatMap((c) => {
-            const ids = [c.id, ...c.subs.map((s) => s.id)]; const mm = sum(byCat, ids), yy = sum(byCatYear, ids);
-            if (!mm && !yy) return [];
-            return [<tr key={c.id} className="font-semibold"><td className={td}>{c.name}</td><td className={`${td} text-right`}>{pkr(mm)}</td><td className={`${td} text-right`}>{pkr(yy)}</td></tr>,
-              ...c.subs.filter((s) => sum(byCat, [s.id]) || sum(byCatYear, [s.id])).map((s) => <tr key={s.id} className="text-gray-600"><td className={`${td} pl-6`}>{s.name}</td><td className={`${td} text-right`}>{pkr(sum(byCat, [s.id]))}</td><td className={`${td} text-right`}>{pkr(sum(byCatYear, [s.id]))}</td></tr>)];
-          })}<tr className="font-semibold"><td className="px-2 py-2">Total</td><td className="px-2 py-2 text-right">{pkr(total)}</td><td className="px-2 py-2 text-right">{pkr(byCatYear.reduce((s, r) => s + (r._sum.amount ?? 0), 0))}</td></tr></tbody></table></div>
+        <h2 className="mb-2 text-sm font-semibold">Where the money went</h2>
+        <div className="mb-3 flex h-3 overflow-hidden rounded-full bg-slate-100">{groups.filter((g) => g.now).map((g, i) => <div key={g.id} className={BAR[i % BAR.length]} style={{ width: `${pct(g.now)}%` }} title={g.name} />)}</div>
+        <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">{groups.filter((g) => g.now).map((g, i) => <span key={g.id} className="inline-flex items-center gap-1.5"><span className={"size-2.5 rounded-sm " + BAR[i % BAR.length]} />{g.name} <b className="tabular-nums">{pct(g.now)}%</b></span>)}</div>
+        <div className={card + " overflow-hidden"}>
+          <table className="w-full"><thead className="bg-slate-50"><tr><th className={th}>Category</th><th className={`${th} text-right`}>{format(month, "MMM")}</th><th className={`${th} w-14 text-right`}>Share</th><th className={`${th} text-right`}>Year to date</th></tr></thead>
+            <tbody>{groups.map((g, gi) => [
+              <tr key={g.id} className="break-inside-avoid border-t border-slate-200 bg-white font-semibold"><td className={td}><span className="inline-flex items-center gap-2"><span className={"size-2.5 rounded-sm " + (g.now ? BAR[groups.filter((x) => x.now).indexOf(g) % BAR.length] : "bg-slate-200")} />{g.name}{g.byHolder && <span className="rounded bg-violet-50 px-1.5 text-[10px] font-medium text-violet-700">by who paid</span>}</span></td><td className={`${td} text-right tabular-nums`}>{pkr(g.now)}</td><td className={`${td} text-right text-slate-500`}>{pct(g.now)}%</td><td className={`${td} text-right tabular-nums`}>{pkr(g.year)}</td></tr>,
+              ...g.lines.map((l) => (
+                <tr key={`${gi}-${l.key}`} className={l.kind === "holder" ? "bg-violet-50/60 text-[12px] font-medium text-violet-900" : "text-[12px] text-slate-600"}>
+                  <td className={`py-2 pr-3 ${l.kind === "holderSub" ? "pl-12" : "pl-8"} ${l.kind === "general" ? "italic" : ""}`}>{l.kind === "holderSub" && <span className="mr-1.5 text-slate-300">└</span>}{l.name}</td>
+                  <td className={`${td} text-right tabular-nums`}>{pkr(l.now)}</td><td className={`${td} text-right text-slate-400`}>{l.kind === "holder" || l.kind === "sub" || l.kind === "general" ? `${pct(l.now)}%` : ""}</td><td className={`${td} text-right tabular-nums`}>{pkr(l.year)}</td>
+                </tr>
+              )),
+            ])}
+            <tr className="border-t-2 border-slate-900 font-semibold"><td className={td}>Total</td><td className={`${td} text-right tabular-nums`}>{pkr(total)}</td><td className={`${td} text-right`}>100%</td><td className={`${td} text-right tabular-nums`}>{pkr(yearTotal)}</td></tr></tbody></table>
+        </div>
       </section>
-      <section className="mb-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
-        <div><h2 className="mb-2 font-semibold">By office</h2><div className="overflow-x-auto print:overflow-visible"><table className="w-full"><tbody>{[...byOffice].map(([o, v]) => <tr key={o}><td className={td}>{o}</td><td className={`${td} text-right`}>{pkr(v)}</td></tr>)}</tbody></table></div></div>
-        <div><h2 className="mb-2 font-semibold">Balances on {format(mTo, "d MMM")}</h2><div className="overflow-x-auto print:overflow-visible"><table className="w-full"><tbody>{holders.filter((h) => h.active).map((h) => <tr key={h.id}><td className={td}>{h.name}</td><td className={`${td} text-right`}>{h.kind === "owner" && h.balance < 0 ? `${pkr(-h.balance)} put in` : h.kind === "card" ? `${pkr(Math.max(0, -h.balance))} on card` : pkr(h.balance)}</td></tr>)}</tbody></table></div></div>
+
+      <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 break-inside-avoid">
+        <div className={card + " p-4"}><h2 className="mb-2 text-sm font-semibold">Who paid</h2>
+          {payers.map(([id, v]) => <div key={id} className="mb-2"><div className="flex justify-between text-[12px]"><span>{holderName.get(id) ?? "—"}</span><b className="tabular-nums">{pkr(v)}</b></div><div className="mt-1 h-1.5 rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#0f2a4a]" style={{ width: `${pct(v)}%` }} /></div></div>)}
+          {byOffice.size > 1 && <div className="mt-3 border-t border-slate-100 pt-2 text-[12px]">{[...byOffice].map(([o, v]) => <div key={o} className="flex justify-between py-0.5"><span className="text-slate-500">{o}</span><span className="tabular-nums">{pkr(v)}</span></div>)}</div>}
+        </div>
+        <div className={card + " p-4"}><h2 className="mb-2 text-sm font-semibold">Balances on {format(mTo, "d MMM")}</h2>
+          {holders.filter((h) => h.active).map((h) => <div key={h.id} className="flex justify-between border-b border-slate-100 py-1.5 text-[12px] last:border-0"><span>{h.name}</span><span className={"tabular-nums " + (h.kind !== "owner" && h.kind !== "card" && h.balance < 0 ? "text-red-600" : "")}>{h.kind === "owner" && h.balance < 0 ? `${pkr(-h.balance)} put in` : h.kind === "card" ? `${pkr(Math.max(0, -h.balance))} on card` : pkr(h.balance)}</span></div>)}
+        </div>
       </section>
+
       <section className="mb-6">
-        <h2 className="mb-2 font-semibold">Biggest expenses</h2>
-        <div className="overflow-x-auto print:overflow-visible"><table className="w-full"><thead><tr><th className={th}>Date</th><th className={th}>What</th><th className={th}>Paid by</th><th className={`${th} text-right`}>Amount</th><th className={th}>Bill</th></tr></thead>
-          <tbody>{entries.slice(0, 25).map((e) => <tr key={e.id}><td className={td}>{format(e.date, "d MMM")}</td><td className={td}>{e.description}</td><td className={td}>{e.account.name}</td><td className={`${td} text-right`}>{pkr(e.amount)}</td><td className={td}>{e.receipt || e.proofs.length ? "✓" : "—"}</td></tr>)}</tbody></table></div>
+        <h2 className="mb-2 text-sm font-semibold">Biggest expenses</h2>
+        <div className={card + " overflow-hidden"}><table className="w-full"><thead className="bg-slate-50"><tr><th className={th}>Date</th><th className={th}>What</th><th className={th}>Paid by</th><th className={`${th} text-right`}>Amount</th><th className={`${th} text-center`}>Bill</th></tr></thead>
+          <tbody>{biggest.map((e) => <tr key={e.id} className="border-t border-slate-100"><td className={`${td} whitespace-nowrap text-slate-500`}>{format(e.date, "d MMM")}</td><td className={td}>{e.description}</td><td className={`${td} text-[11px] text-slate-500`}>{e.account.name}</td><td className={`${td} whitespace-nowrap text-right font-medium tabular-nums`}>{pkr(e.amount)}</td><td className={`${td} text-center`}>{e.receipt || e.proofs.length ? <span className="text-emerald-600">✓</span> : <span className="text-slate-300">—</span>}</td></tr>)}</tbody></table></div>
       </section>
       {seePersonal && personal.length > 0 && (
         <section className="mb-6 break-before-page">
-          <h2 className="mb-2 font-semibold">Sir personal · {pkr(personal.reduce((s, e) => s + e.amount, 0))} (not in company totals)</h2>
-          <div className="overflow-x-auto print:overflow-visible"><table className="w-full"><tbody>{personal.map((e) => <tr key={e.id}><td className={td}>{format(e.date, "d MMM")}</td><td className={td}>{e.description}</td><td className={`${td} text-right`}>{pkr(e.amount)}</td></tr>)}</tbody></table></div>
+          <h2 className="mb-2 text-sm font-semibold">Sir personal · {pkr(personal.reduce((s, e) => s + e.amount, 0))} <span className="font-normal text-slate-500">(not in company totals)</span></h2>
+          <div className={card + " overflow-hidden"}><table className="w-full"><tbody className="[&_tr]:border-t [&_tr]:border-slate-100 [&_tr:first-child]:border-0">{personal.map((e) => <tr key={e.id}><td className={td}>{format(e.date, "d MMM")}</td><td className={td}>{e.description}</td><td className={`${td} text-right`}>{pkr(e.amount)}</td></tr>)}</tbody></table></div>
         </section>
       )}
       {images.length > 0 && (
