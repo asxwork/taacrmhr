@@ -50,3 +50,5 @@ prisma/*.db-journal
 
 # local database copies (file-safety.ts)
 /backups-local
+/desktop/node_modules
+/desktop/dist

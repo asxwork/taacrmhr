@@ -1,0 +1,50 @@
+{
+  "name": "ams-desktop",
+  "productName": "AMS",
+  "version": "1.0.0",
+  "description": "AMS for Windows: The Advisor Associates CRM & HR, always the live version",
+  "author": "ASX Labs",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis portable --x64"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8",
+    "pe-library": "^1.0.1",
+    "resedit": "^2.0.2"
+  },
+  "build": {
+    "appId": "com.theadvisorassociates.ams",
+    "productName": "AMS",
+    "copyright": "The Advisor Associates",
+    "files": [
+      "main.js",
+      "offline.html",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "artifactName": "AMS-${version}-${arch}.${ext}",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AMS",
+      "artifactName": "AMS-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "AMS-Portable-${version}.${ext}"
+    },
+    "afterPack": "build/after-pack.js"
+  }
+}

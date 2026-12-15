@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><title>AMS</title>
+<style>body{margin:0;height:100vh;display:grid;place-items:center;background:#0A223C;color:#fff;font-family:Segoe UI,system-ui,sans-serif;text-align:center}
+img{width:96px;height:96px;border-radius:20px;margin-bottom:18px}h1{font-size:24px;margin:0 0 8px}p{color:#c8d3e2;margin:0 0 22px}
+button{background:#f4c877;color:#0A223C;border:0;border-radius:10px;padding:12px 26px;font-size:16px;font-weight:700;cursor:pointer}</style></head>
+<body><div><img src="build/icon.png"><h1>Can't reach AMS</h1><p>Check your internet connection, then try again.</p>
+<button onclick="location.href=new URLSearchParams(location.search).get('u')||'https://ams.theadvisorassociates.com'">Try again</button></div>
+<script>addEventListener('online',()=>document.querySelector('button').click())</script></body></html>
