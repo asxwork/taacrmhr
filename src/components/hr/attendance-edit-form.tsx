@@ -48,14 +48,14 @@ export function AttendanceEditForm({ action, employeeId, date, checkIn, checkOut
           {showIn && (
             <label className="block rounded-xl border border-line bg-canvas/50 p-3">
               <span className={field}>Check-in</span>
-              <input name="addIn" type="time" defaultValue={checkIn} required={change === "in"} className="w-full bg-transparent text-2xl font-semibold tabular-nums outline-none" />
+              <input name="addIn" type="time" defaultValue={checkIn} required={change === "in"} className="w-full bg-transparent text-2xl font-semibold tabular-nums outline-none [background-image:none]" />
               {checkIn && <span className="text-xs text-muted">now {checkIn}</span>}
             </label>
           )}
           {showOut && (
             <label className="block rounded-xl border border-line bg-canvas/50 p-3">
               <span className={field}>Check-out</span>
-              <input name="addOut" type="time" defaultValue={checkOut} required={change === "out"} className="w-full bg-transparent text-2xl font-semibold tabular-nums outline-none" />
+              <input name="addOut" type="time" defaultValue={checkOut} required={change === "out"} className="w-full bg-transparent text-2xl font-semibold tabular-nums outline-none [background-image:none]" />
               {checkOut && <span className="text-xs text-muted">now {checkOut}</span>}
             </label>
           )}
