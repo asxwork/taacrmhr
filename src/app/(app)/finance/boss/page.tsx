@@ -54,7 +54,7 @@ export default async function BossFinance({ searchParams }: { searchParams: Prom
   const proofAmt = (rows: typeof yearRows) => { const t = rows.reduce((s, r) => s + r.amount, 0); return t ? Math.round((rows.filter(hasProof).reduce((s, r) => s + r.amount, 0) / t) * 100) : 100; };
   const monthYearRows = yearRows.filter((r) => r.date >= mFrom);
   const proofMonth = proofAmt(monthYearRows), proofYear = proofAmt(yearRows);
-  const bigNoProof = yearRows.filter((r) => r.amount >= 50000 && !hasProof(r)).sort((a, b) => b.amount - a.amount);
+  const bigNoProof = yearRows.filter((r) => r.amount >= 50000 && !hasProof(r)).sort((a, b) => +a.date - +b.date);
   const dups = findDuplicates(monthYearRows);
   const checks = await financeChecks(mFrom, mTo);
 
@@ -184,7 +184,7 @@ export default async function BossFinance({ searchParams }: { searchParams: Prom
       {/* Biggest spends with bills */}
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-4 py-3"><h2 className="font-semibold">10 biggest expenses · {format(month, "MMMM")}</h2><Link href={`/finance/entries?kind=expense&month=${mk}`} className="text-sm font-medium text-navy-900 hover:underline">All →</Link></div>
-        <ul className="divide-y divide-line">{monthRows.map((e) => {
+        <ul className="divide-y divide-line">{[...monthRows].sort((a, b) => +a.date - +b.date).map((e) => {
           const proof = e.proofs[0]?.path ?? e.receipt;
           const n = e._count.proofs + (e.receipt ? 1 : 0);
           return (

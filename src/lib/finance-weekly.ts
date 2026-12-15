@@ -25,7 +25,7 @@ export async function financeWeekly(today = new Date()) {
     "",
     "FINANCE",
     `• Company spent: ${lakh(spent)} (${week._count} entries)${change != null ? ` · ${change >= 0 ? "▲" : "▼"} ${Math.abs(change)}% vs the week before (${lakh(before)})` : ""}`,
-    ...(top.length ? ["• Biggest expenses:", ...top.map((e) => `   – ${pkr(e.amount)} · ${e.description} (${e.account.name})`)] : []),
+    ...(top.length ? ["• Biggest expenses:", ...[...top].sort((a, b) => +a.date - +b.date).map((e) => `   – ${format(e.date, "d MMM")} · ${pkr(e.amount)} · ${e.description} (${e.account.name})`)] : []),
     `• Without a bill: ${noBill._count} entries (${pkr(noBill._sum.amount ?? 0)})`,
     due.length ? `• Bills due this week: ${due.map((b) => `${b.name} ${pkr(b.amount)}`).join(", ")}` : "• No bills due this week",
     `• Cash with staff now: ${lakh(cash)}`,

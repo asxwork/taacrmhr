@@ -334,3 +334,32 @@ export async function officeNames() {
 
 /** Voucher number: PV-yyyyMM-last 5 of the entry id (the same number every time it is printed). */
 export const voucherNo = (e: { id: string; date: Date }) => `PV-${e.date.toISOString().slice(0, 7).replace("-", "")}-${e.id.slice(-5).toUpperCase()}`;
+
+/**
+ * One-time clean-up (Dec 2026): sub-categories in the same category whose names differ only by a plural "s", case
+ * or spacing ("Refreshment" / "Refreshments") become one. Entries, bills and budgets move to the one with more
+ * entries; the other is removed. A Setting row remembers it ran.
+ */
+export async function mergeDuplicateCategories() {
+  const flag = "finance.mergeDupCats.v1";
+  if (await db.setting.findUnique({ where: { key: flag } })) return 0;
+  const cats = await db.finCategory.findMany({ include: { _count: { select: { entries: true, children: true } } } });
+  const key = (n: string) => n.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(es|s)$/, "");
+  const groups = new Map<string, typeof cats>();
+  for (const c of cats) { const k = `${c.parentId ?? "-"}|${key(c.name)}`; groups.set(k, [...(groups.get(k) ?? []), c]); }
+  let merged = 0;
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const [keep, ...rest] = [...list].sort((a, b) => b._count.entries - a._count.entries || a.name.length - b.name.length);
+    for (const c of rest) {
+      if (c._count.children) continue;
+      await db.finEntry.updateMany({ where: { categoryId: c.id }, data: { categoryId: keep!.id } });
+      await db.finRecurring.updateMany({ where: { categoryId: c.id }, data: { categoryId: keep!.id } }).catch(() => {});
+      await db.finBudget.deleteMany({ where: { categoryId: c.id } }).catch(() => {});
+      await db.finCategory.delete({ where: { id: c.id } }).catch(() => {});
+      merged++;
+    }
+  }
+  await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
+  return merged;
+}

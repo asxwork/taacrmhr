@@ -67,8 +67,11 @@ export default async function FinanceReport({ params, searchParams }: { params: 
   const byOffice = new Map<string, number>();
   for (const e of entries) byOffice.set(e.account.branch || "Head office (DHA)", (byOffice.get(e.account.branch || "Head office (DHA)") ?? 0) + e.amount);
   const images = withProof.map((e) => ({ e, path: e.proofs[0]?.path ?? e.receipt! })).filter((x) => isImage(x.path)).slice(0, 60);
-  const biggest = [...entries].sort((a, b) => b.amount - a.amount).slice(0, 15);
+  // The 15 largest, listed in date order.
+  const biggest = [...entries].sort((a, b) => b.amount - a.amount).slice(0, 15).sort((a, b) => +a.date - +b.date);
   const prev = prevTotal._sum.amount ?? 0;
+  // No data for the earlier period (e.g. last year not entered): leave the comparison out.
+  const showSecond = !multi || yearTotal > 0;
   const perMonth = Array.from({ length: months }, (_, i) => { const d = startOfMonth(subMonths(lastMonth, months - 1 - i)); const k = format(d, "yyyy-MM");
     return { k, label: format(d, months > 12 ? "MMM yy" : "MMM"), v: entries.filter((e) => format(e.date, "yyyy-MM") === k).reduce((a, e) => a + e.amount, 0) }; });
   const delta = prev ? Math.round(((total - prev) / prev) * 100) : null;
@@ -91,7 +94,7 @@ export default async function FinanceReport({ params, searchParams }: { params: 
       <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {([
           ["Company spent", pkr(total), `${entries.length} expenses`],
-          [`vs ${prevLabel}`, delta == null ? "—" : `${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta)}%`, prev ? `was ${pkr(prev)}` : "no data"],
+          showSecond && prev ? [`vs ${prevLabel}`, delta == null ? "—" : `${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta)}%`, `was ${pkr(prev)}`] : ["Busiest month", multi ? (perMonth.reduce((a, b) => (b.v > a.v ? b : a), perMonth[0]!)?.label ?? "—") : "—", multi ? pkr(Math.max(0, ...perMonth.map((x) => x.v))) : "no earlier data"],
           multi ? ["Average a month", pkr(total / months), `${months} months`] : ["Year so far", pkr(yearTotal), `since ${format(yFrom, "d MMM")}`],
           ["With a bill", `${proofPct}%`, `${withProof.length} of ${entries.length}`],
         ] as const).map(([l, v, sub], i) => (
@@ -105,18 +108,18 @@ export default async function FinanceReport({ params, searchParams }: { params: 
         <div className="mb-3 flex h-3 overflow-hidden rounded-full bg-slate-100">{groups.filter((g) => g.now).map((g, i) => <div key={g.id} className={BAR[i % BAR.length]} style={{ width: `${pct(g.now)}%` }} title={g.name} />)}</div>
         <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">{groups.filter((g) => g.now).map((g, i) => <span key={g.id} className="inline-flex items-center gap-1.5"><span className={"size-2.5 rounded-sm " + BAR[i % BAR.length]} />{g.name} <b className="tabular-nums">{pct(g.now)}%</b></span>)}</div>
         <div className={card + " overflow-hidden"}>
-          <table className="w-full"><thead className="bg-slate-50"><tr><th className={th}>Category</th><th className={`${th} text-right`}>{multi ? "This period" : format(month, "MMM")}</th><th className={`${th} w-14 text-right`}>Share</th><th className={`${th} text-right`}>{multi ? prevLabel : "Year to date"}</th></tr></thead>
+          <table className="w-full"><thead className="bg-slate-50"><tr><th className={th}>Category</th><th className={`${th} text-right`}>{multi ? "This period" : format(month, "MMM")}</th><th className={`${th} w-14 text-right`}>Share</th>{showSecond && <th className={`${th} text-right`}>{multi ? prevLabel : "Year to date"}</th>}</tr></thead>
             <tbody>{groups.map((g, gi) => [
-              <tr key={g.id} className="break-inside-avoid border-t border-slate-200 bg-white font-semibold"><td className={td}><span className="inline-flex items-center gap-2"><span className={"size-2.5 rounded-sm " + (g.now ? BAR[groups.filter((x) => x.now).indexOf(g) % BAR.length] : "bg-slate-200")} />{g.name}{g.byHolder && <span className="rounded bg-violet-50 px-1.5 text-[10px] font-medium text-violet-700">by who paid</span>}</span></td><td className={`${td} text-right tabular-nums`}>{pkr(g.now)}</td><td className={`${td} text-right text-slate-500`}>{pct(g.now)}%</td><td className={`${td} text-right tabular-nums`}>{pkr(g.year)}</td></tr>,
+              <tr key={g.id} className="break-inside-avoid border-t border-slate-200 bg-white font-semibold"><td className={td}><span className="inline-flex items-center gap-2"><span className={"size-2.5 rounded-sm " + (g.now ? BAR[groups.filter((x) => x.now).indexOf(g) % BAR.length] : "bg-slate-200")} />{g.name}{g.byHolder && <span className="rounded bg-violet-50 px-1.5 text-[10px] font-medium text-violet-700">by who paid</span>}</span></td><td className={`${td} text-right tabular-nums`}>{pkr(g.now)}</td><td className={`${td} text-right text-slate-500`}>{pct(g.now)}%</td>{showSecond && <td className={`${td} text-right tabular-nums`}>{pkr(g.year)}</td>}</tr>,
               // Lines with nothing this month are left out (their money still counts in the year-to-date totals).
               ...g.lines.filter((l) => l.now).map((l) => (
                 <tr key={`${gi}-${l.key}`} className={l.kind === "holder" ? "bg-violet-50/60 text-[12px] font-medium text-violet-900" : "text-[12px] text-slate-600"}>
                   <td className={`py-2 pr-3 ${l.kind === "holderSub" ? "pl-12" : "pl-8"} ${l.kind === "general" ? "italic" : ""}`}>{l.kind === "holderSub" && <span className="mr-1.5 text-slate-300">└</span>}{l.name}</td>
-                  <td className={`${td} text-right tabular-nums`}>{pkr(l.now)}</td><td className={`${td} text-right text-slate-400`}>{l.kind === "holder" || l.kind === "sub" || l.kind === "general" ? `${pct(l.now)}%` : ""}</td><td className={`${td} text-right tabular-nums`}>{pkr(l.year)}</td>
+                  <td className={`${td} text-right tabular-nums`}>{pkr(l.now)}</td><td className={`${td} text-right text-slate-400`}>{l.kind === "holder" || l.kind === "sub" || l.kind === "general" ? `${pct(l.now)}%` : ""}</td>{showSecond && <td className={`${td} text-right tabular-nums`}>{pkr(l.year)}</td>}
                 </tr>
               )),
             ])}
-            <tr className="border-t-2 border-slate-900 font-semibold"><td className={td}>Total</td><td className={`${td} text-right tabular-nums`}>{pkr(total)}</td><td className={`${td} text-right`}>100%</td><td className={`${td} text-right tabular-nums`}>{pkr(yearTotal)}</td></tr></tbody></table>
+            <tr className="border-t-2 border-slate-900 font-semibold"><td className={td}>Total</td><td className={`${td} text-right tabular-nums`}>{pkr(total)}</td><td className={`${td} text-right`}>100%</td>{showSecond && <td className={`${td} text-right tabular-nums`}>{pkr(yearTotal)}</td>}</tr></tbody></table>
         </div>
       </section>
 

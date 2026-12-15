@@ -18,6 +18,7 @@ export async function register() {
     void import("./lib/perm-migrate").then((m) => m.grantMySpace()).then((n) => { if (n) console.log(`My Space permission given to ${n} role(s)/user(s)`); }).catch((e) => console.error("My Space permission failed:", e));
     void import("./lib/perm-migrate").then((m) => m.ensureProjectsManagerRole()).then((n) => { if (n) console.log("Projects Manager role created"); }).catch((e) => console.error("Projects Manager role failed:", e));
     void import("./lib/perm-migrate").then((m) => m.splitFinancePermissions()).then((n) => { if (n) console.log(`Finance permissions split: ${n} grant(s) copied`); }).catch((e) => console.error("Finance permission split failed:", e));
+    void import("./lib/finance").then((m) => m.mergeDuplicateCategories()).then((n) => { if (n) console.log(`Finance: ${n} duplicate categor(ies) merged`); }).catch((e) => console.error("Category merge failed:", e));
     // Then bring back any picture / bill whose file is missing, from the Google Drive backups (a minute after start).
     void import("./lib/upload-safety").then(async (m) => {
       const n = await m.moveOldUploads();

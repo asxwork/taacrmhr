@@ -89,7 +89,7 @@ export async function BossFinanceReport({ from, to }: { from: Date; to: Date }) 
           <h3 className="border-b border-line px-5 py-3 text-sm font-medium">Biggest expenses</h3>
           {biggest.length === 0 ? <p className="px-5 py-4 text-sm text-muted">None in this period.</p> : (
             <ul className="divide-y divide-line">
-              {biggest.map((e) => {
+              {[...biggest].sort((a, b) => +a.date - +b.date).map((e) => {
                 const bill = !!e.receipt || e._count.proofs > 0;
                 return (
                   <li key={e.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
