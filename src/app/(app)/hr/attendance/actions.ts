@@ -65,22 +65,25 @@ export async function saveDayOverride(_: FormState, fd: FormData): Promise<FormS
   const prior = await db.attendanceDay.findUnique({ where: { employeeId_date: { employeeId: emp.id, date: day } } });
   const before = `Status: ${prior?.status ?? "auto"}${prior?.note ? ` (${prior.note})` : ""}\nPunches: ${punchLines(await dayPunches())}`;
 
-  for (const key of ["addIn", "addOut"]) {
-    const t = str(fd, key);
-    if (!/^\d{2}:\d{2}$/.test(t)) continue;
-    const [h, m] = t.split(":").map(Number);
-    const when = new Date(day.getTime() + (h! * 60 + m!) * 60_000);
-    await db.attendancePunch.upsert({ where: { employeeId_at: { employeeId: emp.id, at: when } }, update: {}, create: { employeeId: emp.id, at: when, source: "manual", createdById: user.id } });
-  }
+  // What HR changes: only the check-in, only the check-out, both, or just the status / note.
+  const change = str(fd, "change") || "both";
+  const timeOf = (key: string) => { const t = str(fd, key); if (!/^\d{2}:\d{2}$/.test(t)) return undefined; const [h, m] = t.split(":").map(Number); return new Date(day.getTime() + (h! * 60 + m!) * 60_000); };
+  const newIn = change === "in" || change === "both" ? timeOf("addIn") : undefined;
+  const newOut = change === "out" || change === "both" ? timeOf("addOut") : undefined;
+  if ((change === "in" && !newIn) || (change === "out" && !newOut) || (change === "both" && !newIn && !newOut)) return { error: "Enter the time to set." };
+  const checkIn = newIn ?? prior?.checkIn ?? null;
+  const checkOut = newOut ?? prior?.checkOut ?? null;
+  if (checkIn && checkOut && checkOut <= checkIn) return { error: "Check-out must be after check-in." };
   const status = str(fd, "status") || "auto";
   const note = str(fd, "note") || null;
-  if (status === "auto" && !note) await db.attendanceDay.deleteMany({ where: { employeeId: emp.id, date: day } });
-  else await db.attendanceDay.upsert({ where: { employeeId_date: { employeeId: emp.id, date: day } }, update: { status, note, corrected: true }, create: { employeeId: emp.id, date: day, status, note, corrected: true } });
+  if (status === "auto" && !note && !checkIn && !checkOut) await db.attendanceDay.deleteMany({ where: { employeeId: emp.id, date: day } });
+  else await db.attendanceDay.upsert({ where: { employeeId_date: { employeeId: emp.id, date: day } }, update: { status, note, corrected: true, checkIn, checkOut }, create: { employeeId: emp.id, date: day, status, note, corrected: true, checkIn, checkOut } });
+  const hm = (d: Date | null | undefined) => (d ? format(d, "h:mm a") : "—");
 
   await logAttendance({
     employeeId: emp.id, date: day, kind: "hr_edit", source: "manual", byId: user.id, before,
-    after: `Status: ${status}${note ? ` (${note})` : ""}\nPunches: ${punchLines(await dayPunches())}`,
-    summary: `HR edit · status ${status}${str(fd, "addIn") ? ` · added in ${str(fd, "addIn")}` : ""}${str(fd, "addOut") ? ` · added out ${str(fd, "addOut")}` : ""}${note ? ` · "${note}"` : ""}`,
+    after: `Status: ${status}${note ? ` (${note})` : ""}\nCheck-in ${hm(checkIn)} · check-out ${hm(checkOut)}\nPunches: ${punchLines(await dayPunches())}`,
+    summary: `HR edit · status ${status}${newIn ? ` · check-in set to ${hm(newIn)}` : ""}${newOut ? ` · check-out set to ${hm(newOut)}` : ""}${note ? ` · "${note}"` : ""}`,
   });
   await audit(user.id, "update", "attendance", emp.id, `Edited attendance for ${emp.fullName} on ${day.toDateString()}`);
   revalidatePath("/hr/attendance");

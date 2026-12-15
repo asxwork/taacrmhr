@@ -1,5 +1,6 @@
+import { AttendanceEditForm } from "@/components/hr/attendance-edit-form";
 import Link from "@/components/link";
-import { addDays, endOfMonth, format, isSameMonth, parse, startOfDay, startOfMonth, subDays, addMonths, subMonths } from "date-fns";
+import { addDays, endOfMonth, format, isSameDay, isSameMonth, parse, startOfDay, startOfMonth, subDays, addMonths, subMonths } from "date-fns";
 import { ChevronLeft, ChevronRight, Upload } from "lucide-react";
 import { db } from "@/lib/db";
 import { can, requirePermission, scopeFor } from "@/lib/permissions";
@@ -33,7 +34,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const month = sp.month ? parse(sp.month, "yyyy-MM", now) : now;
   const isAdmin = user.isSuperAdmin || scopeFor(user, "hr.attendance", "edit") === "all";
   const canEdit = can(user, "hr.attendance", "edit");
-  const keep = { view: sp.view, date: sp.date, month: sp.month, branch: sp.branch, status: sp.status };
+  const keep = { view: sp.view, date: sp.date, month: sp.month, branch: sp.branch, status: sp.status, sheet: sp.sheet };
   // Drill-down from the HR dashboard tiles: only the employees in that category (daily view).
   const drill = ATTENDANCE_DRILL.find((c) => c.key === sp.status);
 
@@ -208,45 +209,61 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     );
   } else {
     const days = Array.from({ length: endOfMonth(month).getDate() }, (_, i) => new Date(month.getFullYear(), month.getMonth(), i + 1));
+    const off = (d: Date) => d.getDay() === 0;
+    const isToday = (d: Date) => isSameDay(d, now);
+    // Minimal register: a small dot per day (absent and leave spelled with one letter), weekends shaded, today marked.
+    const mark = (status: string) => {
+      const st = DAY_STATUSES[status as keyof typeof DAY_STATUSES];
+      if (!st || !st.short || st.short === "–") return null;
+      if (status === "absent") return <span className="text-[11px] font-semibold text-red-600">A</span>;
+      if (status === "leave") return <span className="text-[11px] font-semibold text-sky-600">L</span>;
+      if (status === "holiday") return <span className="text-[11px] text-muted">H</span>;
+      if (status === "weekend") return null;
+      return <span className={cn("inline-block size-2 rounded-full", color(st.color).dot)} />;
+    };
     body = (
       <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-2.5 text-xs text-muted">
+          <span className="flex items-center gap-1.5"><span className={cn("size-2 rounded-full", color(DAY_STATUSES.present.color).dot)} /> Present</span>
+          <span className="flex items-center gap-1.5"><span className={cn("size-2 rounded-full", color(DAY_STATUSES.late.color).dot)} /> Late</span>
+          <span className="flex items-center gap-1.5"><span className={cn("size-2 rounded-full", color(DAY_STATUSES.half.color).dot)} /> Half day</span>
+          <span><b className="text-red-600">A</b> Absent</span><span><b className="text-sky-600">L</b> Leave</span><span>H Holiday</span>
+          <span className="ml-auto">Click a day to change it</span>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-xs">
             <thead>
-              <tr className="border-b border-line">
-                <th className="th sticky left-0 z-[2] min-w-44">Employee</th>
-                {days.map((d) => <th key={d.getDate()} className={cn("th px-1 text-center", (d.getDay() === 0) && "text-muted/60")}>{d.getDate()}<span className="block text-[10px] font-normal normal-case">{format(d, "EEEEE")}</span></th>)}
-                {["P", "L", "A", "LV", "Hours"].map((h) => <th key={h} className="th px-2 text-center">{h}</th>)}
+              <tr className="border-b border-line text-muted">
+                <th className="sticky left-0 z-[2] min-w-44 bg-surface px-4 py-2 text-left text-[11px] font-medium">Employee</th>
+                {days.map((d) => <th key={d.getDate()} className={cn("w-7 px-0 py-2 text-center text-[11px] font-medium tabular-nums", off(d) && "bg-canvas/70", isToday(d) && "text-navy-900")}><span className={cn(isToday(d) && "rounded-full bg-navy-900 px-1.5 py-0.5 text-white")}>{d.getDate()}</span></th>)}
+                {["Present", "Late", "Absent", "Leave", "Hours"].map((h) => <th key={h} className="px-2.5 py-2 text-right text-[11px] font-medium">{h}</th>)}
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
+            <tbody>
               {registerRows.map((e) => {
                 const list: DayResult[] = att.get(e.id) ?? [];
                 const byDay = new Map(list.map((x) => [x.date.getDate(), x]));
                 const s = summarize(list);
                 return (
-                  <tr key={e.id}>
-                    <td className="sticky left-0 z-[1] whitespace-nowrap bg-surface px-4 py-2 text-sm font-medium"><Link href={`/hr/employees/${e.id}`} className="hover:underline">{e.fullName}</Link></td>
+                  <tr key={e.id} className="border-b border-line/60 hover:bg-canvas/40">
+                    <td className="sticky left-0 z-[1] whitespace-nowrap bg-surface px-4 py-2 text-sm"><Link href={`/hr/employees/${e.id}`} className="hover:underline">{e.fullName}</Link></td>
                     {days.map((d) => {
                       const r = byDay.get(d.getDate());
-                      const st = r ? DAY_STATUSES[r.status as keyof typeof DAY_STATUSES] : null;
+                      const m = r ? mark(r.status) : null;
+                      const tip = r ? `${format(d, "d MMM")}: ${DAY_STATUSES[r.status as keyof typeof DAY_STATUSES]?.label ?? r.status}${r.checkIn ? ` ${format(r.checkIn, "HH:mm")}` : ""}${r.checkOut ? `–${format(r.checkOut, "HH:mm")}` : ""}` : format(d, "d MMM");
                       return (
-                        <td key={d.getDate()} className="px-0.5 py-1.5 text-center">
-                          {st && st.short ? (
-                            canEdit && d <= now ? (
-                              <Link href={hrefWith("/hr/attendance", { branch: sp.branch }, { view: undefined, date: format(d, "yyyy-MM-dd"), edit: e.id })} title={`${format(d, "d MMM")}: ${st.label}${r!.checkIn ? ` ${format(r!.checkIn, "HH:mm")}` : ""}${r!.checkOut ? `–${format(r!.checkOut, "HH:mm")}` : ""}`} className={cn("inline-flex h-6 min-w-6 items-center justify-center rounded px-0.5 text-[10px] font-semibold", color(st.color).pill)}>{st.short}</Link>
-                            ) : (
-                              <span className={cn("inline-flex h-6 min-w-6 items-center justify-center rounded px-0.5 text-[10px] font-semibold", color(st.color).pill)}>{st.short}</span>
-                            )
-                          ) : null}
+                        <td key={d.getDate()} className={cn("h-9 p-0 text-center", off(d) && "bg-canvas/70")}>
+                          {canEdit && d <= now
+                            ? <Link href={hrefWith("/hr/attendance", keep, { date: format(d, "yyyy-MM-dd"), edit: e.id })} scroll={false} title={tip} className="flex h-9 w-full items-center justify-center hover:bg-navy-900/[0.06]">{m}</Link>
+                            : <span title={tip} className="flex h-9 items-center justify-center">{m}</span>}
                         </td>
                       );
                     })}
-                    <td className="px-2 text-center font-medium tabular-nums">{s.present}</td>
-                    <td className="px-2 text-center tabular-nums text-amber-700">{s.late}</td>
-                    <td className="px-2 text-center tabular-nums text-red-600">{s.absent}</td>
-                    <td className="px-2 text-center tabular-nums">{s.leave}</td>
-                    <td className="whitespace-nowrap px-2 text-center tabular-nums">{Math.round(s.workedMin / 60)}h</td>
+                    <td className="px-2.5 text-right tabular-nums">{s.present}</td>
+                    <td className={cn("px-2.5 text-right tabular-nums", s.late ? "text-amber-700" : "text-muted")}>{s.late}</td>
+                    <td className={cn("px-2.5 text-right tabular-nums", s.absent ? "font-medium text-red-600" : "text-muted")}>{s.absent}</td>
+                    <td className="px-2.5 text-right tabular-nums text-muted">{s.leave}</td>
+                    <td className="whitespace-nowrap px-2.5 text-right tabular-nums">{Math.round(s.workedMin / 60)}h</td>
                   </tr>
                 );
               })}
@@ -254,9 +271,6 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           </table>
         </div>
         <Pagination base="/hr/attendance" sp={keep} page={page} pageSize={REGISTER_PAGE} total={employees.length} />
-        <p className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-3 text-xs text-muted">
-          {Object.values(DAY_STATUSES).filter((s) => s.short && s.short !== "–").map((s) => <span key={s.short}><b className="font-semibold text-ink">{s.short}</b> {s.label}</span>)}
-        </p>
       </Card>
     );
   }
@@ -284,34 +298,27 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       {toolbar}
       {body}
 
-      {sheetEmp && (
-        <TimesheetDrawer emp={sheetEmp} days={sheetDays as DayResult[]} monthLabel={format(sheetMonth, "MMMM yyyy")} closeHref={hrefWith("/hr/attendance", keep, {})}
+      {sheetEmp && !editEmp && (
+        <TimesheetDrawer emp={sheetEmp} days={sheetDays as DayResult[]} monthLabel={format(sheetMonth, "MMMM yyyy")} closeHref={hrefWith("/hr/attendance", keep, { sheet: undefined })}
           hrefFor={(q) => hrefWith("/hr/attendance", { ...keep, sheet: sheetEmp.id }, q)} canEdit={canEdit} day={sp.day} />
       )}
       {editEmp && (
         <Drawer title={`${editEmp.fullName} · ${format(date, "EEE d MMM")}`} closeHref={closeHref} width="max-w-md">
-          {editDay && <p className="mb-3 text-sm">Now: <StatusPill name={DAY_STATUSES[editDay.status].label} colorName={DAY_STATUSES[editDay.status].color} /> {editDay.overridden && <span className="text-xs text-muted">(set by HR)</span>}</p>}
-          <ul className="mb-4 space-y-1 text-sm">
-            {punches.length === 0 ? <li className="text-muted">No punches.</li> : punches.map((p) => (
-              <li key={p.id} className="flex justify-between"><span className="tabular-nums">{format(p.at, "h:mm a")}</span><span className="text-xs text-muted">{p.source}{p.outside ? " · outside office" : ""}</span></li>
-            ))}
-          </ul>
-          <ActionForm action={saveDayOverride} className="space-y-4">
-            <input type="hidden" name="employeeId" value={editEmp.id} />
-            <input type="hidden" name="date" value={format(date, "yyyy-MM-dd")} />
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Add check-in"><input name="addIn" type="time" className="input" /></Field>
-              <Field label="Add check-out"><input name="addOut" type="time" className="input" /></Field>
-            </div>
-            <Field label="Status" hint="“Automatic” works it out from punches, leave and holidays.">
-              <select name="status" defaultValue={editDay?.overridden ? editDay.status : "auto"} className="input">
-                <option value="auto">Automatic</option>
-                {(["present", "half", "absent", "leave", "holiday", "weekend"] as const).map((s) => <option key={s} value={s}>{DAY_STATUSES[s].label}</option>)}
-              </select>
-            </Field>
-            <Field label="Note"><input name="note" defaultValue={editDay?.note ?? ""} className="input" placeholder="e.g. Official duty at client site" /></Field>
-            <SubmitButton>Save</SubmitButton>
-          </ActionForm>
+          <div className="mb-5 grid grid-cols-3 gap-2 rounded-xl bg-canvas/70 p-3 text-center">
+            <div><p className="text-[11px] uppercase tracking-wide text-muted">Status</p><div className="mt-1">{editDay ? <StatusPill name={DAY_STATUSES[editDay.status].label} colorName={DAY_STATUSES[editDay.status].color} /> : "—"}</div>{editDay?.overridden && <p className="mt-0.5 text-[10px] text-muted">set by HR</p>}</div>
+            <div><p className="text-[11px] uppercase tracking-wide text-muted">Check-in</p><p className="mt-1 text-lg font-semibold tabular-nums">{editDay?.checkIn ? format(editDay.checkIn, "h:mm a") : "—"}</p></div>
+            <div><p className="text-[11px] uppercase tracking-wide text-muted">Check-out</p><p className="mt-1 text-lg font-semibold tabular-nums">{editDay?.checkOut ? format(editDay.checkOut, "h:mm a") : "—"}</p></div>
+          </div>
+          <div className="mb-5">
+            <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted">Punches</p>
+            {punches.length === 0 ? <p className="text-sm text-muted">No punches on the machine or the web.</p> : (
+              <div className="flex flex-wrap gap-1.5">{punches.map((p) => <span key={p.id} className="rounded-full border border-line px-2.5 py-1 text-xs tabular-nums" title={p.source}>{format(p.at, "h:mm a")}<span className="text-muted"> · {p.source}{p.outside ? " · outside" : ""}</span></span>)}</div>
+            )}
+          </div>
+          <AttendanceEditForm action={saveDayOverride} employeeId={editEmp.id} date={format(date, "yyyy-MM-dd")}
+            checkIn={editDay?.checkIn ? format(editDay.checkIn, "HH:mm") : ""} checkOut={editDay?.checkOut ? format(editDay.checkOut, "HH:mm") : ""}
+            status={editDay?.overridden ? editDay.status : "auto"} note={editDay?.note ?? ""}
+            statuses={(["present", "half", "absent", "leave", "holiday", "weekend"] as const).map((s) => [s, DAY_STATUSES[s].label])} />
         </Drawer>
       )}
 

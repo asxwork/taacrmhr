@@ -63,3 +63,30 @@ export async function deleteShift(fd: FormData) {
   await audit(user.id, "delete", "shift", shift.id, `Deleted shift ${shift.name}`);
   refresh();
 }
+
+/**
+ * Shifts → bulk: the ticked shifts. "Move & delete" puts everyone on them on the chosen shift, then deletes them
+ * (the default shift is never deleted). "Move" only moves their people.
+ */
+export async function bulkShifts(fd: FormData) {
+  const user = await hrAdmin();
+  if (!user) return;
+  const ids = fd.getAll("ids").map(String).filter(Boolean);
+  const to = str(fd, "moveTo");
+  const op = str(fd, "op");
+  if (!ids.length) return;
+  const target = to ? await db.shift.findUnique({ where: { id: to } }) : null;
+  const shifts = await db.shift.findMany({ where: { id: { in: ids.filter((id) => id !== to) } } });
+  let moved = 0, deleted = 0;
+  for (const s of shifts) {
+    const people = await db.employee.count({ where: { shiftId: s.id, status: { not: "left" } } });
+    if (people && !target) continue; // nowhere to move them: keep the shift
+    if (target) moved += (await db.employee.updateMany({ where: { shiftId: s.id }, data: { shiftId: target.id } })).count;
+    if (op !== "delete" || s.isDefault) continue;
+    await db.employee.updateMany({ where: { shiftId: s.id }, data: { shiftId: target?.id ?? null } });
+    await db.rosterDay.updateMany({ where: { shiftId: s.id }, data: { shiftId: target?.id ?? null } });
+    if (await db.shift.delete({ where: { id: s.id } }).catch(() => null)) deleted++;
+  }
+  await audit(user.id, op === "delete" ? "delete" : "update", "shift", null, `Bulk: ${deleted} shift(s) deleted, ${moved} people moved${target ? ` to ${target.name}` : ""}`);
+  refresh();
+}

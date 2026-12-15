@@ -51,8 +51,12 @@ export function evaluateDay(input: {
   const now = input.now ?? new Date();
   const day = startOfDay(input.date);
   const punches = [...input.punches].sort((a, b) => +a - +b);
-  const checkIn = punches[0] ?? null;
-  const checkOut = punches.length > 1 ? punches.at(-1)! : null;
+  // HR set the check-in and / or check-out (status left on Automatic): those times replace the first / last punch,
+  // and the day is worked out from them like any other.
+  const hr = input.override && input.override.status === "auto" && input.override.corrected !== false && (input.override.checkIn || input.override.checkOut) ? input.override : null;
+  const checkIn = hr?.checkIn ?? punches[0] ?? null;
+  const lastPunch = punches.length ? punches.at(-1)! : null;
+  const checkOut = hr?.checkOut ?? (lastPunch && checkIn && +lastPunch > +checkIn && (punches.length > 1 || hr?.checkIn) ? lastPunch : null);
   const breakMin = input.breakMin ?? 0;
   const workedMin = checkIn && checkOut ? Math.max(0, differenceInMinutes(checkOut, checkIn) - breakMin) : 0;
   const base = { date: day, checkIn, checkOut, workedMin, lateMin: 0, earlyMin: 0, overtimeMin: 0, note: input.override?.note ?? null, overridden: false, ...(breakMin ? { breakMin } : {}) };

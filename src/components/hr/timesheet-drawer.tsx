@@ -135,7 +135,7 @@ export async function TimesheetDrawer({ emp, days, monthLabel, closeHref, hrefFo
                         <td className="td whitespace-nowrap tabular-nums">{fmtMinutes(d.breakMin ?? 0)}</td>
                         <td className="td">
                           <div className="flex items-center gap-1">
-                            {canEdit && <Link href={`/hr/attendance?date=${ymd}&edit=${emp.id}`} title="Edit this day" aria-label="Edit" className="grid size-7 place-items-center rounded-full border border-emerald-300 text-emerald-600 hover:bg-emerald-50"><Pencil className="size-3.5" /></Link>}
+                            {canEdit && <Link href={hrefFor({ date: ymd, edit: emp.id })} scroll={false} title="Edit this day" aria-label="Edit" className="grid size-7 place-items-center rounded-full border border-emerald-300 text-emerald-600 hover:bg-emerald-50"><Pencil className="size-3.5" /></Link>}
                             <Link href={hrefFor({ day: ymd })} scroll={false} title="View punches" aria-label="View" className="grid size-7 place-items-center rounded-full border border-line text-navy-800 hover:bg-canvas"><Eye className="size-3.5" /></Link>
                             {(d.lateMin > 0 || d.earlyMin > 0) && <Link href={`/hr/requests/relaxation/new?employee=${emp.id}&date=${ymd}&kind=${d.lateMin > 0 && d.earlyMin > 0 ? "both" : d.lateMin > 0 ? "late" : "early"}&minutes=${d.lateMin + d.earlyMin}`} title="Relaxation request (waive late / early)" aria-label="Relaxation request" className="grid size-7 place-items-center rounded-full border border-red-300 text-red-600 hover:bg-red-50"><Hourglass className="size-3.5" /></Link>}
                             {canEdit && (

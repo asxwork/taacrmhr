@@ -9,7 +9,7 @@ import { payrollSettings } from "@/lib/payroll";
 import { Badge, Card, EmptyState, Field, PageHeader } from "@/components/ui";
 import { PersonAvatar } from "@/components/person-avatar";
 import { saveShift } from "@/app/(app)/settings/hr/actions";
-import { assignShift, deleteShift, saveCustomSchedule } from "./actions";
+import { bulkShifts, assignShift, deleteShift, saveCustomSchedule } from "./actions";
 
 export const metadata = { title: "Shifts" };
 
@@ -141,11 +141,12 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
           ) : (
             <table className="w-full min-w-[60rem] text-sm">
               <thead className="text-left text-[11px] uppercase tracking-wide text-muted">
-                <tr className="border-b border-line">{["Code", "Name", "Start", "End", "Duration", "Type", "Late after", "Overtime", "People", "Status", ""].map((h, i) => <th key={i} className="px-3 py-2.5 font-medium first:pl-4">{h}</th>)}</tr>
+                <tr className="border-b border-line">{admin && <th className="w-8 pl-4"><span className="sr-only">Select</span></th>}{["Code", "Name", "Start", "End", "Duration", "Type", "Late after", "Overtime", "People", "Status", ""].map((h, i) => <th key={i} className="px-3 py-2.5 font-medium first:pl-4">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {regular.map((s, i) => (
-                  <tr key={s.id} className="border-b border-line last:border-0 hover:bg-canvas/60">
+                  <tr key={s.id} className="border-b border-line last:border-0 hover:bg-canvas/60 has-[:checked]:bg-navy-900/[0.04]">
+                    {admin && <td className="pl-4"><input type="checkbox" name="ids" value={s.id} form="shift-bulk" className="size-4 accent-navy-900" aria-label={`Select ${s.name}`} /></td>}
                     <td className="px-3 py-2.5 pl-4 tabular-nums text-muted">TS-{String(i + 1).padStart(2, "0")}</td>
                     <td className="px-3 py-2.5"><span className="flex items-center gap-2 font-medium"><Clock className={cn("size-4", s.isDefault ? "text-gold-600" : "text-muted")} />{s.name}</span><span className="block pl-6 text-[11px] text-muted">{days(s.workDays)}</span></td>
                     <td className="px-3 py-2.5 tabular-nums">{s.start}</td>
@@ -180,6 +181,18 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
             </table>
           )}
         </Card>
+      )}
+      {admin && tab !== "rest" && regular.length > 1 && (
+        <form id="shift-bulk" action={bulkShifts} className="sticky bottom-3 z-10 -mt-5 mb-8 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-3 text-sm shadow-lg">
+          <span className="font-medium">Ticked shifts:</span>
+          <select name="moveTo" defaultValue="" className="input h-9 min-w-0 flex-1 sm:max-w-xs" aria-label="Move their people to">
+            <option value="">Move their people to… (needed if they have people)</option>
+            {regular.filter((o) => !tooLong(o)).map((o) => <option key={o.id} value={o.id}>{o.name} ({o.start}–{o.end})</option>)}
+          </select>
+          <button name="op" value="move" className="h-9 rounded-lg border border-line px-3 font-medium hover:bg-canvas">Move people</button>
+          <button name="op" value="delete" className="h-9 rounded-lg bg-red-600 px-3 font-medium text-white hover:bg-red-700">Move people &amp; delete shifts</button>
+          <span className="w-full text-xs text-muted">Keep 2–3 shifts: tick the extra ones, pick the shift their people go to, then delete. The default shift is never deleted.</span>
+        </form>
       )}
       {admin && regular.filter((s) => tooLong(s) && s.employees.length > 0).map((s) => (
         <ActionForm key={s.id} action={assignShift} className="-mt-5 mb-8 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3 text-sm">
