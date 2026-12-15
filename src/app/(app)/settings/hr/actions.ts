@@ -103,7 +103,8 @@ export async function saveShift(_: FormState, fd: FormData): Promise<FormState> 
   const start = str(fd, "start");
   const end = str(fd, "end");
   if (!name) return { error: "Shift name is required." };
-  if (!HHMM.test(start) || !HHMM.test(end) || end <= start) return { error: "Use 24-hour times with the end after the start (overnight shifts aren’t supported yet)." };
+  // An end at or before the start is the next day (e.g. 22:00 – 06:00, or a flexible window 11:00 am – 3:00 am).
+  if (!HHMM.test(start) || !HHMM.test(end) || end === start) return { error: "Pick a start and an end time (they can't be the same)." };
   const workDays = fd.getAll("workDays").map(String).filter((d) => /^[1-7]$/.test(d)).join(",");
   if (!workDays) return { error: "Pick at least one working day." };
   const graceMin = Math.max(0, Math.min(120, Math.round(Number(str(fd, "graceMin")) || 0)));
@@ -116,7 +117,9 @@ export async function saveShift(_: FormState, fd: FormData): Promise<FormState> 
   const lpd = Math.round(Number(str(fd, "latesPerDay")));
   const latesPerDay = mode === "fixed" && lpd > 0 ? Math.min(31, lpd) : null;
   const fixedOvertime = mode === "fixed" && fd.get("fixedOvertime") === "on";
-  const data = { name, start, end, graceMin, halfDayMin, workDays, mode, latesPerDay, fixedOvertime, ...(isDefault && { isDefault }) };
+  const needH = Number(str(fd, "needHours"));
+  const needMin = mode === "flexible" && needH > 0 ? Math.min(24 * 60, Math.round(needH * 60)) : null;
+  const data = { name, start, end, graceMin, halfDayMin, workDays, mode, latesPerDay, fixedOvertime, needMin, ...(isDefault && { isDefault }) };
   if (id) await db.shift.update({ where: { id }, data });
   else await db.shift.create({ data: { ...data, isDefault: isDefault || !(await db.shift.count()) } });
   await audit(user.id, id ? "update" : "create", "shift", id || null, `${id ? "Updated" : "Added"} shift ${name}`);

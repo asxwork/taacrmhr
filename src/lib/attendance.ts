@@ -13,7 +13,7 @@ export * from "./attendance-shared";
 // the employee's shift, holidays and approved leave. AttendanceDay rows only store HR overrides.
 // All dates are in company local time (see instrumentation.ts).
 
-type ShiftLike = { start: string; end: string; graceMin: number; halfDayMin: number; workDays: string; mode?: string | null; fixedOvertime?: boolean | null };
+type ShiftLike = { start: string; end: string; graceMin: number; halfDayMin: number; workDays: string; mode?: string | null; fixedOvertime?: boolean | null; needMin?: number | null };
 const FALLBACK_SHIFT: ShiftLike = { start: "09:00", end: "18:00", graceMin: 15, halfDayMin: 240, workDays: "1,2,3,4,5,6" };
 const OVERTIME_AFTER_MIN = 30;
 
@@ -92,7 +92,7 @@ export function evaluateDay(input: {
   // Flexible hours: no start time. Only the hours worked count against the shift length (12:30–21:30 = a full 9h day).
   if (shift.mode === "flexible") {
     if (!checkOut) return { ...base, status: isSameDay(day, now) ? "present" : "missing" };
-    const need = endMin - toMin(shift.start);
+    const need = shift.needMin || endMin - toMin(shift.start);
     const extra = workedMin - need;
     const overtimeMin = extra > (input.policy?.overtimeAfterMin ?? OVERTIME_AFTER_MIN) ? extra : 0;
     if (input.policy?.absentUnderMin && workedMin < input.policy.absentUnderMin && !input.leave) return { ...base, status: "absent", note: base.note ?? "Too short to count (attendance policy)" };

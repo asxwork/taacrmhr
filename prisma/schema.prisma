@@ -1397,6 +1397,8 @@ model Shift {
   latesPerDay Int?
   /// Fixed shifts only: also count time after the shift end as overtime (off = staying late adds nothing, like ResourceInn "fixed").
   fixedOvertime Boolean @default(false)
+  /// Flexible shifts: hours needed a day, in minutes (empty = end − start). Start–end is then just the window.
+  needMin    Int?
   employees  Employee[]
 }
 

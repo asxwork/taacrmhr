@@ -11,11 +11,13 @@ import { PersonAvatar } from "@/components/person-avatar";
 import { saveShift } from "@/app/(app)/settings/hr/actions";
 import { bulkShifts, assignShift, deleteShift, saveCustomSchedule } from "./actions";
 
+import { ShiftTiming } from "./shift-timing";
+
 export const metadata = { title: "Shifts" };
 
 const shiftLen = (s: { start: string; end: string }) => { const [a, b] = s.start.split(":").map(Number); const [c, d] = s.end.split(":").map(Number); return ((c! * 60 + d!) - (a! * 60 + b!) + 1440) % 1440 || 1440; };
 /** Over 13 hours is almost always a wrong end time (AM/PM, or an imported check-out window). */
-const tooLong = (s: { start: string; end: string }) => shiftLen(s) > 13 * 60;
+const tooLong = (s: { start: string; end: string; mode?: string }) => s.mode !== "flexible" && shiftLen(s) > 13 * 60;
 const hours = (start: string, end: string) => {
   const [a, b] = start.split(":").map(Number); const [c, d] = end.split(":").map(Number);
   const m = ((c! * 60 + d!) - (a! * 60 + b!) + 1440) % 1440 || 1440; // past midnight wraps (22:00–06:00 = 8h)
@@ -45,24 +47,10 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
       {s && <input type="hidden" name="id" value={s.id} />}
       <Field label="Shift name (who it is for)" className="sm:col-span-4"><input name="name" list="shift-names" defaultValue={s?.name} required className="input text-base font-medium" placeholder="e.g. Default, Sales, Marketing, Peon / office boy" /></Field>
       <datalist id="shift-names">{["Default", "Sales", "Marketing", "Admin & accounts", "Peon / office boy", "Security guard", "Night shift", "Part time"].map((n) => <option key={n} value={n} />)}</datalist>
-      <fieldset className="grid gap-2 sm:col-span-4 sm:grid-cols-2">
-        <legend className="mb-1 text-sm font-medium">Timing type</legend>
-        {([["fixed", "Fixed time", "Only the hours inside the shift count: 11:00–20:00 and staying till 21:00 is still 9h. After the grace minutes it is late; every N lates cut 1 day's salary."], ["flexible", "Flexible hours", "Every hour worked counts and extra hours are added: in 11:00, out 21:00 on a 9h day = 10h (1h overtime). Never late."]] as const).map(([v, t, d]) => (
-          <label key={v} className="flex cursor-pointer gap-3 rounded-lg border border-line p-3 has-[:checked]:border-navy-900 has-[:checked]:bg-navy-900/[0.04]">
-            <input type="radio" name="mode" value={v} defaultChecked={(s?.mode ?? "fixed") === v} className="mt-1 accent-navy-900" />
-            <span><span className="block text-sm font-medium">{t}</span><span className="block text-xs text-muted">{d}</span></span>
-          </label>
-        ))}
-      </fieldset>
-      <Field label="Start"><input name="start" type="time" defaultValue={s?.start ?? "10:00"} required className="input" /></Field>
-      <Field label="End" hint="Flexible: end − start = hours needed"><input name="end" type="time" defaultValue={s?.end ?? "19:00"} required className="input" /></Field>
-      <Field label="Late after (min)" hint="Fixed time only"><input name="graceMin" type="number" min={0} max={120} defaultValue={s?.graceMin ?? 15} className="input" /></Field>
-      <Field label="Lates = 1 day salary" hint={`Fixed time only · empty = payroll setting (${globalLates || "off"})`}><input name="latesPerDay" type="number" min={1} max={31} defaultValue={s?.latesPerDay ?? ""} placeholder={String(globalLates || "")} className="input" /></Field>
-      <Field label="Half day under (h)"><input name="halfDayHours" type="number" step="0.5" min={0.5} max={12} defaultValue={(s?.halfDayMin ?? 240) / 60} className="input" /></Field>
+      <ShiftTiming shift={s ? { mode: s.mode, start: s.start, end: s.end, graceMin: s.graceMin, latesPerDay: s.latesPerDay, halfDayMin: s.halfDayMin, fixedOvertime: s.fixedOvertime, needMin: s.needMin } : null} globalLates={globalLates} />
       <fieldset className="flex flex-wrap gap-x-3 gap-y-1 sm:col-span-4">
         <legend className="mb-1 text-sm font-medium">Working days</legend>
         {WEEKDAYS.map((d) => <label key={d.value} className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="workDays" value={d.value} defaultChecked={(s?.workDays ?? "1,2,3,4,5,6").split(",").includes(String(d.value))} className="accent-navy-900" /> {d.label}</label>)}
-        <label className="flex items-center gap-1.5 text-sm" title="Fixed time only"><input type="checkbox" name="fixedOvertime" defaultChecked={s?.fixedOvertime} className="accent-navy-900" /> Fixed time: pay overtime after the end time</label>
         <label className="ml-auto flex items-center gap-1.5 text-sm font-medium"><input type="checkbox" name="isDefault" defaultChecked={s?.isDefault} className="accent-navy-900" /> Default shift (new staff and anyone without a shift)</label>
       </fieldset>
       <div className="flex gap-2 sm:col-span-4"><SubmitButton>{s ? "Save shift" : "Add shift"}</SubmitButton><Link href="/hr/attendance/shifts" className="rounded-lg px-3 py-2 text-sm text-muted hover:bg-canvas">Close</Link></div>
@@ -75,14 +63,14 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", s.isDefault ? "bg-navy-900 text-white" : "bg-canvas text-navy-900")}><Clock className="size-5" /></span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{s.name.replace("Custom · ", "")}</p>
-          <p className="text-sm tabular-nums text-muted">{s.start} – {s.end} · {hours(s.start, s.end)}</p>
+          <p className="text-sm tabular-nums text-muted">{s.start} – {s.end}{s.end <= s.start && <span className="ml-1 rounded bg-violet-100 px-1 text-[10px] text-violet-800">next day</span>} · {s.mode === "flexible" && s.needMin ? `${s.needMin / 60}h needed in a ${hours(s.start, s.end)} window` : hours(s.start, s.end)}</p>
           {tooLong(s) && <p className="mt-1 rounded bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800">Longer than 13 hours, so Expected time, late and early are wrong for everyone on it. Fix the times with Edit, or move everyone to the right shift below.</p>}
         </div>
         {s.isDefault && <Badge tone="navy">Default</Badge>}
       </div>
       <p className="mt-3 text-xs text-muted">
         <span className={cn("mr-1.5 rounded px-1.5 py-0.5 font-medium", s.mode === "flexible" ? "bg-sky-50 text-sky-700" : "bg-canvas text-ink")}>{s.mode === "flexible" ? "Flexible hours" : "Fixed time"}</span>
-        {days(s.workDays)} · {s.mode === "flexible" ? `${hours(s.start, s.end)} a day, any time, extra hours count` : `hours inside the shift only${s.fixedOvertime ? " + overtime" : ""} · late after ${s.graceMin} min · ${s.latesPerDay ?? globalLates ?? 0 ? `${s.latesPerDay ?? globalLates} lates = 1 day salary` : "no late deduction"}`} · half day under {s.halfDayMin / 60}h
+        {days(s.workDays)} · {s.mode === "flexible" ? `${s.needMin ? `${s.needMin / 60}h` : hours(s.start, s.end)} a day, any time, extra hours count` : `hours inside the shift only${s.fixedOvertime ? " + overtime" : ""} · late after ${s.graceMin} min · ${s.latesPerDay ?? globalLates ?? 0 ? `${s.latesPerDay ?? globalLates} lates = 1 day salary` : "no late deduction"}`} · half day under {s.halfDayMin / 60}h
       </p>
       <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
         <div className="flex items-center -space-x-2">
@@ -150,8 +138,8 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
                     <td className="px-3 py-2.5 pl-4 tabular-nums text-muted">TS-{String(i + 1).padStart(2, "0")}</td>
                     <td className="px-3 py-2.5"><span className="flex items-center gap-2 font-medium"><Clock className={cn("size-4", s.isDefault ? "text-gold-600" : "text-muted")} />{s.name}</span><span className="block pl-6 text-[11px] text-muted">{days(s.workDays)}</span></td>
                     <td className="px-3 py-2.5 tabular-nums">{s.start}</td>
-                    <td className="px-3 py-2.5 tabular-nums">{s.end}</td>
-                    <td className={cn("px-3 py-2.5 tabular-nums", tooLong(s) && "font-medium text-amber-700")} title={tooLong(s) ? "Longer than 13 hours: probably a wrong end time" : undefined}>{hours(s.start, s.end)}</td>
+                    <td className="px-3 py-2.5 tabular-nums">{s.end}{s.end <= s.start && <span className="ml-1 rounded bg-violet-100 px-1 text-[10px] text-violet-800">next day</span>}</td>
+                    <td className={cn("px-3 py-2.5 tabular-nums", tooLong(s) && "font-medium text-amber-700")} title={tooLong(s) ? "Longer than 13 hours: probably a wrong end time" : undefined}>{s.mode === "flexible" && s.needMin ? <>{s.needMin / 60}h <span className="text-[11px] text-muted">in {hours(s.start, s.end)}</span></> : hours(s.start, s.end)}</td>
                     <td className="px-3 py-2.5"><span className={cn("rounded px-1.5 py-0.5 text-[11px] font-medium", s.mode === "flexible" ? "bg-sky-50 text-sky-700" : "bg-canvas text-ink")}>{s.mode === "flexible" ? "Flexible" : "Fixed"}</span></td>
                     <td className="px-3 py-2.5 tabular-nums">{s.mode === "flexible" ? "—" : `${s.graceMin} min`}</td>
                     <td className="px-3 py-2.5">{s.mode === "flexible" || s.fixedOvertime ? <span className="text-emerald-700">Yes</span> : <span className="text-muted">No</span>}</td>
