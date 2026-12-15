@@ -65,6 +65,28 @@ export const TUTORIALS: Tutorial[] = [
     ],
   },
   {
+    key: "install-iphone", group: "Getting started", title: "Install AMS on your iPhone", who: "Everyone",
+    summary: "Put AMS on your iPhone's home screen so it opens like an app, full screen, with no address bar.",
+    steps: [
+      "Open ams.theadvisorassociates.com in Safari (not Chrome) and sign in.",
+      "Tap the Share button (the square with an arrow) at the bottom.",
+      "Scroll down and tap “Add to Home Screen”.",
+      "Tap “Add” at the top right.",
+      "Open AMS from the Advisor icon on your home screen. You stay signed in.",
+    ],
+  },
+  {
+    key: "install-android", group: "Getting started", title: "Install AMS on your Android phone", who: "Everyone",
+    summary: "Install AMS from Chrome so it opens like an app, full screen, from your home screen.",
+    steps: [
+      "Open ams.theadvisorassociates.com in Chrome and sign in.",
+      "Tap ⋮ at the top right and scroll down the menu.",
+      "Tap “Install and create shortcut”.",
+      "Tap “Install” (not “Create shortcut”), then “Install” again.",
+      "Open AMS from the Advisor icon on your home screen or in the app drawer. You stay signed in.",
+    ],
+  },
+  {
     key: "sign-in", group: "Getting started", title: "Signing in", who: "Everyone", chapter: "start",
     summary: "Sign in with your username, your name or your work email. Your role decides which apps and screens you see.",
     steps: [

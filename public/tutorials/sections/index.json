@@ -139,5 +139,7 @@
  "field-rules": 32,
  "view-as": 25,
  "agent-report": 65,
- "agent-performance": 48
+ "agent-performance": 48,
+ "install-iphone": 31,
+ "install-android": 36
 }

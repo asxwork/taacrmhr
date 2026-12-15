@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Daily report, better finance report, and more",
     items: [
       {
+        id: "install-app", who: "Everyone", title: "Put AMS on your phone like an app",
+        body: "Short videos show how: iPhone (Safari → Share → Add to Home Screen) and Android (Chrome ⋮ → Install and create shortcut → Install). Find them in Tutorials → Getting started.",
+        href: "/help?g=start",
+        check: ["Tutorials → Getting started: “Install AMS on your iPhone” and “Install AMS on your Android phone” each play a video."],
+      },
+      {
         id: "dayreport", who: "Everyone", title: "Daily report for everyone",
         body: "Write what you did today in My Space → Daily report. Your calls, follow-ups, visits and check-in times are already filled in with exact times; add a photo or a voice note if you like. A reminder comes at 6:30 pm.",
         href: "/me/report", feature: "me-dayreport",
