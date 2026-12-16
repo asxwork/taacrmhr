@@ -7,8 +7,9 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { createGzip } from "node:zlib";
-import { format, subDays } from "date-fns";
+import { createGzip, gunzipSync } from "node:zlib";
+import { pipeline } from "node:stream/promises";
+import { format } from "date-fns";
 import archiver from "archiver";
 import { Prisma } from "@prisma/client";
 import { db } from "./db";
@@ -28,6 +29,8 @@ const env = {
 export type BackupConfig = {
   clientId?: string; clientSecret?: string | null; refreshToken?: string | null; email?: string | null;
   folderId?: string | null; includeFiles?: boolean; keepDays?: number;
+  /** Database backup every N hours (4, 6, 12 or 24). */
+  everyHours?: number;
 };
 type Stored = Omit<BackupConfig, "clientSecret" | "refreshToken"> & { secretSealed?: string | null; tokenSealed?: string | null };
 
@@ -67,6 +70,7 @@ export async function backupConfig(): Promise<BackupConfig> {
     ...s, clientId: env.id() || s.clientId, clientSecret: env.secret() || openSecret(s.secretSealed ?? null),
     // GOOGLE_REFRESH_TOKEN on the server = connected for good, no sign-in on the page needed.
     refreshToken: env.refresh() || openToken(s.tokenSealed), keepDays: s.keepDays || 30, includeFiles: s.includeFiles !== false, // uploaded files are in the backup unless turned off
+    everyHours: [4, 6, 12, 24].includes(s.everyHours ?? 0) ? s.everyHours : 6,
   };
 }
 
@@ -81,7 +85,7 @@ export async function saveBackupConfig(patch: BackupConfig) {
   const next = { ...cur, ...patch };
   const stored: Stored = {
     // Keys that come from the server are never copied into the database.
-    clientId: next.clientId === env.id() ? undefined : next.clientId, email: next.email, folderId: next.folderId, includeFiles: next.includeFiles, keepDays: next.keepDays,
+    clientId: next.clientId === env.id() ? undefined : next.clientId, email: next.email, folderId: next.folderId, includeFiles: next.includeFiles, keepDays: next.keepDays, everyHours: next.everyHours,
     secretSealed: next.clientSecret && next.clientSecret !== env.secret() ? sealSecret(next.clientSecret) : null, tokenSealed: next.refreshToken && next.refreshToken !== env.refresh() ? sealToken(next.refreshToken) : null,
   };
   await db.setting.upsert({ where: { key: SETTING }, update: { value: JSON.stringify(stored) }, create: { key: SETTING, value: JSON.stringify(stored) } });
@@ -165,7 +169,7 @@ export async function subFolder(token: string, parent: string, name: string) {
 
 export async function upload(token: string, folderId: string, file: string, name: string, mime: string) {
   const size = (await stat(file)).size;
-  const start = await drive(token, "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id", {
+  const start = await drive(token, "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,md5Checksum", {
     method: "POST", headers: { "content-type": "application/json", "x-upload-content-type": mime, "x-upload-content-length": String(size) },
     body: JSON.stringify({ name, parents: [folderId] }),
   });
@@ -175,7 +179,8 @@ export async function upload(token: string, folderId: string, file: string, name
     body: Readable.toWeb(createReadStream(file)) as ReadableStream, duplex: "half",
   } as RequestInit & { duplex: "half" });
   if (!res.ok) throw new Error(`Upload failed: ${res.status} ${(await res.text()).slice(0, 300)}`);
-  return { id: ((await res.json()) as { id: string }).id, size };
+  const j = (await res.json()) as { id: string; md5Checksum?: string };
+  return { id: j.id, size, md5: j.md5Checksum ?? null };
 }
 
 /** The newest backup that has the uploaded files (files-*.zip). */
@@ -201,15 +206,18 @@ export async function driveFileStream(id: string) {
   return res.body!;
 }
 
-/** Deletes backups in the folder older than keepDays (always keeping the newest few). */
+/**
+ * Removes backups the keeping rules no longer need (see keepSet: 2 days of everything, then daily / weekly /
+ * monthly copies for up to a year). Only "AMS …" backup folders and loose backup files are touched.
+ */
 async function prune(token: string, folderId: string, keepDays: number) {
-  // The "Bitrix backups" folder lives next to the daily folders and has its own clean-up.
+  // The "Bitrix backups" folder lives next to the backup folders and has its own clean-up.
   const q = encodeURIComponent(`'${folderId}' in parents and trashed=false and not name contains 'Bitrix backups'`);
   const res = await drive(token, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,createdTime)&orderBy=createdTime desc&pageSize=1000`);
-  const files = ((await res.json()) as { files: { id: string; createdTime: string }[] }).files;
-  const cutoff = subDays(new Date(), keepDays);
+  const files = ((await res.json()) as { files: { id: string; name: string; createdTime: string }[] }).files;
+  const keep = keepSet(files.map((f) => ({ id: f.id, at: new Date(f.createdTime) })), keepDays);
   let removed = 0;
-  for (const f of files.slice(2)) if (new Date(f.createdTime) < cutoff) { await drive(token, `https://www.googleapis.com/drive/v3/files/${f.id}`, { method: "DELETE" }); removed++; }
+  for (const f of files) if (!keep.has(f.id)) { await drive(token, `https://www.googleapis.com/drive/v3/files/${f.id}`, { method: "DELETE" }); removed++; }
   return removed;
 }
 
@@ -247,7 +255,8 @@ const LISTED = new Set<string>(BACKUP_GROUPS.flatMap((g) => [...g.models]));
 const inGroup = (model: string, g: BackupGroup) => (g === "system" ? !LISTED.has(model) : (BACKUP_GROUPS.find((x) => x.key === g)!.models as readonly string[]).includes(model));
 
 /** Writes the tables (all, or one app's) to a gzipped JSON file, 2,000 rows at a time. */
-export async function dumpDatabase(file: string, group?: BackupGroup) {
+export async function dumpDatabase(file: string, group?: BackupGroup): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
   const out = createGzip();
   const done = new Promise<void>((ok, fail) => { out.pipe(createWriteStream(file)).on("finish", ok).on("error", fail); });
   const write = (s: string) => new Promise<void>((ok) => { if (out.write(s)) ok(); else out.once("drain", ok); });
@@ -261,6 +270,7 @@ export async function dumpDatabase(file: string, group?: BackupGroup) {
     for (let skip = 0; ; skip += 2000) {
       const rows = await delegate.findMany({ skip, take: 2000, ...(keys.length ? { orderBy: keys.map((k) => ({ [k]: "asc" })) } : {}) });
       for (const r of rows) { await write(`${first ? "" : ","}${JSON.stringify(r)}`); first = false; }
+      counts[m.name] = (counts[m.name] ?? 0) + rows.length;
       if (rows.length < 2000) break;
     }
     await write("]");
@@ -268,6 +278,125 @@ export async function dumpDatabase(file: string, group?: BackupGroup) {
   await write("}}");
   out.end();
   await done;
+  return counts;
+}
+
+// ─── Encryption, checksums, retention, restore test ──────────
+
+/**
+ * Backups leave the server encrypted (AES-256-GCM). The key comes from the Google client secret, which can always be
+ * looked up again in Google Cloud Console, so the backups stay readable even if this server is lost. File layout:
+ * "AMSENC1" + 12-byte IV + ciphertext + 16-byte tag.
+ */
+export const backupKey = (c: BackupConfig) => (c.clientSecret ? createHash("sha256").update(`ams-backup-v1:${c.clientSecret}`).digest() : null);
+export const keyId = (key: Buffer) => createHash("sha256").update(key).digest("hex").slice(0, 8);
+const MAGIC = Buffer.from("AMSENC1");
+
+export async function encryptFile(src: string, dst: string, key: Buffer) {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", key, iv);
+  const out = createWriteStream(dst);
+  out.write(Buffer.concat([MAGIC, iv]));
+  await pipeline(createReadStream(src), c, out, { end: false });
+  await new Promise<void>((ok, fail) => out.end(c.getAuthTag(), () => ok()).on("error", fail));
+}
+
+/** Opens a backup file (encrypted or not) into its JSON. */
+export function openBackup(buf: Buffer, key: Buffer | null): { version: number; createdAt: string; models: Record<string, unknown[]> } {
+  let gz = buf;
+  if (buf.subarray(0, MAGIC.length).equals(MAGIC)) {
+    if (!key) throw new Error("This backup is encrypted and the key (Google client secret) isn't set.");
+    const iv = buf.subarray(MAGIC.length, MAGIC.length + 12), tag = buf.subarray(buf.length - 16);
+    const d = createDecipheriv("aes-256-gcm", key, iv);
+    d.setAuthTag(tag);
+    gz = Buffer.concat([d.update(buf.subarray(MAGIC.length + 12, buf.length - 16)), d.final()]);
+  }
+  return JSON.parse(gunzipSync(gz).toString("utf8"));
+}
+
+async function fileHash(file: string, algo: "md5" | "sha256") {
+  const h = createHash(algo);
+  await pipeline(createReadStream(file), h);
+  return h.digest("hex");
+}
+
+/**
+ * Which backups to keep (grandfather-father-son): everything from the last 2 days, then the newest of each day for
+ * `keepDays` days, the newest of each week for 12 weeks and the newest of each month for 12 months.
+ */
+export function keepSet(items: { id: string; at: Date }[], keepDays: number, now = new Date()) {
+  const keep = new Set<string>();
+  const sorted = [...items].sort((a, b) => +b.at - +a.at);
+  sorted.slice(0, 2).forEach((x) => keep.add(x.id)); // never fewer than the newest two
+  const seen = { day: new Set<string>(), week: new Set<string>(), month: new Set<string>() };
+  for (const x of sorted) {
+    const age = (+now - +x.at) / 86_400_000;
+    const day = x.at.toISOString().slice(0, 10);
+    const week = format(x.at, "RRRR-II"), month = day.slice(0, 7);
+    if (age <= 2) keep.add(x.id);
+    if (age <= keepDays && !seen.day.has(day)) { seen.day.add(day); keep.add(x.id); }
+    if (age <= 84 && !seen.week.has(week)) { seen.week.add(week); keep.add(x.id); }
+    if (age <= 366 && !seen.month.has(month)) { seen.month.add(month); keep.add(x.id); }
+  }
+  return keep;
+}
+
+export const RESTORE_TEST_KEY = "backup.restoreTest";
+export type RestoreTest = { at: string; ok: boolean; backup?: string; backupAt?: string; tables?: number; rows?: number; seconds?: number; error?: string };
+
+/**
+ * Restore test (weekly, or on demand): downloads the newest backup from Drive, decrypts and opens every file, and
+ * checks each table's row count against the manifest written when it was made. Proves the backup can be restored.
+ */
+export async function runRestoreTest(): Promise<RestoreTest> {
+  const t0 = Date.now();
+  const save = async (r: RestoreTest) => {
+    await db.setting.upsert({ where: { key: RESTORE_TEST_KEY }, update: { value: JSON.stringify(r) }, create: { key: RESTORE_TEST_KEY, value: JSON.stringify(r) } });
+    if (!r.ok) {
+      const { notify } = await import("./notify");
+      for (const a of await db.user.findMany({ where: { isSuperAdmin: true, active: true }, select: { id: true } })) await notify(a.id, "⚠️ Backup restore test failed", { body: (r.error ?? "").slice(0, 300), link: "/settings/backup", email: true }).catch(() => {});
+    }
+    return r;
+  };
+  try {
+    const c = await backupConfig();
+    if (!c.clientId || !c.clientSecret || !c.refreshToken) throw new Error("Google Drive isn't connected.");
+    const run = await db.backupRun.findFirst({ where: { status: "ok", driveFileId: { not: null } }, orderBy: { startedAt: "desc" } });
+    if (!run?.driveFileId) throw new Error("No backup in Drive yet.");
+    const token = await accessToken(c);
+    const q = encodeURIComponent(`'${run.driveFileId}' in parents and trashed=false`);
+    const files = ((await (await drive(token, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=50`)).json()) as { files: { id: string; name: string }[] }).files;
+    const get = async (id: string) => Buffer.from(await (await drive(token, `https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).arrayBuffer());
+    const man = files.find((f) => f.name.startsWith("manifest"));
+    const manifest = man ? (JSON.parse((await get(man.id)).toString("utf8")) as { counts: Record<string, number> }) : null;
+    const key = backupKey(c);
+    let tables = 0, rows = 0;
+    const bad: string[] = [];
+    for (const f of files.filter((x) => /\.json\.gz(\.enc)?$/.test(x.name))) {
+      const dump = openBackup(await get(f.id), key);
+      for (const [m, list] of Object.entries(dump.models)) {
+        tables++; rows += list.length;
+        if (manifest && manifest.counts[m] !== undefined && manifest.counts[m] !== list.length) bad.push(`${m}: ${list.length} of ${manifest.counts[m]}`);
+      }
+    }
+    if (!tables) throw new Error("The newest backup has no database files.");
+    if (bad.length) throw new Error(`Rows missing in ${bad.slice(0, 5).join(", ")}`);
+    return await save({ at: new Date().toISOString(), ok: true, backup: run.fileName ?? undefined, backupAt: run.startedAt.toISOString(), tables, rows, seconds: Math.round((Date.now() - t0) / 1000) });
+  } catch (e) {
+    return await save({ at: new Date().toISOString(), ok: false, error: (e as Error).message.slice(0, 500) });
+  }
+}
+export async function lastRestoreTest(): Promise<RestoreTest | null> {
+  const raw = (await db.setting.findUnique({ where: { key: RESTORE_TEST_KEY } }))?.value;
+  try { return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+/** Weekly restore test (Sunday night, or when the last one is over 7 days old). */
+export async function restoreTestIfDue() {
+  const last = await lastRestoreTest();
+  if (last && Date.now() - +new Date(last.at) < 7 * 86_400_000) return false;
+  if (!(await db.backupRun.findFirst({ where: { status: "ok" } }))) return false;
+  await runRestoreTest();
+  return true;
 }
 
 async function zipUploads(file: string) {
@@ -298,13 +427,28 @@ export async function runBackup(trigger: "auto" | "manual") {
     const folderId = await subFolder(token, root, `AMS ${stamp}`);
     let size = 0;
     const names: string[] = [];
+    const key = backupKey(c);
+    const manifest = { app: "AMS", version: 2, createdAt: new Date().toISOString(), encrypted: !!key, keyId: key ? keyId(key) : null, counts: {} as Record<string, number>, files: [] as { name: string; bytes: number; sha256: string }[] };
     for (const g of BACKUP_GROUPS) {
-      const file = path.join(dir, `${g.key}.json.gz`);
-      await dumpDatabase(file, g.key);
-      size += (await upload(token, folderId, file, `${g.key}-${stamp}.json.gz`, "application/gzip")).size;
+      const plain = path.join(dir, `${g.key}.json.gz`);
+      Object.assign(manifest.counts, await dumpDatabase(plain, g.key));
+      // Encrypted before it leaves the server.
+      const file = key ? `${plain}.enc` : plain;
+      if (key) await encryptFile(plain, file, key);
+      const name = `${g.key}-${stamp}.json.gz${key ? ".enc" : ""}`;
+      const up = await upload(token, folderId, file, name, "application/octet-stream");
+      // Checked after upload: Google's fingerprint of the stored file must match ours.
+      if (up.md5 && up.md5 !== (await fileHash(file, "md5"))) throw new Error(`${name} arrived damaged in Google Drive (checksum mismatch).`);
+      manifest.files.push({ name, bytes: up.size, sha256: await fileHash(file, "sha256") });
+      size += up.size;
       names.push(g.key);
     }
-    if (c.includeFiles) {
+    const manFile = path.join(dir, "manifest.json");
+    await (await import("node:fs/promises")).writeFile(manFile, JSON.stringify(manifest, null, 1));
+    await upload(token, folderId, manFile, `manifest-${stamp}.json`, "application/json");
+    // The uploaded files go in once a day (they are also copied to Drive one by one within 15 minutes).
+    const filesToday = await db.backupRun.findFirst({ where: { status: "ok", fileName: { contains: "files" }, startedAt: { gte: new Date(Date.now() - 20 * 3600_000) } } });
+    if (c.includeFiles && (!filesToday || trigger === "manual")) {
       const zipFile = path.join(dir, "files.zip");
       await zipUploads(zipFile);
       size += (await upload(token, folderId, zipFile, `files-${stamp}.zip`, "application/zip")).size;
@@ -330,11 +474,12 @@ export async function runBackup(trigger: "auto" | "manual") {
   }
 }
 
-/** Daily job: back up if Drive is connected and there's no successful backup in the last 20 hours. */
+/** Backs up when Drive is connected and the last good backup is older than the chosen interval (default 6 hours). */
 export async function backupIfDue() {
   const c = await backupConfig();
   if (!c.refreshToken) return false;
-  if (await db.backupRun.findFirst({ where: { status: "ok", startedAt: { gte: new Date(Date.now() - 20 * 3600_000) } } })) return false;
+  const every = c.everyHours ?? 6;
+  if (await db.backupRun.findFirst({ where: { status: "ok", startedAt: { gte: new Date(Date.now() - (every - 0.25) * 3600_000) } } })) return false;
   await runBackup("auto");
   return true;
 }

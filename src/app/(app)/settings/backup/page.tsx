@@ -3,10 +3,11 @@ import { format, formatDistanceToNowStrict } from "date-fns";
 import { CheckCircle2, CloudUpload, XCircle } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { BACKUP_GROUPS, backupConfig, driveFromServer, googleKeysOnServer, redirectUri } from "@/lib/backup";
+import { BACKUP_GROUPS, backupConfig, backupKey, driveFromServer, googleKeysOnServer, keyId, lastRestoreTest, redirectUri } from "@/lib/backup";
+import { localSnapshots } from "@/lib/file-safety";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Button, Card, EmptyState, Field, PageHeader } from "@/components/ui";
-import { backupNow, disconnectDrive, saveBackupSettings } from "./actions";
+import { backupNow, disconnectDrive, restoreTestNow, saveBackupSettings } from "./actions";
 
 export const metadata = { title: "Backup" };
 
@@ -17,14 +18,19 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
   const user = await requireUser();
   if (!user.isSuperAdmin) redirect("/settings");
   const sp = await searchParams;
-  const [c, runs] = await Promise.all([backupConfig(), db.backupRun.findMany({ orderBy: { startedAt: "desc" }, take: 35 })]);
+  const [c, runs, test, local] = await Promise.all([backupConfig(), db.backupRun.findMany({ orderBy: { startedAt: "desc" }, take: 35 }), lastRestoreTest(), localSnapshots().catch(() => [])]);
+  const key = backupKey(c);
+  const lastOk = runs.find((r) => r.status === "ok");
+  const ageH = lastOk ? (Date.now() - +lastOk.startedAt) / 3_600_000 : null;
+  const every = c.everyHours ?? 6;
+  const fresh = ageH != null && ageH <= every * 2;
   const connected = !!c.refreshToken;
   const onServer = googleKeysOnServer();
   const running = runs.some((r) => r.status === "running" && +r.startedAt > Date.now() - 30 * 60_000);
 
   return (
     <>
-      <PageHeader title="Backup" description={`Every day AMS saves a separate backup of each app (${BACKUP_GROUPS.map((g) => g.label).join(", ")})${c.includeFiles ? " and all uploaded files" : ""} to Google Drive and keeps the last ${c.keepDays} days. Only Super Admins see this page.`} />
+      <PageHeader title="Backup" description={`Every ${every} hours AMS saves an encrypted backup of each app (${BACKUP_GROUPS.map((g) => g.label).join(", ")}) to Google Drive${c.includeFiles ? ", plus all uploaded files once a day" : ""}. Kept: everything from the last 2 days, a daily copy for ${c.keepDays} days, weekly for 12 weeks, monthly for a year. Only Super Admins see this page.`} />
       {sp.ok && <p className="mb-4 rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-800">Google Drive connected.</p>}
       {sp.err && <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-800">{sp.err}</p>}
 
@@ -57,6 +63,34 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
         )}
       </Card>
 
+      {connected && (
+        <Card className="mb-4 p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-medium">Backup health</h2>
+            <div className="flex flex-wrap gap-2">
+              <form action={restoreTestNow}><Button variant="secondary">Run restore test now</Button></form>
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a file download, not a page */}
+              {key && <a href="/api/backup/recovery-key" className="inline-flex h-9 items-center rounded-lg border border-line px-3 text-sm hover:bg-canvas">Download recovery key</a>}
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {([
+              ["Newest restorable copy", lastOk ? `${formatDistanceToNowStrict(lastOk.startedAt)} ago` : "none yet", fresh ? `on time · every ${every} h` : lastOk ? `late · should be every ${every} h` : "press Back up now", fresh],
+              ["Encrypted", key ? "Yes · AES-256" : "No", key ? `key ${keyId(key)} · from the Google client secret` : "set the Google client secret", !!key],
+              ["Restore test", test ? (test.ok ? "Passed" : "Failed") : "Not run yet", test ? (test.ok ? `${formatDistanceToNowStrict(new Date(test.at))} ago · ${test.tables} tables, ${test.rows?.toLocaleString()} rows read back` : (test.error ?? "")) : "runs every week by itself", !!test?.ok],
+              ["Copies", `${local.length ? 3 : 2} places`, `Google Drive (encrypted) · ${local.length} on the server · files live-copied to Drive`, local.length > 0],
+            ] as const).map(([label, value, sub, good]) => (
+              <div key={label} className={`rounded-xl border p-3 ${good ? "border-emerald-200 bg-emerald-50/50" : "border-amber-200 bg-amber-50/60"}`}>
+                <p className="flex items-center gap-1.5 text-xs text-muted">{good ? <CheckCircle2 className="size-3.5 text-emerald-600" /> : <XCircle className="size-3.5 text-amber-600" />}{label}</p>
+                <p className="mt-1 font-semibold">{value}</p>
+                <p className="text-xs text-muted">{sub}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-muted">Keep the recovery key somewhere safe outside AMS (e.g. a password manager). With it, and the files in Google Drive, everything can be restored even if this server is lost.</p>
+        </Card>
+      )}
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="p-5">
           <h2 className="mb-4 font-medium">Settings</h2>
@@ -70,14 +104,15 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
                 </div>
               </details>
             )}
-            <Field label="Keep backups for (days)"><input name="keepDays" type="number" min={7} max={365} defaultValue={c.keepDays} className="input w-32" /></Field>
+            <Field label="Back up the database every"><select name="everyHours" defaultValue={every} className="input w-40">{[4, 6, 12, 24].map((h) => <option key={h} value={h}>{h} hours</option>)}</select></Field>
+            <Field label="Keep a daily copy for (days)" hint="Plus every backup from the last 2 days, a weekly copy for 12 weeks and a monthly copy for a year."><input name="keepDays" type="number" min={7} max={365} defaultValue={c.keepDays} className="input w-32" /></Field>
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="includeFiles" defaultChecked={c.includeFiles} className="mt-1" />
               <span>Also back up uploaded files (photos, CNICs, documents, recordings). Uses more Drive space.</span></label>
             <SubmitButton>Save</SubmitButton>
           </ActionForm>
         </Card>
         {onServer ? (
-          <Card className="p-5 text-sm"><h2 className="mb-2 font-medium">How it works</h2><ul className="list-disc space-y-1 pl-5 text-muted"><li>Google keys come from the server (G_CLIENT_ID / G_CLIENT_SECRET): nothing to type here. Sign in once; the connection stays across redeploys.</li><li>Every night AMS saves a dated folder in “AMS backups” with one file per app: {BACKUP_GROUPS.map((g) => g.label).join(", ")}{c.includeFiles ? ", plus uploaded files" : ""}.</li><li>Backups older than the days you choose are deleted automatically.</li><li>To use a different Google account, Disconnect and sign in again.</li></ul></Card>
+          <Card className="p-5 text-sm"><h2 className="mb-2 font-medium">How it works</h2><ul className="list-disc space-y-1 pl-5 text-muted"><li>Google keys come from the server (G_CLIENT_ID / G_CLIENT_SECRET): nothing to type here. Sign in once; the connection stays across redeploys.</li><li>Every {every} hours AMS saves a dated folder in “AMS backups” with one encrypted file per app ({BACKUP_GROUPS.map((g) => g.label).join(", ")}) and a manifest of every table&apos;s row count{c.includeFiles ? "; uploaded files once a day" : ""}.</li><li>Each file is checked against Google&apos;s fingerprint after upload, and once a week AMS downloads the newest backup and reads every table back (restore test).</li><li>Old backups are thinned out: all from the last 2 days, then daily, weekly and monthly copies.</li><li>To use a different Google account, Disconnect and sign in again.</li></ul></Card>
         ) : (
           <Card className="p-5 text-sm">
           <h2 className="mb-3 font-medium">One-time setup for the developer (10 minutes, never again)</h2>

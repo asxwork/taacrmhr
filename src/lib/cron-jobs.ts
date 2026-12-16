@@ -179,8 +179,10 @@ export async function runDueJobs() {
   if (Date.now() - fsAt > 15 * 60_000) await once("filesync", async () => { await (await import("./file-safety")).syncFileCopies(); });
   await once("localdb", async () => { await (await import("./file-safety")).localSnapshotIfDue(); });
   if (pkHour >= 2) await once("backup", async () => {
-    const { backupIfDue } = await import("./backup");
+    const { backupIfDue, restoreTestIfDue } = await import("./backup");
+    // Every few hours (Settings → Backup), then the weekly restore test at night.
     await backupIfDue();
+    if (pkHour < 7) await restoreTestIfDue();
     const off = await (await import("./features")).disabledFeatures();
     if (!off.has("crm-bitrix-backup") && !off.has("app-crm")) await (await import("./bitrix-backup")).bitrixBackupIfDue();
   });

@@ -22,9 +22,10 @@ export async function saveBackupSettings(_: FormState, fd: FormData): Promise<Fo
   const clientId = fd.has("clientId") ? str(fd, "clientId") : cur.clientId ?? "";
   const secret = str(fd, "clientSecret");
   const keepDays = Math.max(7, Math.min(365, Number(str(fd, "keepDays")) || 30));
+  const everyHours = [4, 6, 12, 24].includes(Number(str(fd, "everyHours"))) ? Number(str(fd, "everyHours")) : 6;
   const changedClient = clientId !== (cur.clientId ?? "");
   await saveBackupConfig({
-    clientId, clientSecret: secret || cur.clientSecret, keepDays, includeFiles: fd.get("includeFiles") === "on",
+    clientId, clientSecret: secret || cur.clientSecret, keepDays, everyHours, includeFiles: fd.get("includeFiles") === "on",
     ...(changedClient ? { refreshToken: null, email: null, folderId: null } : {}),
   });
   await audit(user.id, "update", "backup", null, "Backup settings saved");
@@ -43,5 +44,13 @@ export async function backupNow() {
   const user = await superAdmin();
   await audit(user.id, "create", "backup", null, "Started a backup");
   after(() => runBackup("manual").catch(() => {}));
+  revalidatePath("/settings/backup");
+}
+
+/** Opens the newest backup and checks every table can be read back (runs in the background). */
+export async function restoreTestNow() {
+  const user = await superAdmin();
+  await audit(user.id, "create", "backup", null, "Started a backup restore test");
+  after(async () => { await (await import("@/lib/backup")).runRestoreTest().catch(() => {}); });
   revalidatePath("/settings/backup");
 }
