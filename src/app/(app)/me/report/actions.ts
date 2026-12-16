@@ -7,7 +7,9 @@ import path from "node:path";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { saveUpload, UPLOAD_ROOT } from "@/lib/files";
-import { parseJson, QUESTIONS_KEY, type ReportAnswer, type ReportFile } from "@/lib/work-report";
+import { parseJson, pkDayRange, QUESTIONS_KEY, TEMPLATES_KEY, type ReportAnswer, type ReportFile } from "@/lib/work-report";
+import { connectMailbox, sendAsUser } from "@/lib/user-mail";
+import { APP_URL } from "@/lib/notify";
 import { str, type FormState } from "@/lib/utils";
 
 const MAX_FILES = 8;
@@ -36,8 +38,9 @@ export async function saveWorkReport(_: FormState, fd: FormData): Promise<FormSt
   const date = str(fd, "date");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Pick the day." };
   const done = str(fd, "done").slice(0, 5000);
-  if (done.length < 5) return { error: "Write what you did today." };
   const answers: ReportAnswer[] = fd.getAll("q").map((q, i) => ({ q: String(q).slice(0, 200), a: String(fd.getAll("a")[i] ?? "").trim().slice(0, 1000) }));
+  // With a template (numbered list) the notes are optional; without one, say what you did.
+  if (!answers.length && done.length < 5) return { error: "Write what you did today." };
 
   const existing = await db.workReport.findUnique({ where: { userId_date: { userId: user.id, date } }, select: { files: true } });
   const keep = new Set(fd.getAll("keep").map(String));
@@ -61,7 +64,91 @@ export async function saveWorkReport(_: FormState, fd: FormData): Promise<FormSt
   const managerId = (await db.user.findUnique({ where: { id: user.id }, select: { managerId: true } }))?.managerId;
   if (data.blockers && managerId) await (await import("@/lib/notify")).notify(managerId, `${user.name} is blocked`, { body: data.blockers.slice(0, 300), link: `/reports/day-reports?date=${date}&open=${user.id}` }).catch(() => {});
   revalidatePath("/me/report"); revalidatePath("/reports/day-reports");
+  if (fd.get("email") === "1") {
+    const r = await emailReport(user.id, user.name, date, { ...data, answers });
+    if (r.error) return { ok: true, message: `Report saved, but the email didn't go: ${r.error}` };
+    return { ok: true, message: r.sent ? `Report saved and emailed to ${r.sent} ${r.sent === 1 ? "person" : "people"}.` : "Report saved. Email held (testing mode)." };
+  }
   return { ok: true, message: "Report saved. Your manager can see it." };
+}
+
+/** The report by email from the person's own mailbox, to the Super Admins, Boss and their manager. */
+async function emailReport(userId: string, name: string, date: string, r: { done: string; tomorrow: string | null; blockers: string | null; answers: ReportAnswer[] }) {
+  const [admins, me, todos] = await Promise.all([
+    db.user.findMany({ where: { active: true, id: { not: userId }, OR: [{ isSuperAdmin: true }, { roles: { some: { role: { key: "boss" } } } }] }, select: { email: true } }),
+    db.user.findUnique({ where: { id: userId }, select: { manager: { select: { email: true, active: true } } } }),
+    dayTodos(userId, date),
+  ]);
+  const to = [...admins.map((a) => a.email), ...(me?.manager?.active ? [me.manager.email] : [])].filter((x): x is string => !!x && x.includes("@"));
+  if (!to.length) return { sent: 0, error: "No admin or manager email found." };
+  const [y, m, d] = date.split("-");
+  const body = [
+    `${name} — daily report for ${d}-${m}-${y}`,
+    r.answers.map((a, i) => `${i + 1}. ${a.q}: ${a.a || "—"}`).join("\n"),
+    r.done && `Notes:\n${r.done}`,
+    todos.filter((t) => t.doneAt).length ? `Done today:\n${todos.filter((t) => t.doneAt).map((t) => `✓ ${t.subject}`).join("\n")}` : "",
+    todos.filter((t) => !t.doneAt).length ? `Still to do:\n${todos.filter((t) => !t.doneAt).map((t) => `• ${t.subject}`).join("\n")}` : "",
+    r.tomorrow && `Plan for tomorrow:\n${r.tomorrow}`,
+    r.blockers && `Blocked by:\n${r.blockers}`,
+    `Open the report in AMS: ${APP_URL()}/reports/day-reports?date=${date}&open=${userId}`,
+  ].filter(Boolean).join("\n\n");
+  return sendAsUser(userId, to, `Daily report · ${name} · ${d}-${m}-${y}`, body);
+}
+
+/** My to-dos due on a day (Karachi time). */
+async function dayTodos(userId: string, date: string) {
+  const { start, end } = pkDayRange(date);
+  return db.activity.findMany({ where: { ownerId: userId, type: "task", dueAt: { gte: start, lt: end } }, orderBy: { dueAt: "asc" }, select: { subject: true, doneAt: true } });
+}
+
+// ── To-do list in the daily report: the person's own tasks (so they also show in Tasks and the calendar) ──
+export async function addTodo(fd: FormData) {
+  const user = await requireUser();
+  if (user.viewAs && !user.viewAs.edit) return { error: "Read-only." };
+  const text = String(fd.get("text") ?? "").trim().slice(0, 200);
+  const date = String(fd.get("date") ?? "");
+  const time = String(fd.get("time") ?? "");
+  if (!text) return { error: "Write the to-do." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Pick the day." };
+  // Karachi time → UTC (no time = end of that day).
+  const [hh, mm] = /^\d{2}:\d{2}$/.test(time) ? time.split(":").map(Number) : [23, 59];
+  const dueAt = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10), hh! - 5, mm!));
+  await db.activity.create({ data: { type: "task", subject: text, dueAt, ownerId: user.id, createdById: user.id } });
+  revalidatePath("/me/report");
+  return {};
+}
+export async function toggleTodo(id: string) {
+  const user = await requireUser();
+  const t = await db.activity.findFirst({ where: { id, ownerId: user.id, type: "task" }, select: { doneAt: true } });
+  if (!t) return { error: "Not found." };
+  await db.activity.update({ where: { id }, data: { doneAt: t.doneAt ? null : new Date() } });
+  revalidatePath("/me/report");
+  return {};
+}
+export async function deleteTodo(id: string) {
+  const user = await requireUser();
+  await db.activity.deleteMany({ where: { id, ownerId: user.id, type: "task", leadId: null, dealId: null } });
+  revalidatePath("/me/report");
+  return {};
+}
+
+// ── My email (Hostinger mailbox) for sending the report ──
+export async function saveMailbox(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (user.viewAs) return { error: "Only the person themselves can connect their email." };
+  const email = str(fd, "email").toLowerCase();
+  const pass = String(fd.get("password") ?? "");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "Enter your email address." };
+  if (!pass) return { error: "Enter your email password." };
+  const r = await connectMailbox(user.id, email, pass);
+  if ("error" in r) return { error: r.error };
+  revalidatePath("/me/report");
+  return { ok: true, message: `Connected ${email}. Your reports can now be emailed from it.` };
+}
+export async function removeMailbox() {
+  const user = await requireUser();
+  await db.userMailbox.deleteMany({ where: { userId: user.id } });
+  revalidatePath("/me/report");
 }
 
 /** Super Admin / HR: the questions each department answers on its daily report. */
@@ -78,4 +165,29 @@ export async function saveReportQuestions(_: FormState, fd: FormData): Promise<F
   await db.setting.upsert({ where: { key: QUESTIONS_KEY }, update: { value: JSON.stringify(out) }, create: { key: QUESTIONS_KEY, value: JSON.stringify(out) } });
   revalidatePath("/me/report");
   return { ok: true, message: "Questions saved." };
+}
+
+/** Super Admin / HR: the daily report templates (JSON from the editor). */
+export async function saveReportTemplates(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const { can } = await import("@/lib/permissions");
+  if (!user.isSuperAdmin && !can(user, "hr.employees", "edit")) return { error: "Only Super Admin or HR can change the templates." };
+  let list: unknown;
+  try { list = JSON.parse(String(fd.get("templates") ?? "")); } catch { return { error: "Couldn't read the templates." }; }
+  if (!Array.isArray(list) || !list.length) return { error: "Keep at least one template." };
+  const kinds = new Set(["number", "yesno", "time", "text"]);
+  const clean = list.slice(0, 30).map((t, i) => ({
+    id: String(t.id || `t${i}`).slice(0, 40), name: String(t.name || "Template").slice(0, 60),
+    departments: (Array.isArray(t.departments) ? t.departments : []).map(String).slice(0, 50),
+    designations: (Array.isArray(t.designations) ? t.designations : []).map(String).slice(0, 100),
+    keywords: (Array.isArray(t.keywords) ? t.keywords : []).map((k: unknown) => String(k).trim().toLowerCase()).filter(Boolean).slice(0, 20),
+    notes: !!t.notes,
+    fields: (Array.isArray(t.fields) ? t.fields : []).filter((f: { label?: string }) => f?.label?.trim()).slice(0, 25).map((f: { label: string; kind?: string; auto?: string; target?: number }) => ({
+      label: String(f.label).trim().slice(0, 80), kind: kinds.has(String(f.kind)) ? f.kind : "number",
+      ...(f.auto ? { auto: String(f.auto) } : {}), ...(Number(f.target) > 0 ? { target: Math.round(Number(f.target)) } : {}),
+    })),
+  }));
+  await db.setting.upsert({ where: { key: TEMPLATES_KEY }, update: { value: JSON.stringify(clean) }, create: { key: TEMPLATES_KEY, value: JSON.stringify(clean) } });
+  revalidatePath("/me/report"); revalidatePath("/reports/day-reports/questions");
+  return { ok: true, message: "Templates saved." };
 }

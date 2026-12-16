@@ -3318,6 +3318,21 @@ model WorkReport {
   @@index([date])
 }
 
+/// A person's own mailbox (e.g. their Hostinger email), used to send their daily report to the admins and their
+/// manager from their own address. The password is sealed with the vault key (lib/vault.ts), never stored plain.
+model UserMailbox {
+  id         String    @id @default(cuid())
+  userId     String    @unique
+  email      String
+  host       String    @default("smtp.hostinger.com")
+  port       Int       @default(465)
+  passSealed String    @db.Text // @text
+  verifiedAt DateTime?
+  lastError  String?   @db.Text // @text
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
 /// Calls → Quality: a supervisor's score of one call (1–5 on each point), to coach agents.
 model CallReview {
   id         String   @id @default(cuid())

@@ -28,6 +28,37 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-16c",
+    date: "2026-12-16",
+    title: "Daily report for your role, to-do list and email",
+    items: [
+      {
+        id: "dayreport-templates", who: "Everyone", title: "Your daily report is now your team's numbered list",
+        body: "Sales fill the same list they send on WhatsApp (arrival, calls 10/50, group postings, leads assigned and connected, visits, meetings…). Videographers, social media and designers have their own. AMS fills in what it knows; tap “Copy for WhatsApp” for the exact text.",
+        href: "/me/report", feature: "me-dayreport",
+        check: ["My Space → Daily report: a numbered list for your department / designation, with targets like /50.", "Copy for WhatsApp gives *Name:* *Date:* and the numbered lines."],
+      },
+      {
+        id: "dayreport-todo", who: "Everyone", title: "To-do list inside the daily report",
+        body: "Plan today and tomorrow with times. Ticked items go into your report as “Done today”, the rest as “To-do”. They also show in your Tasks.",
+        href: "/me/report", feature: "me-dayreport",
+        check: ["Daily report → My to-do list: add one for today at a time, tick it, and it shows under Done today in the WhatsApp text."],
+      },
+      {
+        id: "dayreport-email", who: "Everyone", title: "Email your report from your own mailbox",
+        body: "Connect your Hostinger email once (Daily report → My email). Then “Send report” also emails it from your address to the Super Admins, the Boss and your manager.",
+        href: "/me/report", feature: "me-dayreport",
+        check: ["Daily report → My email: enter a Hostinger email and password → Connect & test says Connected.", "Send report with the email box ticked: the admins and the manager get the email from that address."],
+      },
+      {
+        id: "dayreport-template-editor", who: "Super Admin, HR", title: "Edit each team's daily report",
+        body: "Day reports → Report templates: change the lines, targets and which lines AMS fills in, and pick which departments / designations use each template.",
+        href: "/reports/day-reports/questions", feature: "me-dayreport", show: m("hr.employees", "edit"),
+        check: ["Day reports → Report templates: open Sales, change the calls target to 60, save; the daily report shows /60."],
+      },
+    ],
+  },
+  {
     id: "2026-12-16b",
     date: "2026-12-16",
     title: "What's new button, Messenger moved, project editing",

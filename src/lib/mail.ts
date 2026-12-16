@@ -15,7 +15,7 @@ export async function emailMode(): Promise<EmailMode> {
   return v === "all" || v === "off" ? v : "admins";
 }
 /** Addresses of active Super Admins: their login email plus the personal / official email on their employee record. */
-async function adminAddresses() {
+export async function adminAddresses() {
   return memo("setting:email.admins", 60_000, async () => {
     const admins = await db.user.findMany({ where: { isSuperAdmin: true, active: true }, select: { email: true, employee: { select: { personalEmail: true, officialEmail: true } } } });
     return admins.flatMap((a) => [a.email, a.employee?.personalEmail, a.employee?.officialEmail]).filter((x): x is string => !!x).map((x) => x.trim().toLowerCase());

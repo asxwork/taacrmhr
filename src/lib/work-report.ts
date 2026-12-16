@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import { db } from "./db";
 import { outcome } from "./calls";
 import { teamUserIds } from "./permissions";
+import { DEFAULT_TEMPLATES, pickTemplate, type ReportTemplate, type Totals } from "./report-templates";
 
 /** A Karachi day "yyyy-MM-dd" as UTC bounds. */
 export function pkDayRange(date: string) {
@@ -22,6 +23,20 @@ export async function allQuestions(): Promise<Record<string, string[]>> {
 export async function questionsFor(userId: string) {
   const [all, emp] = await Promise.all([allQuestions(), db.employee.findUnique({ where: { userId }, select: { departmentId: true } })]);
   return [...(all.all ?? []), ...((emp?.departmentId && all[emp.departmentId]) || [])];
+}
+/** The daily report templates (Day reports → Report templates); the built-in ones until Super Admin saves their own. */
+export const TEMPLATES_KEY = "workreport.templates";
+export async function reportTemplates(): Promise<ReportTemplate[]> {
+  const saved = parseJson<ReportTemplate[] | null>((await db.setting.findUnique({ where: { key: TEMPLATES_KEY } }))?.value, null);
+  return saved?.length ? saved : DEFAULT_TEMPLATES;
+}
+export async function templateFor(userId: string) {
+  const [list, emp] = await Promise.all([reportTemplates(), db.employee.findUnique({ where: { userId }, select: { departmentId: true, designationId: true, department: { select: { name: true } }, designation: { select: { name: true } } } })]);
+  return pickTemplate(list, { departmentId: emp?.departmentId, designationId: emp?.designationId, department: emp?.department?.name, designation: emp?.designation?.name });
+}
+/** The day's numbers keyed the way templates ask for them. */
+export function templateTotals(t: Awaited<ReturnType<typeof dayTimeline>>["totals"]): Totals {
+  return { arrival: t.checkIn, departure: t.checkOut, calls: t.calls, reached: t.reached, whatsapp: t.whatsapp, leadsAssigned: t.leadsAssigned, leadsConnected: t.leadsConnected, prospective: t.prospective, visits: t.visits, meetings: t.meetings, followups: t.done, leadsAdded: t.leads, deals: t.deals, tasksDone: t.tasksDone };
 }
 export const pkToday = () => new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
 
@@ -45,6 +60,8 @@ export async function dayTimeline(userId: string, date: string) {
     db.finEntry.findMany({ where: { createdById: userId, createdAt: when }, select: { id: true, kind: true, amount: true, description: true, createdAt: true } }),
     db.auditLog.findMany({ where: { userId, createdAt: when, NOT: { entity: { in: ["lead", "activity", "callLog", "finEntry", "session", "user"] } }, action: { notIn: ["login", "logout", "play", "download", "view_as", "act_as"] } }, orderBy: { createdAt: "asc" }, take: 60, select: { createdAt: true, summary: true } }),
   ]);
+  // Leads given to this person today (by anyone, or by the system's auto-assign).
+  const assignedToMe = await db.leadEvent.count({ where: { toId: userId, kind: "assign", at: when } }).catch(() => 0);
   const leadIds = [...new Set(events.map((e) => e.leadId))];
   const leadNames = new Map((await db.lead.findMany({ where: { id: { in: leadIds } }, select: { id: true, name: true } })).map((l) => [l.id, l.name]));
   const items: TimelineItem[] = [
@@ -76,6 +93,12 @@ export async function dayTimeline(userId: string, date: string) {
     calls: calls.filter((c) => c.channel !== "whatsapp").length, reached, whatsapp: calls.filter((c) => c.channel === "whatsapp").length,
     moved: events.filter((e) => e.kind === "stage").length, done: acts.length, visits: acts.filter((a) => a.type === "visit").length,
     leads: leads.length, deals: deals.length, entries: money.length, first, last, gaps: gaps.length, longestGap,
+    // For the daily report templates (lib/report-templates.ts).
+    leadsAssigned: assignedToMe,
+    leadsConnected: new Set(calls.filter((c) => c.channel !== "whatsapp" && outcome(c.outcome)?.reached).map((c) => c.target?.leadId ?? c.phone)).size,
+    prospective: events.filter((e) => e.kind === "stage" && /interest|prospect|hot|warm|meeting|visit|negotiat/i.test(e.toName ?? "")).length,
+    meetings: acts.filter((a) => a.type === "meeting").length,
+    tasksDone: acts.filter((a) => a.type === "task" || a.type === "todo").length,
   };
   return { items: withGaps, totals };
 }
