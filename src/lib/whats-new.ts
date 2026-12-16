@@ -30,8 +30,14 @@ export const RELEASES: Release[] = [
   {
     id: "2026-12-16b",
     date: "2026-12-16",
-    title: "What's new button, Messenger moved",
+    title: "What's new button, Messenger moved, project editing",
     items: [
+      {
+        id: "project-edit-page", who: "Projects team", title: "Edit project opens as a full page, with many more amenities",
+        body: "Edit project now opens on its own page (same as New project) instead of a narrow side panel. Amenities are grouped — security, utilities, parking, leisure, sports, community, in the home — with about 90 options from Pakistani and Dubai projects, each with its own icon.",
+        href: "/inventory?tab=projects", show: m("inventory.projects", "edit"),
+        check: ["Open a project → Edit project: a full page opens (not a side panel).", "Amenities show in 7 groups with icons; ticking some and saving shows them on the project page."],
+      },
       {
         id: "whats-new-button", who: "Everyone", title: "A button for new AMS updates",
         body: "The ✨ button at the bottom of the menu (next to ? and the bell) opens What's new. A gold dot on it means there are updates you haven't seen yet.",

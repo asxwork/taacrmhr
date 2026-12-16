@@ -2,7 +2,7 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { ShrinkPhotos } from "@/components/shrink-photos";
 import { Field } from "@/components/ui";
 import { FormBody, FormSection, LiveSummary, SaveBar } from "@/components/form-kit";
-import { COMMON_AMENITIES, FREQUENCIES, KNOWN_AREAS, LISTING_TYPES, PROJECT_PROPERTY_TYPES, SIZE_UNITS, UNIT_TYPES, csv, lines } from "@/lib/inventory-shared";
+import { AMENITY_GROUPS, COMMON_AMENITIES, FREQUENCIES, KNOWN_AREAS, LISTING_TYPES, PROJECT_PROPERTY_TYPES, SIZE_UNITS, UNIT_TYPES, csv, lines } from "@/lib/inventory-shared";
 import { dealTypes } from "@/lib/deal-types";
 import { withCurrent } from "@/lib/deal-types-shared";
 import { bulkCreateUnits, saveBlock, saveProject, saveUnit } from "./actions";
@@ -271,12 +271,19 @@ export function ProjectForm({ project, cancelHref, developers = [], savedDesigns
       <FormSection n={4 + o} title="Amenities & location">
         <fieldset>
           <legend className="mb-1.5 text-[13px] font-medium text-ink/85">Amenities</legend>
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
-            {COMMON_AMENITIES.map((a) => (
-              <label key={a} className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-sm transition has-[:checked]:border-navy-900 has-[:checked]:bg-navy-900/[0.06]">
-                <input type="checkbox" name="amenity" value={a} defaultChecked={amen.includes(a)} className="accent-navy-900" />
-                <AmenityIcon name={a} className="text-navy-900/70" /><span className="min-w-0 leading-tight">{a}</span>
-              </label>
+          <div className="space-y-4">
+            {AMENITY_GROUPS.map((g) => (
+              <div key={g.group}>
+                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{g.group}</p>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-1.5">
+                  {g.items.map((a) => (
+                    <label key={a} className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-sm transition has-[:checked]:border-navy-900 has-[:checked]:bg-navy-900/[0.06]">
+                      <input type="checkbox" name="amenity" value={a} defaultChecked={amen.includes(a)} className="shrink-0 accent-navy-900" />
+                      <AmenityIcon name={a} className="shrink-0 text-navy-900/70" /><span className="min-w-0 leading-tight">{a}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         </fieldset>

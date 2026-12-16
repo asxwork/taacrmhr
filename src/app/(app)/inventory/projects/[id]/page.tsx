@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { ListLink } from "@/components/list-memory";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Building2, CalendarClock, Home, Wallet, Camera, Download, FileText, MapPin, MessageCircle, Pencil, PlayCircle, Sparkles, Trash2, UserCog } from "lucide-react";
 import { format } from "date-fns";
 import { fileUrl } from "@/lib/files";
@@ -23,11 +23,9 @@ import { fmtPKR } from "@/lib/crm";
 import { FREQUENCIES } from "@/lib/inventory";
 import { cn } from "@/lib/utils";
 import { Card, Drawer, LinkButton } from "@/components/ui";
-import { ProjectForm } from "../../forms";
 import { AmenityGrid } from "@/components/inventory/amenity-icon";
 import { BrandPagesFields } from "@/components/inventory/brand-pages-fields";
 import { PdfPreviewButton } from "@/components/inventory/pdf-preview-button";
-import { developerNames } from "@/lib/inventory";
 import { deleteProjectImage, setProjectCover, uploadProjectImages } from "../../actions";
 import { PhotoManager } from "@/components/photo-manager";
 
@@ -59,6 +57,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
 
   const path = `/inventory/projects/${id}`;
   const canEdit = can(user, "inventory.projects", "edit");
+  if (sp.edit && canEdit) redirect(`/inventory/projects/${id}/edit`);
   const units = project.blocks.flatMap((b) => b.units);
   const freq = FREQUENCIES.find((f) => f.value === project.planFrequency)?.label.toLowerCase();
 
@@ -327,7 +326,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             <div className="mt-2 flex flex-wrap gap-2">
               <CopyButton text={share} label="Copy details" />
               {brochure && <a href={fileUrl(brochure.path)} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm hover:bg-canvas"><Download className="size-4" /> Brochure</a>}
-              {canEdit && <LinkButton href={`${path}?edit=1`} variant="secondary" scroll={false}><Pencil className="size-4" /> Edit project</LinkButton>}
+              {canEdit && <LinkButton href={`${path}/edit`} variant="secondary"><Pencil className="size-4" /> Edit project</LinkButton>}
             </div>
           </Card>
 
@@ -417,11 +416,6 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       {sp.photos && canEdit && (
         <Drawer title="Project photos" closeHref={path}>
           <PhotoManager editOnly photos={project.images} title={project.name} path={path} selectedId={sp.photo} canEdit={canEdit} owner={{ name: "projectId", value: id }} upload={uploadProjectImages} setCover={setProjectCover} remove={deleteProjectImage} />
-        </Drawer>
-      )}
-      {sp.edit && canEdit && (
-        <Drawer title="Edit project" closeHref={path}>
-          <ProjectForm project={project} cancelHref={path} developers={await developerNames()} />
         </Drawer>
       )}
       {sp.summary && canEdit && (

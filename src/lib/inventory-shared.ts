@@ -99,7 +99,20 @@ export function toSqft(size: number | null | undefined, unit: string | null | un
 /** What a project offers (Project.propertyTypes, comma separated). */
 export const PROJECT_PROPERTY_TYPES = ["Apartment", "Penthouse", "Townhouse", "Villa", "House", "Plot", "Shop", "Office", "Studio", "Duplex"] as const;
 /** Common amenities offered as quick ticks on the project form (anything else goes in "More amenities"). */
-export const COMMON_AMENITIES = ["Swimming pool", "Gym", "Kids play area", "Mosque", "Park / green area", "Gated & 24/7 security", "Backup power", "Lifts", "Parking", "Community centre", "Commercial area", "Jogging track", "School nearby", "Hospital nearby", "CCTV", "Water supply", "Rooftop / sky lounge", "Cinema", "Spa & sauna", "Food court / café", "Sports courts", "Solar power", "Fire safety", "Reception & lobby", "Wi-Fi / fibre internet", "Gas supply", "Maintenance team", "BBQ area"] as const;
+/**
+ * Amenities to tick on a project, grouped — what Pakistani projects (Zameen-style listings) and Dubai projects
+ * (Bayut / Property Finder style) usually advertise. Names already saved on projects are kept as they were.
+ */
+export const AMENITY_GROUPS = [
+  { group: "Security & building", items: ["Gated & 24/7 security", "CCTV", "Intercom", "Smart home / smart access", "Lifts", "Backup power", "Fire safety", "Reception & lobby", "Concierge", "Maintenance team", "Central air conditioning", "Earthquake-resistant structure", "Waste disposal"] },
+  { group: "Utilities", items: ["Water supply", "Water filtration plant", "Gas supply", "Solar power", "Underground electricity", "Sewerage system", "Wi-Fi / fibre internet", "Cable TV / satellite"] },
+  { group: "Parking & getting around", items: ["Parking", "Covered parking", "Visitor parking", "EV charging", "Valet parking", "Wide roads / boulevards", "Metro / bus nearby", "Airport nearby"] },
+  { group: "Leisure & wellness", items: ["Swimming pool", "Infinity pool", "Kids pool", "Gym", "Spa & sauna", "Steam room / jacuzzi", "Yoga / meditation deck", "Rooftop / sky lounge", "Cinema", "Games room", "BBQ area", "Clubhouse", "Community centre", "Banquet / party hall", "Library", "Co-working / business centre"] },
+  { group: "Outdoors & sports", items: ["Park / green area", "Landscaped gardens", "Jogging track", "Cycling track", "Sports courts", "Tennis / padel court", "Cricket ground", "Football / futsal ground", "Golf course", "Beach access", "Marina / waterfront", "Lake / water features", "Dancing fountain", "Pet-friendly / dog park"] },
+  { group: "Community & nearby", items: ["Kids play area", "Nursery / day care", "Mosque", "Prayer room", "School nearby", "Hospital nearby", "Clinic / pharmacy", "Commercial area", "Shopping mall", "Supermarket", "Food court / café", "Restaurants", "Laundry", "Graveyard"] },
+  { group: "In the home", items: ["Balcony", "Maid's room", "Servant quarter", "Built-in wardrobes", "Fitted kitchen / appliances", "Private pool", "Private garden / lawn", "Study room", "Storage room", "Drawing room", "Basement", "Sea / skyline view"] },
+] as const;
+export const COMMON_AMENITIES = AMENITY_GROUPS.flatMap((g) => g.items);
 /** Inventory → Areas: what kind of place an area is. */
 export const AREA_KINDS = ["Housing society", "Gated community", "Phase / sector", "Commercial area", "Town", "Scheme / block"] as const;
 /** Text with one item per line → list. */
