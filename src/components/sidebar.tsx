@@ -3,7 +3,7 @@
 import Link from "@/components/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { CircleHelp, ChevronDown, ChevronRight, House, LayoutGrid, LogOut, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
+import { CircleHelp, ChevronDown, ChevronRight, House, LayoutGrid, LogOut, Menu, MessagesSquare, PanelLeftClose, Sparkles, PanelLeftOpen, Search, X } from "lucide-react";
 import { appForPathFrom, sidebarMode, type AppKey, type NavGroup, type NavItem } from "@/lib/nav";
 import type { UserApp } from "@/lib/apps";
 import { cn, initials } from "@/lib/utils";
@@ -15,7 +15,7 @@ import { SafeImg } from "@/components/safe-img";
 
 const ICONS = NAV_ICONS;
 
-type Props = { apps: UserApp[]; initialApp: AppKey; user: { name: string; roles: string; branch: string | null; photo: string | null }; unread: number; urgent?: number; chat?: number; initiallyCollapsed: boolean; /** Menu paths changed in the last week ("What's new"): a small dot. */ fresh?: string[] };
+type Props = { apps: UserApp[]; initialApp: AppKey; user: { name: string; roles: string; branch: string | null; photo: string | null }; unread: number; urgent?: number; chat?: number; initiallyCollapsed: boolean; /** Menu paths changed in the last week ("What's new"): a small dot. */ fresh?: string[]; /** A release of "What's new" this person hasn't opened yet: gold dot on the updates icon. */ news?: boolean };
 
 const pathOf = (href: string) => href.split(/[?#]/)[0]!;
 const isActive = (pathname: string, href: string) => {
@@ -23,7 +23,7 @@ const isActive = (pathname: string, href: string) => {
   return pathname === path || (path !== "/me" && path !== "/hr" && pathname.startsWith(path + "/"));
 };
 
-export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgent0 = 0, chat: chat0 = -1, initiallyCollapsed, fresh = [] }: Props) {
+export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgent0 = 0, chat: chat0 = -1, initiallyCollapsed, fresh = [], news = false }: Props) {
   // Bell / chat counts: start from the server, then updated live by the notification check (no page reload).
   const [counts, setCounts] = useState({ unread: unread0, urgent: urgent0, chat: chat0 });
   useEffect(() => setCounts({ unread: unread0, urgent: urgent0, chat: chat0 }), [unread0, urgent0, chat0]);
@@ -227,12 +227,10 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
         <Link href="/help" onClick={() => setOpen(false)} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="Tutorials" aria-label="Tutorials">
           <CircleHelp className="size-[18px]" />
         </Link>
-        {chat >= 0 && (
-          <Link href="/chat" onClick={() => setOpen(false)} className="relative flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="Messenger" aria-label={`Messenger${chat ? ` (${chat} unread)` : ""}`}>
-            <MessagesSquare className="size-[18px]" />
-            {chat > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-semibold text-white">{chat > 99 ? "99+" : chat}</span>}
-          </Link>
-        )}
+        <Link href="/help/whats-new" onClick={() => setOpen(false)} className="relative flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="What's new in AMS" aria-label={`What's new in AMS${news ? " (new updates)" : ""}`}>
+          <Sparkles className="size-[18px]" />
+          {news && <span className="absolute right-2 top-2 size-2 rounded-full bg-gold-400 ring-2 ring-navy-950" />}
+        </Link>
         <NotificationBell unread={unread} urgent={urgent} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" iconClass="size-[18px]" badgeClass="right-1 top-1" />
         <form action={logout} className="flex">
           <button className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-red-500/15 hover:text-red-300" title="Sign out" aria-label="Sign out">
@@ -377,6 +375,12 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
         <button onClick={() => { if (document.documentElement.dataset.pageHelp) window.dispatchEvent(new Event("ams:help")); else router.push("/help"); }} className="ml-auto rounded-lg p-1.5 text-white/80" aria-label="How to use this page">
           <CircleHelp className="size-5" />
         </button>
+        {chat >= 0 && (
+          <Link href="/chat" className="relative rounded-lg p-1.5 text-white/80" aria-label={`Messenger${chat ? ` (${chat} unread)` : ""}`}>
+            <MessagesSquare className="size-5" />
+            {chat > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-semibold text-white">{chat > 99 ? "99+" : chat}</span>}
+          </Link>
+        )}
         <NotificationBell unread={unread} urgent={urgent} className="rounded-lg p-1.5 text-white/80" iconClass="size-5" badgeClass="-right-0.5 -top-0.5" />
         <button onClick={openSearch} className="rounded-lg p-1.5 text-white/80" aria-label="Search">
           <Search className="size-5" />

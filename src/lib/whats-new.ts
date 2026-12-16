@@ -28,6 +28,25 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-16b",
+    date: "2026-12-16",
+    title: "What's new button, Messenger moved",
+    items: [
+      {
+        id: "whats-new-button", who: "Everyone", title: "A button for new AMS updates",
+        body: "The ✨ button at the bottom of the menu (next to ? and the bell) opens What's new. A gold dot on it means there are updates you haven't seen yet.",
+        href: "/help/whats-new",
+        check: ["Bottom of the left menu: ✨ sits between ? and the bell and opens Tutorials → What's new.", "When a new release is out the ✨ shows a gold dot; after opening it the dot goes."],
+      },
+      {
+        id: "messenger-float", who: "Everyone with Messenger", title: "Messenger is now a round button on the right",
+        body: "On computers Messenger sits above the bell at the bottom right, with the unread count on it. On phones it's in the top bar next to the bell.",
+        href: "/chat",
+        check: ["On a computer: round Messenger button above the bell at the bottom right, green number when there are unread messages.", "On a phone: Messenger icon in the top bar next to the bell.", "The Messenger icon is gone from the bottom of the left menu."],
+      },
+    ],
+  },
+  {
     id: "2026-12-16",
     date: "2026-12-16",
     title: "AMS for Windows, and a separate Do not call",

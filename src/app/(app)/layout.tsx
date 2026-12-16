@@ -115,7 +115,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <GlobalEdgeScroll />
       <PageSearchKey />
       <ReportDensity />
-      {!user.viewAs && <FloatingBell unread={unread[0]} urgent={unread[1] ?? 0} />}
+      {!user.viewAs && <FloatingBell unread={unread[0]} urgent={unread[1] ?? 0} chat={unread[2] ?? -1} />}
       {/* "?" help button: the guide for the page you're on, from the sections you use. */}
       <PageHelp items={visibleTutorials(user, off).filter((t) => t.href || t.paths?.length).map((t) => ({ key: t.key, title: t.title, summary: t.summary, paths: [...(t.href ? [t.href] : []), ...(t.paths ?? [])], video: videos[t.key] ? videoUrl(t.key, versions[t.key]) : undefined }))} />
       <Sidebar
@@ -127,6 +127,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         chat={unread[2]}
         initiallyCollapsed={collapsed}
         fresh={fresh}
+        news={!!whatsNew}
       />
       <main className="app-main">
         {banner && <div className="sticky top-0 z-30 bg-sky-600 px-4 py-2 text-center text-sm font-medium text-white print:hidden" role="status">{banner}</div>}
