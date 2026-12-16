@@ -41,7 +41,7 @@ export default async function TeamDayReports({ searchParams }: { searchParams: P
   return (
     <>
       <PageHeader title="Team daily reports" description={`${sent} of ${rows.length} sent a report for ${format(new Date(`${date}T12:00:00`), "EEE d MMM")}. Open anyone to see their day minute by minute.`}
-        actions={<form className="flex flex-wrap items-center gap-2">{(user.isSuperAdmin || can(user, "hr.employees", "edit")) && <Link href="/reports/day-reports/questions" className="inline-flex h-9 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink">Department questions</Link>}<input type="date" name="date" defaultValue={date} max={today} className="input h-9 w-40" aria-label="Day" /><button className="h-9 rounded-lg border border-line px-3 text-sm hover:bg-canvas">Open</button></form>} />
+        actions={<form className="flex flex-wrap items-center gap-2">{(user.isSuperAdmin || can(user, "hr.employees", "edit")) && <Link href="/reports/day-reports/questions" className="inline-flex h-9 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink">Department questions</Link>}<input key={date} type="date" name="date" defaultValue={date} max={today} className="input h-9 w-40" aria-label="Day" /><button className="h-9 rounded-lg border border-line px-3 text-sm hover:bg-canvas">Open</button></form>} />
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[900px] text-sm">
           <thead className="bg-canvas text-left text-xs text-muted"><tr>

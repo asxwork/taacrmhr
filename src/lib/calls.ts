@@ -187,7 +187,8 @@ export async function makeBatches(campaignId: string, agentIds: string[], size: 
   const free = await db.callTarget.findMany({ where: { campaignId, assigneeId: null, status: { in: ["new", "retry"] } }, select: { id: true }, orderBy: [{ position: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }] });
   if (!free.length || !agentIds.length) return { batches: 0, numbers: 0, left: free.length };
   const agents = (await db.user.findMany({ where: { id: { in: agentIds } }, select: { id: true, name: true } })).sort((a, b) => agentIds.indexOf(a.id) - agentIds.indexOf(b.id));
-  const count = await db.callBatch.count({ where: { campaignId } });
+  // Only real batches count for the number — 2nd rounds are shown under their batch, not as Batch 3, 5, 7…
+  const count = await db.callBatch.count({ where: { campaignId, parentId: null, NOT: { name: { startsWith: "2nd round" } } } });
   // The order agents get batches in: one each per round, until everyone has their number (or numbers run out).
   const turns: { id: string; name: string }[] = [];
   if (plan) {
@@ -408,4 +409,30 @@ export async function mergeSecondRoundCampaigns() {
     await db.callCampaign.delete({ where: { id: copy.id } });
   }
   return copies.length;
+}
+
+/**
+ * One-time fix (Dec 2026): 2nd rounds used to take a batch number, so a campaign showed Batch 1, 2, 4, 6, 8.
+ * Renumbers each campaign's real batches 1, 2, 3… oldest first (the agent's name after " · " is kept).
+ */
+export async function renumberBatches() {
+  const flag = "calls.renumberBatches.v1";
+  if (await db.setting.findUnique({ where: { key: flag } })) return 0;
+  const rows = await db.callBatch.findMany({ where: { parentId: null, NOT: { name: { startsWith: "2nd round" } } }, select: { id: true, campaignId: true, name: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  const next = new Map<string, number>();
+  let changed = 0;
+  for (const b of rows) {
+    const n = (next.get(b.campaignId) ?? 0) + 1;
+    next.set(b.campaignId, n);
+    const m = b.name.match(/^Batch \d+(.*)$/);
+    if (!m) continue;
+    const name = `Batch ${n}${m[1]}`;
+    if (name !== b.name) {
+      await db.callBatch.update({ where: { id: b.id }, data: { name } });
+      await db.callBatch.updateMany({ where: { parentId: b.id }, data: { name: `2nd round · ${name}`.slice(0, 190) } });
+      changed++;
+    }
+  }
+  await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
+  return changed;
 }

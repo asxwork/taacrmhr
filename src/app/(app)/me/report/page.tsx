@@ -42,7 +42,7 @@ export default async function MyDailyReport({ searchParams }: { searchParams: Pr
     <>
       <PageHeader title="Daily report" description="What AMS saw you do, with the exact times, and your own words about the day. Your manager sees both."
         actions={<div className="flex flex-wrap items-center gap-2">
-          <form className="flex items-center gap-2"><input type="date" name="date" defaultValue={date} max={today} className="input h-9 w-40" aria-label="Day" /><button className="h-9 rounded-lg border border-line px-3 text-sm hover:bg-canvas">Open</button></form>
+          <form className="flex items-center gap-2"><input key={date} type="date" name="date" defaultValue={date} max={today} className="input h-9 w-40" aria-label="Day" /><button className="h-9 rounded-lg border border-line px-3 text-sm hover:bg-canvas">Open</button></form>
           {team.length > 1 && <Link href={`/reports/day-reports?date=${date}`} className="inline-flex h-9 items-center rounded-lg bg-navy-900 px-3 text-sm font-medium text-white hover:bg-navy-800">My team&apos;s reports</Link>}
         </div>} />
       <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-9">

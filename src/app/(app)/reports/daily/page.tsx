@@ -54,7 +54,7 @@ export default async function DailyLeadsPage({ searchParams }: { searchParams: P
       <AutoFilterForm className="mb-5 flex flex-wrap items-center gap-2">
         <div className="flex items-center rounded-lg border border-line bg-surface">
           <Link href={`/reports/daily?date=${prev}`} className="flex h-9 items-center px-2.5 text-muted hover:text-ink" aria-label="Day before"><ChevronLeft className="size-4" /></Link>
-          <input type="date" name="date" defaultValue={date} max={new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10)} className="input h-9 w-40 rounded-none border-y-0" aria-label="Day" />
+          <input key={date} type="date" name="date" defaultValue={date} max={new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10)} className="input h-9 w-40 rounded-none border-y-0" aria-label="Day" />
           <Link href={`/reports/daily?date=${next}`} className="flex h-9 items-center px-2.5 text-muted hover:text-ink" aria-label="Next day"><ChevronRight className="size-4" /></Link>
         </div>
         {date !== yesterdayPk() && <Link href="/reports/daily" className="rounded-lg px-2 py-1.5 text-sm text-navy-900 hover:bg-canvas">Yesterday</Link>}
