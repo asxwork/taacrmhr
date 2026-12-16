@@ -12,8 +12,10 @@ import { scopeFor, teamUserIds } from "./permissions";
 export const OUTCOMES = [
   { value: "interested", label: "Interested", tone: "green", reached: true, final: true },
   { value: "callback", label: "Call back", tone: "blue", reached: true, final: false },
-  // Not interested = don't call again: the number also goes on the do-not-call list.
-  { value: "not_interested", label: "Not interested / Do not call", tone: "red", reached: true, final: true },
+  // Not interested = they said no this time (not called again in this campaign).
+  { value: "not_interested", label: "Not interested", tone: "red", reached: true, final: true },
+  // Do not call = never call this number again: it also goes on the do-not-call list (every campaign skips it).
+  { value: "do_not_call", label: "Do not call / Never call again", tone: "red", reached: true, final: true },
   { value: "not_answered", label: "Not answered / Busy", tone: "amber", reached: false, final: false },
   { value: "voicemail", label: "Voicemail", tone: "amber", reached: false, final: false },
   { value: "switched_off", label: "Switched off", tone: "amber", reached: false, final: false },
@@ -24,7 +26,6 @@ export const OUTCOMES = [
 /** Choices no longer offered, still named in History and Reports for calls logged with them. */
 export const OLD_OUTCOMES = [
   { value: "busy", label: "Busy", tone: "amber", reached: false, final: false },
-  { value: "do_not_call", label: "Do not call", tone: "red", reached: true, final: true },
 ] as const;
 export type Outcome = (typeof OUTCOMES)[number]["value"];
 /** Logged automatically by the softphone (not offered to agents as a choice). */
@@ -89,7 +90,7 @@ export async function recordOutcome(input: { targetId: string; agentId: string; 
   if (!o) return { error: "Choose an outcome." };
   if (input.outcome === "callback" && !input.callbackAt) return { error: "When should we call back?" };
   const attempts = input.outcome === "whatsapp_sent" ? t.attempts : t.attempts + 1;
-  const dnc = input.outcome === "not_interested" || (input.outcome as string) === "do_not_call";
+  const dnc = input.outcome === "do_not_call";
   const status = dnc ? "dnc"
     : input.outcome === "callback" ? "callback"
     : o.final ? "done"
@@ -105,7 +106,7 @@ export async function recordOutcome(input: { targetId: string; agentId: string; 
       notes: input.notes ? [t.notes, input.notes].filter(Boolean).join("\n") : t.notes,
     },
   });
-  if (dnc) await db.dncNumber.upsert({ where: { phoneKey: t.phoneKey }, update: {}, create: { phoneKey: t.phoneKey, reason: `Not interested / do not call (${t.campaign.name})` } });
+  if (dnc) await db.dncNumber.upsert({ where: { phoneKey: t.phoneKey }, update: {}, create: { phoneKey: t.phoneKey, reason: `Do not call (${t.campaign.name})` } });
   return { ok: true as const, status };
 }
 

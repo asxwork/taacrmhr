@@ -4,7 +4,7 @@
 import { db } from "./db";
 import { OUTCOMES, outcome } from "./calls";
 
-const ORDER = ["interested", "callback", "not_interested", "not_answered", "busy", "voicemail", "switched_off", "wrong_number", "already_customer", "whatsapp_sent"];
+const ORDER = ["interested", "callback", "not_interested", "do_not_call", "not_answered", "busy", "voicemail", "switched_off", "wrong_number", "already_customer", "whatsapp_sent"];
 const rank = (k: string) => { const i = ORDER.indexOf(k); return i < 0 ? 99 : i; };
 
 /**

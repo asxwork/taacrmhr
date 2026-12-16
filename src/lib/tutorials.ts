@@ -431,7 +431,7 @@ export const TUTORIALS: Tutorial[] = [
       "Read the client's details under the name before calling: project and unit they bought, nationality and anything else from the sheet.",
       "Today's target (right side, if your supervisor set one) shows your calls, connected and interested against the target, and how many are still needed.",
       "Press Call (through your extension if the phone system is connected) or WhatsApp. Under the WhatsApp button pick which message to send: the campaign message or one of your templates (Calls → Templates); templates made for this campaign come first with a ★ and are picked for you. The client's name is filled in.",
-      "Pick the outcome: Interested, Call back, Not interested / Do not call (never called again), Not answered / Busy, Voicemail, Switched off, Wrong number, Duplicate number or WhatsApp sent.",
+      "Pick the outcome: Interested, Call back, Not interested, Do not call (never called again, in any campaign), Not answered / Busy, Voicemail, Switched off, Wrong number, Duplicate number or WhatsApp sent.",
       "Interested: remarks are required, so write what they want, budget, area and when to meet. Tick “Send to the CRM”: a CSR agent's lead goes to a sales agent by rotation; a sales agent's lead is assigned to them.",
       "For Call back choose the date and time.",
       "The owner wants to sell or rent out a property? Press Listing (CSR agents): fill in the type, unit / plot number, area, size, demand or rent and the owner's name and phone (already filled in from the call), then Add listing. It goes into Inventory with you as its responsible person.",

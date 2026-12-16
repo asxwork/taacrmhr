@@ -62,7 +62,7 @@ export function CallCard({ target, outcomes, action, waText: campaignText, templ
   useEffect(() => { try { setAutoDial(localStorage.getItem("ams:autodial") !== "off"); } catch {} }, []);
   const dialled = useRef(false);
   const [copied, setCopied] = useState(false);
-  // Speed keys: 1–9 pick "What happened?", Ctrl+Enter saves and loads the next number.
+  // Speed keys: 1–9 and 0 pick "What happened?", Ctrl+Enter saves and loads the next number.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
@@ -71,7 +71,7 @@ export function CallCard({ target, outcomes, action, waText: campaignText, templ
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); if (!savingRef.current) form.current?.requestSubmit(); return; }
       if (savingRef.current) return;
       if (el.tagName === "TEXTAREA" || el.tagName === "INPUT" || el.tagName === "SELECT" || e.ctrlKey || e.metaKey || e.altKey) return;
-      const n = Number(e.key);
+      const n = e.key === "0" ? 10 : Number(e.key);
       if (n >= 1 && n <= outcomes.length) { const r = form.current?.querySelector<HTMLInputElement>(`input[name=outcome][value="${outcomes[n - 1]!.value}"]`); if (r) { r.click(); } }
     };
     window.addEventListener("keydown", onKey);
@@ -212,7 +212,7 @@ export function CallCard({ target, outcomes, action, waText: campaignText, templ
             {outcomes.map((o) => (
               <label key={o.value} className="cursor-pointer">
                 <input type="radio" name="outcome" value={o.value} required className="peer sr-only" onChange={() => setPicked(o.value)} />
-                <span className={cn("relative flex h-11 flex-col items-center justify-center rounded-lg border px-2 text-center text-sm font-medium leading-tight transition hover:bg-canvas", TONES[o.tone])}>{o.label.includes(" / ") ? <>{o.label.split(" / ")[0]}<span className="text-[10px] font-normal opacity-70">{o.label.split(" / ").slice(1).join(" / ")}</span></> : o.label}{outcomes.indexOf(o) < 9 && <kbd className="absolute right-1.5 top-1 text-[9px] font-normal opacity-50">{outcomes.indexOf(o) + 1}</kbd>}</span>
+                <span className={cn("relative flex h-11 flex-col items-center justify-center rounded-lg border px-2 text-center text-sm font-medium leading-tight transition hover:bg-canvas", TONES[o.tone])}>{o.label.includes(" / ") ? <>{o.label.split(" / ")[0]}<span className="text-[10px] font-normal opacity-70">{o.label.split(" / ").slice(1).join(" / ")}</span></> : o.label}{outcomes.indexOf(o) < 10 && <kbd className="absolute right-1.5 top-1 text-[9px] font-normal opacity-50">{(outcomes.indexOf(o) + 1) % 10}</kbd>}</span>
               </label>
             ))}
           </div>

@@ -30,8 +30,14 @@ export const RELEASES: Release[] = [
   {
     id: "2026-12-16",
     date: "2026-12-16",
-    title: "AMS for Windows",
+    title: "AMS for Windows, and a separate Do not call",
     items: [
+      {
+        id: "do-not-call", who: "Calling team", title: "“Do not call” is now its own button",
+        body: "Not interested = they said no this time. Do not call = never call this number again: it goes on the do-not-call list and every campaign skips it. Keys 1–9 and 0 pick the result.",
+        href: "/calls", show: (c) => c.user.isSuperAdmin || can(c.user, "calls"),
+        check: ["Calls → open a number → What happened? shows Not interested and Do not call as two buttons.", "Pick Do not call: the number appears in the do-not-call list; Not interested does not add it."],
+      },
       {
         id: "windows-app", who: "Everyone (computers)", title: "AMS as a Windows app",
         body: "Download it from ams.theadvisorassociates.com/app/AMS-Windows.exe (or “Get the Windows app” on the sign-in page) and double-click it — no install. It opens AMS in its own window and is always the latest version. First time: Windows may say “Windows protected your PC” → More info → Run anyway.",
