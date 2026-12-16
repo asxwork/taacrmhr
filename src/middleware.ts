@@ -12,7 +12,16 @@ export function middleware(req: NextRequest) {
   // The layout reads this to pick the app (CRM/HR/…) and sidebar width before the page renders.
   const headers = new Headers(req.headers);
   headers.set("x-pathname", req.nextUrl.pathname);
-  return NextResponse.next({ request: { headers } });
+  const res = NextResponse.next({ request: { headers } });
+  // Sliding sign-in: once a day while AMS is used, the session cookie gets another 30 days (the server renews the
+  // session itself in getCurrentUser), so a device that is used never signs out by itself.
+  const token = req.cookies.get("tad_session")?.value;
+  if (token && !req.cookies.has("tad_renewed")) {
+    const opts = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/" };
+    res.cookies.set("tad_session", token, { ...opts, maxAge: 30 * 86_400 });
+    res.cookies.set("tad_renewed", "1", { ...opts, maxAge: 86_400 });
+  }
+  return res;
 }
 
 export const config = {

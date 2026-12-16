@@ -14,7 +14,7 @@ export async function loadProfile(id: string) {
     where: { id },
     include: {
       department: true, designation: true, branch: true, manager: true, shift: true, salary: true,
-      user: { select: { id: true, email: true, active: true, lastLoginAt: true, roles: { select: { role: { select: { name: true } } } } } },
+      user: { select: { id: true, email: true, active: true, lastLoginAt: true, lastSeenAt: true, roles: { select: { role: { select: { name: true } } } } } },
       reports: { where: { status: { not: "left" } }, select: { id: true, fullName: true } },
       documents: { orderBy: { createdAt: "desc" } },
       events: { orderBy: [{ date: "desc" }, { createdAt: "desc" }] },

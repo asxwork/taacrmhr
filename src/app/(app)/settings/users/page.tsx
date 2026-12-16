@@ -32,7 +32,9 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
     ...(sp.role && (sp.role === "super" ? { isSuperAdmin: true } : sp.role === "none" ? { isSuperAdmin: false, roles: { none: {} } } : { roles: { some: { roleId: sp.role } } })),
     ...(sp.manager && { managerId: sp.manager === "none" ? null : sp.manager }),
     ...(sp.status === "active" && { active: true }), ...(sp.status === "inactive" && { active: false }),
-    ...(sp.seen === "never" && { lastLoginAt: null }), ...(sp.seen === "30" && { OR: [{ lastLoginAt: null }, { lastLoginAt: { lt: monthAgo } }] }),
+    // "Seen" = last active (using AMS while signed in), falling back to the last time they typed their password.
+    ...(sp.seen === "never" && { lastLoginAt: null, lastSeenAt: null }),
+    ...(sp.seen === "30" && { AND: [{ OR: [{ lastLoginAt: null }, { lastLoginAt: { lt: monthAgo } }] }, { OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: monthAgo } }] }] }),
   };
   const [users, branches, roles, departments, counts, allUsers] = await Promise.all([
     db.user.findMany({
@@ -43,8 +45,8 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
     db.branch.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     db.role.findMany({ orderBy: { name: "asc" } }),
     db.department.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    Promise.all([db.user.count(), db.user.count({ where: { active: true } }), db.user.count({ where: { active: false } }), db.user.count({ where: { lastLoginAt: null } }), db.user.count({ where: { isSuperAdmin: true } })]),
-    db.user.findMany({ select: { id: true, name: true, active: true, isSuperAdmin: true, branchId: true, managerId: true, lastLoginAt: true, employee: { select: { departmentId: true } }, roles: { select: { roleId: true } } }, orderBy: { name: "asc" } }),
+    Promise.all([db.user.count(), db.user.count({ where: { active: true } }), db.user.count({ where: { active: false } }), db.user.count({ where: { lastLoginAt: null, lastSeenAt: null } }), db.user.count({ where: { isSuperAdmin: true } })]),
+    db.user.findMany({ select: { id: true, name: true, active: true, isSuperAdmin: true, branchId: true, managerId: true, lastLoginAt: true, lastSeenAt: true, employee: { select: { departmentId: true } }, roles: { select: { roleId: true } } }, orderBy: { name: "asc" } }),
   ]);
   // How many users each filter choice has (over everyone, so the numbers don't jump as you filter).
   const tally = (test: (u: (typeof allUsers)[number]) => boolean) => allUsers.filter(test).length;
@@ -114,7 +116,7 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
           <FilterSelect name="branch" label="Branch" value={sp.branch} options={[...branches.map((b) => ({ value: b.id, label: b.name, count: tally((u) => u.branchId === b.id) })), { value: "none", label: "No branch", count: tally((u) => !u.branchId) }]} />
           <FilterSelect name="manager" label="Team" value={sp.manager} options={[...everyone.filter((u) => managerIds.has(u.id)).map((u) => ({ value: u.id, label: `${u.name}'s team`, count: tally((x) => x.managerId === u.id) })), { value: "none", label: "Reports to nobody", count: tally((u) => !u.managerId) }]} />
           <FilterSelect name="status" label="Status" value={sp.status} allLabel="Active & old" options={[{ value: "active", label: "Active", count: tally((u) => u.active) }, { value: "inactive", label: "Old employees (inactive)", count: tally((u) => !u.active) }]} />
-          <FilterSelect name="seen" label="Signed in" value={sp.seen} options={[{ value: "never", label: "Never", count: tally((u) => !u.lastLoginAt) }, { value: "30", label: "Not in 30 days", count: tally((u) => !u.lastLoginAt || u.lastLoginAt < monthAgo) }]} />
+          <FilterSelect name="seen" label="Last active" value={sp.seen} options={[{ value: "never", label: "Never", count: tally((u) => !u.lastLoginAt && !u.lastSeenAt) }, { value: "30", label: "Not in 30 days", count: tally((u) => { const l = u.lastSeenAt ?? u.lastLoginAt; return !l || l < monthAgo; }) }]} />
         </AutoFilterForm>
         <p className="mt-2 flex items-center gap-3 px-1 text-xs text-muted">
           <span><b className="text-ink tabular-nums">{users.length}</b> user{users.length === 1 ? "" : "s"}{filtersOn ? " match" : ""}</span>
@@ -136,7 +138,7 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
                   <th className="th">Branch</th>
                   <th className="th">Reports to</th>
                   <th className="th text-right">Open leads</th>
-                  <th className="th">Last sign-in</th>
+                  <th className="th">Last active</th>
                   <th className="th w-12"><span className="sr-only">Account</span></th>
                 </tr>
               </thead>
@@ -168,7 +170,7 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
                     <td className="td text-muted">{u.branch?.name ?? "—"}</td>
                     <td className="td text-muted">{u.manager?.name ?? "—"}</td>
                     <td className="td text-right tabular-nums">{openLeads.get(u.id) ? <Link href={`/crm/leads?owner=${u.id}`} className={u.active ? "hover:underline" : "font-medium text-amber-700 hover:underline"} title={u.active ? "Open their leads" : "Old employee's leads: only a Super Admin can move them"}>{openLeads.get(u.id)}</Link> : <span className="text-muted">—</span>}</td>
-                    <td className="td text-muted">{u.lastLoginAt ? fmtAgo(u.lastLoginAt) : <span className="text-amber-700">Never</span>}</td>
+                    <td className="td text-muted">{(u.lastSeenAt ?? u.lastLoginAt) ? <>{fmtAgo((u.lastSeenAt ?? u.lastLoginAt)!)}{u.lastLoginAt && <span className="block text-[11px]">signed in {fmtAgo(u.lastLoginAt)}</span>}</> : <span className="text-amber-700">Never</span>}</td>
                     <td className="td whitespace-nowrap text-right">
                       {/* Quick options: see AMS as them, their access, their profile. */}
                       {actor.isSuperAdmin && !actor.viewAs && u.id !== actor.id && u.active && !u.isSuperAdmin && <a href={`/api/view-as?user=${u.id}`} title={`View as ${u.name}: their menus and data, read-only`} aria-label={`View as ${u.name}`} className="inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink"><Eye className="size-4" /></a>}

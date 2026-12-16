@@ -71,6 +71,8 @@ model User {
   /// comfortable | compact (null = company default).
   density           String?
   lastLoginAt       DateTime?
+  /// Last time they used AMS (updated at most every 5 minutes while signed in; stays signed in with "remember me").
+  lastSeenAt        DateTime?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
   employee          Employee?
@@ -140,6 +142,8 @@ model Session {
   userAgent String?
   expiresAt DateTime
   createdAt DateTime @default(now())
+  /// Last request on this device; the sign-in is renewed for another 30 days while it's used.
+  lastSeenAt DateTime?
 
   @@index([userId])
 }

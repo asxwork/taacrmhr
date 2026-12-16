@@ -63,6 +63,23 @@ export async function createSession(userId: string) {
   });
 }
 
+/**
+ * Activity, at most every 5 minutes per device: the user's "last active" time, and the sign-in renewed to 30 days
+ * from now (a sliding session), so people who use AMS stay signed in and only an unused device signs out.
+ */
+const touched: Map<string, number> = ((globalThis as unknown as { __touched?: Map<string, number> }).__touched ??= new Map());
+function touchSession(tokenHash: string, userId: string) {
+  const now = Date.now();
+  if (now - (touched.get(tokenHash) ?? 0) < 5 * 60_000) return;
+  touched.set(tokenHash, now);
+  if (touched.size > 5000) touched.clear();
+  const at = new Date(now);
+  void Promise.all([
+    db.session.updateMany({ where: { tokenHash }, data: { lastSeenAt: at, expiresAt: new Date(now + SESSION_DAYS * 864e5) } }),
+    db.user.update({ where: { id: userId }, data: { lastSeenAt: at } }),
+  ]).catch(() => {});
+}
+
 export async function destroySession() {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
@@ -81,6 +98,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   const tokenHash = hashToken(token);
   const entry = await memo(`session:${tokenHash}`, 30_000, () => loadSessionUser(tokenHash));
   if (!entry || entry.expiresAt < new Date()) return null;
+  touchSession(tokenHash, entry.user.id);
   // View as: a Super Admin sees the app with another user's permissions and data (writes are blocked in middleware).
   const asId = jar.get(VIEW_AS_COOKIE)?.value;
   if (asId && entry.user.isSuperAdmin && asId !== entry.user.id) {

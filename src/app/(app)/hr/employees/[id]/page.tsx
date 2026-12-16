@@ -126,6 +126,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
             {can(user, "settings.users", "edit") && <Link href={`/settings/users?u=${emp.user.id}`} className="ml-2 text-xs text-navy-700 hover:underline">Change</Link>}
           </Row>
           <Row label="Account">{emp.user.active ? <Badge tone="green">Active</Badge> : <Badge tone="red">Disabled</Badge>}</Row>
+          <Row label="Last active">{emp.user.lastSeenAt ? format(emp.user.lastSeenAt, "d MMM yyyy, h:mm a") : "—"}</Row>
           <Row label="Last sign-in">{emp.user.lastLoginAt ? format(emp.user.lastLoginAt, "d MMM yyyy, h:mm a") : "Never"}</Row>
         </>
       ) : canEdit && emp.status !== "left" ? (

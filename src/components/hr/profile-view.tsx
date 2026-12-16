@@ -181,6 +181,7 @@ export function ProfileView({ p, options, canEdit, canSalary, showSalary, action
           <Row label="Time Zone">{process.env.APP_TIMEZONE ?? "Asia/Karachi"}</Row>
           <Row label="Role">{emp.user.roles.map((r) => r.role.name).join(", ") || "—"}</Row>
           <Row label="Account">{emp.user.active ? <Badge tone="green">Active</Badge> : <Badge tone="red">Disabled</Badge>}</Row>
+          <Row label="Last active">{emp.user.lastSeenAt ? format(emp.user.lastSeenAt, "d MMM yyyy, h:mm a") : "—"}</Row>
           <Row label="Last sign-in">{emp.user.lastLoginAt ? format(emp.user.lastLoginAt, "d MMM yyyy, h:mm a") : "Never"}</Row>
         </>
       ) : <p className="px-3 py-6 text-center text-sm text-muted">{emp.fullName} has no login yet.</p>}
