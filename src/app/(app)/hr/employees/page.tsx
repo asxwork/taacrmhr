@@ -2,7 +2,7 @@ import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { addDays, differenceInCalendarDays } from "date-fns";
-import { ArrowRight, ChevronLeft, ChevronRight, Download, LayoutGrid, List, Network, Plus, Search, Upload, Users } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Download, LayoutGrid, List, Network, Plus, Search, Upload, Users, Link2 } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { importEmployees } from "./import-action";
 import { db } from "@/lib/db";
@@ -255,6 +255,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
         description={`${employees.length} ${sp.status ? "" : "current "}staff`}
         actions={canCreate && (
           <>
+            <LinkButton href="/hr/employees/logins" variant="secondary"><Link2 className="size-4" /> Logins &amp; HR profiles</LinkButton>
             {canImport && <LinkButton href={hrefWith("/hr/employees", keep, { import: "1" })} variant="secondary" scroll={false}><Upload className="size-4" /> Import</LinkButton>}
             <LinkButton href="/hr/employees/new" prefetch><Plus className="size-4" /> Add employee</LinkButton>
           </>

@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { Eye, Pencil, Plus, Search, ShieldCheck, Upload, UserCog, UserRound } from "lucide-react";
+import { Eye, Pencil, Plus, Search, ShieldCheck, Upload, UserCog, UserRound, Link2 } from "lucide-react";
 import { db } from "@/lib/db";
 import { managerUserIds } from "@/lib/managers";
 import { can, requirePermission } from "@/lib/permissions";
@@ -76,6 +76,7 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
         actions={
           can(actor, "settings.users", "create") && (
             <div className="flex gap-2">
+              <LinkButton href="/hr/employees/logins" variant="secondary"><Link2 className="size-4" /> Logins &amp; HR profiles</LinkButton>
               <LinkButton href="/settings/users?import=1" variant="secondary" scroll={false}><Upload className="size-4" /> Import users</LinkButton>
               <LinkButton href="/settings/users?new" scroll={false}>
                 <Plus className="size-4" /> New user

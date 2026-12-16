@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Daily report for your role, to-do list and email",
     items: [
       {
+        id: "login-links", who: "Super Admin, HR", title: "Logins & HR profiles: join each person up",
+        body: "HR → Employees → Logins & HR profiles lists people with an HR profile but no login, logins with no HR profile, and pairs that look wrongly joined. AMS suggests the match (same email, phone or name): one click links them, or create the login / HR profile that's missing.",
+        href: "/hr/employees/logins", show: m("hr.employees", "edit"),
+        check: ["HR → Employees → Logins & HR profiles shows three counts.", "Link a suggested pair: the person disappears from the list and their profile shows the login.", "Make HR profile for a login: a new employee code opens, already linked."],
+      },
+      {
         id: "dayreport-templates", who: "Everyone", title: "Your daily report is now your team's numbered list",
         body: "Sales fill the same list they send on WhatsApp (arrival, calls 10/50, group postings, leads assigned and connected, visits, meetings…). Videographers, social media and designers have their own. AMS fills in what it knows; tap “Copy for WhatsApp” for the exact text.",
         href: "/me/report", feature: "me-dayreport",
