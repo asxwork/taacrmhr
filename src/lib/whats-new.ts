@@ -28,6 +28,18 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-16",
+    date: "2026-12-16",
+    title: "AMS for Windows",
+    items: [
+      {
+        id: "windows-app", who: "Everyone (computers)", title: "AMS as a Windows app",
+        body: "Download it from ams.theadvisorassociates.com/app/AMS-Windows.exe (or “Get the Windows app” on the sign-in page) and double-click it — no install. It opens AMS in its own window and is always the latest version. First time: Windows may say “Windows protected your PC” → More info → Run anyway.",
+        check: ["On a computer, sign out: the sign-in page shows “Get the Windows app” under the form.", "Download and double-click AMS-Windows.exe: AMS opens in its own window, signed in after the first time."],
+      },
+    ],
+  },
+  {
     id: "2026-12-15",
     date: "2026-12-15",
     title: "Daily report, better finance report, and more",
