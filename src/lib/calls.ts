@@ -188,8 +188,9 @@ export async function makeBatches(campaignId: string, agentIds: string[], size: 
   const free = await db.callTarget.findMany({ where: { campaignId, assigneeId: null, status: { in: ["new", "retry"] } }, select: { id: true }, orderBy: [{ position: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }] });
   if (!free.length || !agentIds.length) return { batches: 0, numbers: 0, left: free.length };
   const agents = (await db.user.findMany({ where: { id: { in: agentIds } }, select: { id: true, name: true } })).sort((a, b) => agentIds.indexOf(a.id) - agentIds.indexOf(b.id));
-  // Only real batches count for the number — 2nd rounds are shown under their batch, not as Batch 3, 5, 7…
-  const count = await db.callBatch.count({ where: { campaignId, parentId: null, NOT: { name: { startsWith: "2nd round" } } } });
+  // Batches are numbered per agent in each campaign (Huzaifa: Batch 1, 2…; Affan: Batch 1, 2…); 2nd rounds don't count.
+  const have = new Map<string, number>();
+  for (const a of agents) have.set(a.id, await batchCount(campaignId, a.id));
   // The order agents get batches in: one each per round, until everyone has their number (or numbers run out).
   const turns: { id: string; name: string }[] = [];
   if (plan) {
@@ -204,7 +205,8 @@ export async function makeBatches(campaignId: string, agentIds: string[], size: 
   for (const agent of turns) {
     const slice = free.slice(used, used + size);
     if (!slice.length) break;
-    const batch = await db.callBatch.create({ data: { campaignId, name: `Batch ${count + made + 1} · ${agent.name}`, assigneeId: agent.id, givenById: givenById ?? null } });
+    const no = (have.get(agent.id) ?? 0) + 1; have.set(agent.id, no);
+    const batch = await db.callBatch.create({ data: { campaignId, name: `Batch ${no} · ${agent.name}`, assigneeId: agent.id, givenById: givenById ?? null } });
     await db.callTarget.updateMany({ where: { id: { in: slice.map((t) => t.id) } }, data: { batchId: batch.id, assigneeId: agent.id, givenById: givenById ?? null, givenAt: new Date() } });
     made++; used += slice.length;
   }
@@ -412,22 +414,29 @@ export async function mergeSecondRoundCampaigns() {
   return copies.length;
 }
 
+/** An agent's real batches in a campaign (2nd rounds left out). */
+export function batchCount(campaignId: string, assigneeId: string | null, notId?: string) {
+  return db.callBatch.count({ where: { campaignId, assigneeId, parentId: null, NOT: [{ name: { startsWith: "2nd round" } }, ...(notId ? [{ id: notId }] : [])] } });
+}
+
 /**
- * One-time fix (Dec 2026): 2nd rounds used to take a batch number, so a campaign showed Batch 1, 2, 4, 6, 8.
- * Renumbers each campaign's real batches 1, 2, 3… oldest first (the agent's name after " · " is kept).
+ * One-time fix (Dec 2026): batches are numbered per agent in each campaign — each person's first batch is Batch 1 —
+ * and 2nd rounds never take a number. Renumbers existing batches oldest first; the agent's name is kept current.
  */
 export async function renumberBatches() {
-  const flag = "calls.renumberBatches.v1";
+  const flag = "calls.renumberBatches.v2";
   if (await db.setting.findUnique({ where: { key: flag } })) return 0;
-  const rows = await db.callBatch.findMany({ where: { parentId: null, NOT: { name: { startsWith: "2nd round" } } }, select: { id: true, campaignId: true, name: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  const rows = await db.callBatch.findMany({ where: { parentId: null, NOT: { name: { startsWith: "2nd round" } } }, select: { id: true, campaignId: true, assigneeId: true, name: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  const names = new Map((await db.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.assigneeId).filter((x): x is string => !!x))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
   const next = new Map<string, number>();
   let changed = 0;
   for (const b of rows) {
-    const n = (next.get(b.campaignId) ?? 0) + 1;
-    next.set(b.campaignId, n);
-    const m = b.name.match(/^Batch \d+(.*)$/);
+    const k = `${b.campaignId}|${b.assigneeId ?? "-"}`;
+    const n = (next.get(k) ?? 0) + 1;
+    next.set(k, n);
+    const m = b.name.match(/^Batch \d+( · .*)?$/);
     if (!m) continue;
-    const name = `Batch ${n}${m[1]}`;
+    const name = `Batch ${n}${b.assigneeId && names.get(b.assigneeId) ? ` · ${names.get(b.assigneeId)}` : (m[1] ?? "")}`;
     if (name !== b.name) {
       await db.callBatch.update({ where: { id: b.id }, data: { name } });
       await db.callBatch.updateMany({ where: { parentId: b.id }, data: { name: `2nd round · ${name}`.slice(0, 190) } });

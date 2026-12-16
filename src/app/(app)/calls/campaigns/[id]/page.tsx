@@ -66,6 +66,20 @@ export default async function CampaignPage({ params, searchParams }: { params: P
   for (const x of batches) { const p = parentOf(x); if (p) childOf.set(p.id, x); }
   const ordered = batches.filter((x) => !parentOf(x)).flatMap((b) => { const c = childOf.get(b.id); return [{ b, child: c, parent: null as (typeof batches)[number] | null }, ...(c ? [{ b: c, child: undefined, parent: b }] : [])]; });
 
+  // Per agent: batches given (2nd rounds apart), completed, numbers given and done.
+  const doneSt = (t: { status: string }) => t.status === "done" || t.status === "dnc";
+  const agentRows = new Map<string, { id: string; name: string; batches: number; completed: number; numbers: number; done: number; rounds: number; roundNumbers: number; roundDone: number }>();
+  for (const { b, parent } of ordered) {
+    const key = (parent ? parent.assigneeId : b.assigneeId) ?? "-";
+    const row = agentRows.get(key) ?? { id: key, name: key === "-" ? "Unassigned" : names.get(key) ?? "Agent", batches: 0, completed: 0, numbers: 0, done: 0, rounds: 0, roundNumbers: 0, roundDone: 0 };
+    if (parent) { row.rounds++; row.roundNumbers += b.targets.length; row.roundDone += b.targets.filter(doneSt).length; }
+    else { row.batches++; if (b.completedAt) row.completed++; row.numbers += b.targets.length; row.done += b.targets.filter(doneSt).length; }
+    agentRows.set(key, row);
+  }
+  const perAgent = [...agentRows.values()].filter((r) => r.batches || r.rounds).sort((a, b) => (a.id === "-" ? 1 : b.id === "-" ? -1 : b.batches - a.batches || a.name.localeCompare(b.name)));
+  const totals = perAgent.reduce((t, r) => ({ ...t, batches: t.batches + r.batches, completed: t.completed + r.completed, numbers: t.numbers + r.numbers, done: t.done + r.done, rounds: t.rounds + r.rounds, roundNumbers: t.roundNumbers + r.roundNumbers, roundDone: t.roundDone + r.roundDone }),
+    { id: "total", name: "Total", batches: 0, completed: 0, numbers: 0, done: 0, rounds: 0, roundNumbers: 0, roundDone: 0 });
+
   return (
     <>
       <ListLink href="/calls/campaigns" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-ink"><ArrowLeft className="size-4" /> Campaigns</ListLink>
@@ -98,6 +112,31 @@ export default async function CampaignPage({ params, searchParams }: { params: P
         <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", c.status === "active" ? "bg-emerald-50 text-emerald-700" : c.status === "paused" ? "bg-amber-50 text-amber-700" : "bg-canvas text-muted")}>{c.status === "active" ? "Active" : c.status === "paused" ? "Paused" : c.status === "archived" ? "Archived" : "Done"}</span>
       </Card>
 
+      {perAgent.length > 0 && (
+        <section className="mb-6">
+          <h2 className="mb-2 text-sm font-semibold">By agent <span className="font-normal text-muted">· batches and numbers given to each person</span></h2>
+          <Card className="overflow-x-auto">
+            <table className="w-full min-w-[680px] text-sm">
+              <thead className="bg-canvas text-left text-xs text-muted"><tr>
+                <th className="px-4 py-2.5 font-medium">Agent</th><th className="px-3 text-right font-medium">Batches</th><th className="px-3 text-right font-medium">Completed</th><th className="px-3 text-right font-medium">Numbers given</th><th className="px-3 text-right font-medium">Done</th><th className="px-3 text-right font-medium">2nd rounds</th><th className="px-4 font-medium">Progress</th>
+              </tr></thead>
+              <tbody className="divide-y divide-line">
+                {[...perAgent, totals].map((r, i) => (
+                  <tr key={r.id} className={cn(i === perAgent.length && "border-t-2 border-ink/40 bg-canvas/50 font-semibold")}>
+                    <td className="px-4 py-2.5 font-medium">{r.name}</td>
+                    <td className="px-3 text-right tabular-nums">{r.batches}</td>
+                    <td className="px-3 text-right tabular-nums">{r.completed}</td>
+                    <td className="px-3 text-right tabular-nums">{r.numbers.toLocaleString()}</td>
+                    <td className="px-3 text-right tabular-nums">{r.done.toLocaleString()}</td>
+                    <td className="px-3 text-right tabular-nums">{r.rounds ? `${r.rounds} · ${r.roundDone}/${r.roundNumbers}` : <span className="text-muted">—</span>}</td>
+                    <td className="px-4"><div className="flex items-center gap-2"><div className="h-2 w-28 overflow-hidden rounded-full bg-canvas"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${r.numbers ? (r.done / r.numbers) * 100 : 0}%` }} /></div><span className="text-xs tabular-nums text-muted">{r.numbers ? Math.round((r.done / r.numbers) * 100) : 0}%</span></div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        </section>
+      )}
       <div className="mb-2 flex items-baseline justify-between"><h2 className="text-sm font-semibold">Batches <span className="font-normal text-muted">· {ordered.filter((o) => !o.parent).length} batch(es), 2nd rounds shown under their batch</span></h2><a href={`/api/export/calls?campaign=${id}&all=1`} download className="text-xs font-medium text-navy-700 hover:underline">Download all calls (Excel)</a></div>
       <Card className="mb-6 overflow-x-auto">
         {batches.length === 0 ? <p className="px-4 py-6 text-center text-sm text-muted">No batches yet.</p> : (

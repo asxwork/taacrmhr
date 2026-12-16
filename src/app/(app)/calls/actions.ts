@@ -130,7 +130,13 @@ export async function reassignBatch(fd: FormData) {
   const batch = await db.callBatch.findUnique({ where: { id: str(fd, "batchId") } });
   if (!batch) return;
   const to = str(fd, "agentId") || null;
-  await db.callBatch.update({ where: { id: batch.id }, data: { assigneeId: to } });
+  // Given to someone else: it becomes their next batch (Batch N · their name); its 2nd round follows.
+  const { batchCount } = await import("@/lib/calls");
+  const toName = to ? (await db.user.findUnique({ where: { id: to }, select: { name: true } }))?.name : null;
+  const rename = !batch.parentId && /^Batch \d+/.test(batch.name) && to !== batch.assigneeId
+    ? `Batch ${(await batchCount(batch.campaignId, to, batch.id)) + 1}${toName ? ` · ${toName}` : ""}` : null;
+  await db.callBatch.update({ where: { id: batch.id }, data: { assigneeId: to, ...(rename && { name: rename }) } });
+  if (rename) await db.callBatch.updateMany({ where: { parentId: batch.id }, data: { name: `2nd round · ${rename}`.slice(0, 190) } });
   await db.callTarget.updateMany({ where: { batchId: batch.id, status: { in: ["new", "retry", "callback"] } }, data: { assigneeId: to } });
   revalidatePath(`/calls/campaigns/${batch.campaignId}`);
 }
