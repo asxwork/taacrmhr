@@ -10,7 +10,7 @@ const pretty = (h: string) => h.replace(/\b\w/g, (c) => c.toUpperCase());
 const PART = 1000;
 /** A phone key that can't be a real number: too short / long, or one digit repeated (0000000000). */
 const looksWrong = (k: string) => k.length < 10 || k.length > 15 || /^(\d)\1+$/.test(k) || /^0?3\d{9}$/.test(k) === false && k.startsWith("03");
-type Check = { noPhone: number; invalid: Set<string>; fileDup: number; inCampaign: Set<string>; dnc: Set<string>; otherCalled: Set<string>; leads: Set<string> };
+type Check = { noPhone: number; invalid: Set<string>; fileDup: number; shared: number; inCampaign: Set<string>; dnc: Set<string>; otherCalled: Set<string>; leads: Set<string> };
 type Sheet = { id: string; headers: string[]; rows: Record<string, string>[]; total: number; sample: string[][]; guess: string[] };
 
 /**
@@ -75,7 +75,8 @@ export function ImportNumbers({ campaignId, check: doCheck = true }: { campaignI
       setSaving(true); setDone(undefined); setProgress("checking…");
       try {
         const keys = [...new Set(built.map(keyOf))];
-        const c: Check = { noPhone: p.rows.length - built.length, invalid: new Set(keys.filter(looksWrong)), fileDup: built.length - keys.length, inCampaign: new Set(), dnc: new Set(), otherCalled: new Set(), leads: new Set() };
+        const people = new Set(built.map((r) => `${keyOf(r)}|${(r.name ?? "").toLowerCase().trim()}`));
+        const c: Check = { noPhone: p.rows.length - built.length, invalid: new Set(keys.filter(looksWrong)), fileDup: built.length - people.size, shared: people.size - keys.length, inCampaign: new Set(), dnc: new Set(), otherCalled: new Set(), leads: new Set() };
         for (let i = 0; i < keys.length; i += 5000) {
           const r = await checkCallNumbers({ campaignId, keys: keys.slice(i, i + 5000) }).catch(() => null);
           if (!r || r.error) { setDone({ error: r?.error ?? "Couldn't check the numbers. Try again." }); return; }
@@ -144,7 +145,8 @@ export function ImportNumbers({ campaignId, check: doCheck = true }: { campaignI
             <p className="font-medium">Number check</p>
             <ul className="space-y-0.5 text-xs">
               {check.noPhone > 0 && <li>⚪ {check.noPhone.toLocaleString()} row(s) have no phone number: skipped.</li>}
-              {check.fileDup > 0 && <li>⚪ {check.fileDup.toLocaleString()} repeated in this file: added once.</li>}
+              {check.fileDup > 0 && <li>⚪ {check.fileDup.toLocaleString()} exact repeat(s) in this file (same number and name): added once.</li>}
+              {check.shared > 0 && <li>🔵 {check.shared.toLocaleString()} people share a number with someone else (e.g. an office line): each person is added separately.</li>}
               {check.inCampaign.size > 0 && <li>⚪ {check.inCampaign.size.toLocaleString()} already in this campaign: {again ? "added again, fresh to call (except ones an agent still has to call)" : "skipped"}.</li>}
               {check.dnc.size > 0 && <li>🔴 {check.dnc.size.toLocaleString()} on the do-not-call list: skipped.</li>}
               {check.invalid.size === 0 && check.otherCalled.size === 0 && check.leads.size === 0 && check.inCampaign.size === 0 && check.dnc.size === 0 && <li>✅ All numbers look fine.</li>}

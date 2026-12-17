@@ -202,10 +202,15 @@ export async function importNumbers(campaignId: string, rows: ReturnType<typeof 
     })).count;
   }
   const [existing, dnc] = await Promise.all([
-    db.callTarget.findMany({ where: { campaignId, phoneKey: { in: keys } }, select: { phoneKey: true } }),
+    db.callTarget.findMany({ where: { campaignId, phoneKey: { in: keys } }, select: { phoneKey: true, name: true } }),
     db.dncNumber.findMany({ where: { phoneKey: { in: keys } }, select: { phoneKey: true } }),
   ]);
-  const skip = new Set([...existing.map((e) => e.phoneKey), ...dnc.map((d) => d.phoneKey)]);
+  // One contact = the number AND the person: an office line shared by several people (Apollo "corporate phone")
+  // gives each of them their own row. Same number with the same (or no) name is a repeat.
+  const who = (k: string, n: string | null | undefined) => `${k}|${(n ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}`;
+  const blocked = new Set(dnc.map((d) => d.phoneKey));
+  const skip = new Set(existing.map((e) => who(e.phoneKey, e.name)));
+  const unnamed = new Set(existing.filter((e) => !e.name).map((e) => e.phoneKey));
   const seen = new Set<string>();
   // Best time to call, already learned for these numbers in other campaigns.
   const known = new Map((await db.callTarget.findMany({ where: { phoneKey: { in: keys }, bestHour: { not: null } }, select: { phoneKey: true, bestHour: true }, orderBy: { lastCalledAt: "asc" } })).map((t) => [t.phoneKey, t.bestHour]));
@@ -214,8 +219,9 @@ export async function importNumbers(campaignId: string, rows: ReturnType<typeof 
   let row = base;
   const data = rows.flatMap((r) => {
     const key = phoneKey(r.phone)!;
-    if (skip.has(key) || seen.has(key)) return [];
-    seen.add(key);
+    const id = who(key, r.name);
+    if (blocked.has(key) || skip.has(id) || seen.has(id) || (!r.name && (unnamed.has(key) || seen.has(who(key, null))))) return [];
+    seen.add(id);
     row++;
     return [{ campaignId, phone: r.phone, phoneKey: key, name: r.name, extra: r.extra ? JSON.stringify(r.extra) : null, rowNo: row, position: row, bestHour: known.get(key) ?? null }];
   });
