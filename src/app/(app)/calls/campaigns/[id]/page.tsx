@@ -59,6 +59,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
   const hidden = new Set<string>((() => { try { return JSON.parse(c.hiddenFields ?? "[]"); } catch { return []; } })());
   const count = (...st: string[]) => byStatus.filter((b) => st.includes(b.status)).reduce((s, b) => s + b._count, 0);
   const total = count("new", "retry", "callback", "done", "dnc");
+  const worked = count("done", "dnc", ...(c.kind !== "sales" ? ["retry"] : []));
   const names = new Map(agents.map((a) => [a.id, a.name]));
   // Each batch with its 2nd round right under it (linked by parentId, or by the "2nd round · <name>" name).
   const parentOf = (x: (typeof batches)[number]) => x.parentId ? batches.find((p) => p.id === x.parentId) : batches.find((p) => p.id !== x.id && `2nd round · ${p.name}`.slice(0, 190) === x.name);
@@ -67,7 +68,10 @@ export default async function CampaignPage({ params, searchParams }: { params: P
   const ordered = batches.filter((x) => !parentOf(x)).flatMap((b) => { const c = childOf.get(b.id); return [{ b, child: c, parent: null as (typeof batches)[number] | null }, ...(c ? [{ b: c, child: undefined, parent: b }] : [])]; });
 
   // Per agent: batches given (2nd rounds apart), completed, numbers given and done.
-  const doneSt = (t: { status: string }) => t.status === "done" || t.status === "dnc";
+  // Worked through: a result was given. In CSR campaigns "not answered / busy / switched off" (retry) is finished too —
+  // it never comes back to the agent in that round — so it counts, matching the "left" count the agent sees.
+  const finished = (st: string) => st === "done" || st === "dnc" || (c.kind !== "sales" && st === "retry");
+  const doneSt = (t: { status: string }) => finished(t.status);
   const agentRows = new Map<string, { id: string; name: string; batches: number; completed: number; numbers: number; done: number; rounds: number; roundNumbers: number; roundDone: number }>();
   for (const { b, parent } of ordered) {
     const key = (parent ? parent.assigneeId : b.assigneeId) ?? "-";
@@ -94,17 +98,17 @@ export default async function CampaignPage({ params, searchParams }: { params: P
       <DrillTiles className="mb-6 lg:grid-cols-5 xl:grid-cols-5" tiles={[
         { key: "t", label: "Numbers", tone: "navy", value: total, href: `/calls/campaigns/${id}` },
         { key: "n", label: "Not called yet", tone: "sky", value: count("new"), href: `/calls/campaigns/${id}?status=new` },
-        { key: "r", label: "To retry", tone: "amber", value: count("retry"), href: `/calls/campaigns/${id}?status=retry` },
+        { key: "r", label: c.kind === "sales" ? "To retry" : "Not answered", tone: "amber", value: count("retry"), href: `/calls/campaigns/${id}?status=retry` },
         { key: "c", label: "Callbacks", tone: "violet", value: count("callback"), href: `/calls/campaigns/${id}?status=callback` },
         { key: "d", label: "Done", tone: "green", value: count("done", "dnc"), sub: total ? `${Math.round((count("done", "dnc") / total) * 100)}%` : undefined, href: `/calls/campaigns/${id}?status=done` },
       ]} />
       <Card className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-sm">
         <div className="min-w-56 flex-1">
-          <div className="mb-1 flex justify-between text-xs"><span className="text-muted">Campaign progress</span><span className="font-medium tabular-nums">{total ? Math.round((count("done", "dnc") / total) * 100) : 0}% done</span></div>
+          <div className="mb-1 flex justify-between text-xs"><span className="text-muted">Campaign progress</span><span className="font-medium tabular-nums">{total ? Math.round((worked / total) * 100) : 0}% worked through</span></div>
           <div className="flex h-2.5 overflow-hidden rounded-full bg-canvas">
-            <span className="bg-emerald-500" style={{ width: `${total ? (count("done", "dnc") / total) * 100 : 0}%` }} title="Done" />
+            <span className="bg-emerald-500" style={{ width: `${total ? (worked / total) * 100 : 0}%` }} title="Worked through" />
             <span className="bg-violet-400" style={{ width: `${total ? (count("callback") / total) * 100 : 0}%` }} title="Call backs" />
-            <span className="bg-amber-400" style={{ width: `${total ? (count("retry") / total) * 100 : 0}%` }} title="To retry" />
+            {c.kind === "sales" && <span className="bg-amber-400" style={{ width: `${total ? (count("retry") / total) * 100 : 0}%` }} title="To retry" />}
           </div>
         </div>
         <span className="text-xs text-muted"><b className="text-ink">{unassigned.toLocaleString()}</b> not given to anyone yet</span>
@@ -145,7 +149,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
             <tbody className="divide-y divide-line">
               {ordered.map(({ b, child, parent }) => {
                 // A batch keeps counting the numbers that moved on to its 2nd round (they were called in round 1).
-                const own = b.targets.filter((t) => ["done", "dnc"].includes(t.status)).length;
+                const own = b.targets.filter(doneSt).length;
                 const size = b.targets.length + (child?.targets.length ?? 0);
                 const done = own + (child?.targets.length ?? 0);
                 return (
