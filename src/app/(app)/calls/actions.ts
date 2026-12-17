@@ -55,10 +55,10 @@ export async function uploadNumbers(_: FormState, fd: FormData): Promise<FormSta
   const rows = parseNumbers(text);
   if (!rows.length) return { error: "No phone numbers found. Paste one per line, or upload a CSV with a phone column." };
   await (await import("@/lib/call-files")).keepImportFile(campaignId, file instanceof File && file.size ? file.name : "pasted numbers.txt", text, user.id).catch((e) => console.error("Keeping the imported numbers failed:", e));
-  const res = await importNumbers(campaignId, rows.slice(0, 20_000));
+  const res = await importNumbers(campaignId, rows.slice(0, 20_000), { again: true });
   await audit(user.id, "create", "callTarget", campaignId, `Imported ${res.added} number(s)`);
   revalidatePath(`/calls/campaigns/${campaignId}`);
-  return { ok: true, message: `Added ${res.added} number${res.added === 1 ? "" : "s"}${res.duplicates > 0 ? `, skipped ${res.duplicates} duplicate(s)` : ""}${res.dnc ? `, ${res.dnc} on the do-not-call list` : ""}.` };
+  return { ok: true, message: `Added ${res.added} number${res.added === 1 ? "" : "s"}${res.again ? ` (${res.again} were already in the campaign and are fresh to call again)` : ""}${res.duplicates > 0 ? `, skipped ${res.duplicates} (an agent still has them to call, or repeated)` : ""}${res.dnc ? `, ${res.dnc} on the do-not-call list` : ""}.` };
 }
 
 export async function createBatches(_: FormState, fd: FormData): Promise<FormState> {
@@ -99,10 +99,11 @@ export async function addNumbersToBatch(_: FormState, fd: FormData): Promise<For
     const rows = parseNumbers(text);
     if (!rows.length) return { error: "No phone numbers found in what you pasted or uploaded." };
     await (await import("@/lib/call-files")).keepImportFile(batch.campaignId, file instanceof File && file.size ? file.name : `numbers for ${batch.name}.txt`, text, user.id).catch(() => {});
-    const res = await importNumbers(batch.campaignId, rows.slice(0, 20_000));
+    // Numbers already in the campaign that are finished or unassigned come back fresh into this batch.
+    await importNumbers(batch.campaignId, rows.slice(0, 20_000), { again: true });
     const keys = [...new Set(rows.map((r) => phoneKey(r.phone)!).filter(Boolean))];
     fresh = (await db.callTarget.updateMany({ where: { campaignId: batch.campaignId, phoneKey: { in: keys }, assigneeId: null, batchId: null, status: "new" }, data: give })).count;
-    skipped = rows.length - res.added;
+    skipped = Math.max(0, keys.length - fresh);
   }
   if (want) {
     const pool = await db.callTarget.findMany({ where: { campaignId: batch.campaignId, assigneeId: null, status: { in: ["new", "retry"] } }, select: { id: true }, orderBy: [{ position: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }], take: want });
@@ -257,7 +258,7 @@ export async function keepCallFile(fd: FormData) {
 
 type CallRow = { phone: string; name: string | null; extra: Record<string, string> | null };
 /** One part of an import. `last`: the final part (the call order is applied once, hidden columns are saved). */
-export async function importCallRows(input: { campaignId: string; rows: CallRow[]; last: boolean; keep: string[]; total: number }): Promise<{ error?: string; added?: number; duplicates?: number; dnc?: number }> {
+export async function importCallRows(input: { campaignId: string; rows: CallRow[]; last: boolean; keep: string[]; total: number; again?: boolean }): Promise<{ error?: string; added?: number; again?: number; duplicates?: number; dnc?: number }> {
   const user = await requireUser();
   if (!manager(user)) return { error: "Only calling supervisors can add numbers." };
   const camp = await db.callCampaign.findUnique({ where: { id: input.campaignId }, select: { id: true, callOrder: true, hiddenFields: true } });
@@ -270,9 +271,9 @@ export async function importCallRows(input: { campaignId: string; rows: CallRow[
   };
   const rows = input.rows.map((r) => ({ phone: String(r?.phone ?? "").slice(0, 40), name: r?.name ? String(r.name).slice(0, 190) : null, extra: clipExtra(r?.extra) }))
     .filter((r) => (phoneKey(r.phone) ?? "").length >= 7);
-  let res = { added: 0, duplicates: 0, dnc: 0 };
+  let res = { added: 0, again: 0, duplicates: 0, dnc: 0 };
   try {
-    if (rows.length) res = await importNumbers(camp.id, rows, { order: false });
+    if (rows.length) res = await importNumbers(camp.id, rows, { order: false, again: input.again !== false });
     if (input.last) {
       if (camp.callOrder !== "top") await applyCallOrder(camp.id);
       const keep = (input.keep ?? []).map((k) => String(k).slice(0, 60)).filter(Boolean);

@@ -26,7 +26,9 @@ export function ImportNumbers({ campaignId, check: doCheck = true }: { campaignI
   const [roles, setRoles] = useState<Record<string, string[]>>({});
   // Bad-number check, run before the import: what's wrong, and what to skip.
   const [check, setCheck] = useState<Check | undefined>();
-  const [skipOther, setSkipOther] = useState(true);
+  const [skipOther, setSkipOther] = useState(false);
+  // Numbers already in this campaign: add them again for calling (fresh) instead of skipping.
+  const [again, setAgain] = useState(true);
   const [skipWrong, setSkipWrong] = useState(true);
   const [skipLeads, setSkipLeads] = useState(false);
   const id = preview?.id;
@@ -93,8 +95,8 @@ export function ImportNumbers({ campaignId, check: doCheck = true }: { campaignI
         setProgress(`${Math.min(i + PART, rows.length).toLocaleString()} of ${rows.length.toLocaleString()}…`);
         const last = i + PART >= rows.length;
         // One retry per part: a part that failed because the server was busy usually goes through the second time.
-        let r = await importCallRows({ campaignId, rows: rows.slice(i, i + PART), last, keep, total: rows.length }).catch(() => null);
-        if (!r) { await new Promise((ok) => setTimeout(ok, 3000)); r = await importCallRows({ campaignId, rows: rows.slice(i, i + PART), last, keep, total: rows.length }).catch(() => null); }
+        let r = await importCallRows({ campaignId, rows: rows.slice(i, i + PART), last, keep, total: rows.length, again }).catch(() => null);
+        if (!r) { await new Promise((ok) => setTimeout(ok, 3000)); r = await importCallRows({ campaignId, rows: rows.slice(i, i + PART), last, keep, total: rows.length, again }).catch(() => null); }
         if (!r || r.error) { setDone({ error: `${r?.error ?? "The server didn't answer."}${added ? ` ${added.toLocaleString()} number(s) were added before this; importing the same file again skips them.` : ""}` }); return; }
         added += r.added ?? 0; duplicates += r.duplicates ?? 0; dnc += r.dnc ?? 0;
       }
@@ -143,10 +145,11 @@ export function ImportNumbers({ campaignId, check: doCheck = true }: { campaignI
             <ul className="space-y-0.5 text-xs">
               {check.noPhone > 0 && <li>⚪ {check.noPhone.toLocaleString()} row(s) have no phone number: skipped.</li>}
               {check.fileDup > 0 && <li>⚪ {check.fileDup.toLocaleString()} repeated in this file: added once.</li>}
-              {check.inCampaign.size > 0 && <li>⚪ {check.inCampaign.size.toLocaleString()} already in this campaign: skipped.</li>}
+              {check.inCampaign.size > 0 && <li>⚪ {check.inCampaign.size.toLocaleString()} already in this campaign: {again ? "added again, fresh to call (except ones an agent still has to call)" : "skipped"}.</li>}
               {check.dnc.size > 0 && <li>🔴 {check.dnc.size.toLocaleString()} on the do-not-call list: skipped.</li>}
               {check.invalid.size === 0 && check.otherCalled.size === 0 && check.leads.size === 0 && check.inCampaign.size === 0 && check.dnc.size === 0 && <li>✅ All numbers look fine.</li>}
             </ul>
+            {check.inCampaign.size > 0 && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} /> Add the {check.inCampaign.size.toLocaleString()} number(s) already in this campaign again (call them fresh)</label>}
             {check.invalid.size > 0 && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={skipWrong} onChange={(e) => setSkipWrong(e.target.checked)} /> Skip {check.invalid.size.toLocaleString()} number(s) that look wrong (too short, too long or 0000…)</label>}
             {check.otherCalled.size > 0 && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={skipOther} onChange={(e) => setSkipOther(e.target.checked)} /> Skip {check.otherCalled.size.toLocaleString()} number(s) already called in another campaign</label>}
             {check.leads.size > 0 && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={skipLeads} onChange={(e) => setSkipLeads(e.target.checked)} /> Skip {check.leads.size.toLocaleString()} number(s) that are already leads in the CRM</label>}
@@ -157,7 +160,7 @@ export function ImportNumbers({ campaignId, check: doCheck = true }: { campaignI
           <button type="submit" disabled={saving || !cur.includes("phone")} className="inline-flex h-9 items-center rounded-lg bg-navy-900 px-4 text-sm font-medium text-white hover:bg-navy-800 disabled:opacity-50">{saving ? (check ? `Importing ${progress}` : "Checking the numbers…") : check || !doCheck ? (check ? "Import now" : `Import ${preview.total?.toLocaleString()} rows`) : `Check ${preview.total?.toLocaleString()} rows`}</button>
           <button type="button" onClick={() => location.reload()} className="text-sm text-muted hover:text-ink">Choose another file</button>
         </div>
-        <p className="text-xs text-muted">“Show to agent” columns (project, unit, nationality, what they bought…) appear on the agent&apos;s screen for each call; “Keep, hide from agents” columns are saved but only supervisors see them (change it later under What agents see). Every choice can be used on several columns (e.g. three phone columns: the first number is called, the rest are kept as other phones). Duplicates and do-not-call numbers are skipped.</p>
+        <p className="text-xs text-muted">“Show to agent” columns (project, unit, nationality, what they bought…) appear on the agent&apos;s screen for each call; “Keep, hide from agents” columns are saved but only supervisors see them (change it later under What agents see). Every choice can be used on several columns (e.g. three phone columns: the first number is called, the rest are kept as other phones). Numbers already in this campaign are added again fresh unless you untick it; do-not-call numbers are always skipped.</p>
       </form>
     );
   }

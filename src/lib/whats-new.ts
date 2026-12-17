@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Calling reports: pick batches and rounds, clearer reached",
     items: [
       {
+        id: "import-again", who: "Calling supervisors", title: "Importing numbers no longer skips old ones",
+        body: "Numbers already in the campaign (finished, or left behind after a batch was removed) are added again, fresh to call. Numbers called in another campaign are no longer skipped unless you tick it. Only do-not-call numbers, and ones an agent still has to call, are skipped.",
+        href: "/calls/campaigns", show: (c) => c.user.isSuperAdmin || can(c.user, "calls", "edit"),
+        check: ["Import a sheet with numbers already in the campaign: the check says they're added again, and they appear as Not called yet."],
+      },
+      {
         id: "call-result-buttons", who: "Super Admin, calling supervisors", title: "Make the dialer's result buttons your own",
         body: "Calls → Manage → Result buttons: rename, hide or reorder the “What happened?” buttons, and add your own (e.g. Meeting fixed) with a colour, whether it counts as reached, and whether the number is finished, comes back / goes to the 2nd round, or is never called again.",
         href: "/calls/outcomes", show: (c) => c.user.isSuperAdmin || can(c.user, "calls", "edit"),
