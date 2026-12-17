@@ -374,6 +374,30 @@ export async function saveBill(_: FormState, fd: FormData): Promise<FormState> {
   redirect("/finance/bills");
 }
 
+/** Monthly bills → Found in your entries: add a suggested bill; its past payments are linked so they show as paid. */
+export async function addSuggestedBill(key: string) {
+  const user = await requirePermission("finance.bills", "create");
+  const { suggestBills } = await import("@/lib/bill-suggest");
+  const s = (await suggestBills()).find((x) => x.key === key);
+  if (!s) return { error: "Already added or not found." };
+  const last = s.last.date.toISOString().slice(0, 7);
+  const b = await db.finRecurring.create({ data: { name: s.name.slice(0, 80), amount: s.amount, dayOfMonth: Math.min(28, Math.max(1, s.day)), categoryId: s.categoryId, accountId: s.accountId, party: s.party?.slice(0, 120) ?? null, lastPaid: last } });
+  await db.finEntry.updateMany({ where: { id: { in: s.entryIds } }, data: { recurringId: b.id } });
+  await audit(user.id, "create", "finCategory", b.id, `Added monthly bill ${b.name} (${pkr(b.amount)}) from ${s.entryIds.length} past entries`);
+  revalidatePath("/finance/bills");
+  return { ok: true };
+}
+/** "Not a monthly bill": stop suggesting it. */
+export async function dismissSuggestedBill(key: string) {
+  await requirePermission("finance.bills", "create");
+  const { DISMISSED_KEY } = await import("@/lib/bill-suggest");
+  const row = await db.setting.findUnique({ where: { key: DISMISSED_KEY } });
+  const value = JSON.stringify([...new Set([...JSON.parse(row?.value || "[]"), key])]);
+  await db.setting.upsert({ where: { key: DISMISSED_KEY }, update: { value }, create: { key: DISMISSED_KEY, value } });
+  revalidatePath("/finance/bills");
+  return { ok: true };
+}
+
 /** Turn an existing entry into a monthly bill. */
 export async function makeBill(fd: FormData) {
   const user = await requirePermission("finance.bills", "create");

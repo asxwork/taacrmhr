@@ -59,8 +59,14 @@ export default async function FinanceDashboard({ searchParams }: { searchParams:
   const company = tree.filter((c) => !c.personal);
   const months = Array.from({ length: 12 }, (_, i) => startOfMonth(subMonths(month, 11 - i)));
   const mk = (d: Date) => format(d, "yyyy-MM");
-  const pettyInHand = holders.filter((h) => h.kind === "petty").reduce((s, h) => s + h.balance, 0);
-  const owed = holders.filter((h) => h.balance < 0 && owedWhenNegative(h.kind)).reduce((s, h) => s - h.balance, 0);
+  // Petty cash in hand = the cash each petty-cash holder has now (received − spent − given on), only those holding
+  // money, in the office picked above. Holders who spent more than they got are shown apart as "owed".
+  const inOffice = (h: { branch: string | null }) => !sp.office || (sp.office === "head" ? !h.branch : h.branch === sp.office);
+  const pettyHolders = holders.filter((h) => h.active && h.kind === "petty" && inOffice(h));
+  const pettyHeld = pettyHolders.filter((h) => h.balance > 0);
+  const pettyInHand = pettyHeld.reduce((s, h) => s + h.balance, 0);
+  const owed = holders.filter((h) => h.balance < 0 && owedWhenNegative(h.kind) && inOffice(h)).reduce((s, h) => s - h.balance, 0);
+  const pettySub = [pettyHeld.map((h) => `${h.name.replace(/\s*\(petty cash\)/i, "")} ${pkr(h.balance)}`).join(" + "), owed ? `${pkr(owed)} owed to holders` : ""].filter(Boolean).join(" · ") || "No cash held";
   const nav = (d: Date) => `/finance?month=${format(d, "yyyy-MM")}${sp.office ? `&office=${encodeURIComponent(sp.office)}` : ""}`;
 
   return (
@@ -78,7 +84,7 @@ export default async function FinanceDashboard({ searchParams }: { searchParams:
           ["Spent this year", spentYear, `Since ${format(yFrom, "d MMM")}`, TrendingDown, "", "/finance/entries?kind=expense"],
           ["Money received", inMonth._sum.amount ?? 0, format(month, "MMMM"), ArrowDownLeft, "text-emerald-600", "/finance/entries?kind=in&month=" + mk(month)],
           ...(seePersonal ? [["Sir personal", personalMonth._sum.amount ?? 0, format(month, "MMMM"), Crown, "text-amber-600", "/finance/personal?month=" + mk(month)] as const] : []),
-          ["Petty cash in hand", pettyInHand, owed ? `${pkr(owed)} owed to holders` : "All holders", Wallet, pettyInHand < 0 ? "text-red-600" : "text-navy-900", "/finance/holders"],
+          ["Petty cash in hand", pettyInHand, pettySub, Wallet, pettyInHand < 0 ? "text-red-600" : "text-navy-900", "/finance/holders"],
         ] as const).map(([label, v, sub, Icon, tone, href]) => (
           <Link key={label} href={href} className="rounded-xl border border-line bg-surface p-4 transition hover:-translate-y-0.5 hover:shadow-md">
             <p className="flex items-center gap-1.5 text-xs text-muted"><Icon className="size-3.5" /> {label}</p>

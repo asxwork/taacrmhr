@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, Drawer, EmptyState, Field, PageHeader } from "@/components/ui";
 import { saveBill } from "../actions";
+import { suggestBills } from "@/lib/bill-suggest";
+import { BillSuggestions } from "./suggestions";
 
 export const metadata = { title: "Monthly bills · Finance" };
 
@@ -24,6 +26,8 @@ export default async function Bills({ searchParams }: { searchParams: Promise<{ 
   ]);
   const editing = sp.edit && sp.edit !== "new" ? await db.finRecurring.findUnique({ where: { id: sp.edit } }) : null;
   const canAdd = can(user, "finance.bills", "create");
+  const found = canAdd ? await suggestBills().catch(() => []) : [];
+  const holderName = new Map(holders.map((h) => [h.id, h.name]));
   const today = startOfDay(new Date());
   const unpaid = bills.filter((b) => !b.paid);
   const calendar = sp.view === "calendar" && !(await disabledFeatures()).has("fin-billcalendar");
@@ -47,6 +51,7 @@ export default async function Bills({ searchParams }: { searchParams: Promise<{ 
           </div>
           {canAdd && <Link href="/finance/bills?edit=new" scroll={false} className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-3 py-2 text-sm font-medium text-white hover:bg-navy-800"><Plus className="size-4" /> Add bill</Link>}
         </div>} />
+      {found.length > 0 && <BillSuggestions items={found.map((f) => ({ key: f.key, name: f.name, months: f.months, amount: pkr(f.amount), last: `${format(f.last.date, "d MMM")} · ${pkr(f.last.amount)}`, day: f.day, category: f.categoryName, holder: f.accountId ? holderName.get(f.accountId) ?? null : null }))} />}
       {bills.length > 0 && <p className="mb-4 text-sm">{unpaid.length ? <><b>{unpaid.length} not paid yet</b> · {pkr(unpaid.reduce((s, b) => s + b.amount, 0))} expected</> : <span className="text-emerald-700">All bills recorded for {format(month, "MMMM")}.</span>}</p>}
       {calendar && (
         <Card className="mb-6 overflow-hidden">
@@ -75,7 +80,7 @@ export default async function Bills({ searchParams }: { searchParams: Promise<{ 
         </Card>
       )}
       <Card className="overflow-hidden">
-        {bills.length === 0 ? <EmptyState title="No monthly bills yet" description="Add one here, or open any entry (e.g. a K-Electric payment) and click “Make it a monthly bill”." /> : (
+        {bills.length === 0 ? <EmptyState title="No monthly bills yet" description="AMS looks through your entries for bills paid every month (K-Electric, gas, internet, rent…) and lists them above. Or add one here." /> : (
           <ul className="divide-y divide-line">{bills.map((b) => {
             const late = !b.paid && isBefore(b.due, today);
             return (

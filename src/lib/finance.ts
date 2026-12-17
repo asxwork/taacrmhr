@@ -203,7 +203,13 @@ export async function billsForMonth(month: Date) {
   const m = month.toISOString().slice(0, 7);
   const bills = await db.finRecurring.findMany({ where: { active: true }, include: { category: { include: { parent: true } }, account: true }, orderBy: { dayOfMonth: "asc" } });
   const from = new Date(month.getFullYear(), month.getMonth(), 1), to = new Date(month.getFullYear(), month.getMonth() + 1, 0, 23, 59, 59);
-  const paid = await db.finEntry.findMany({ where: { recurringId: { in: bills.map((b) => b.id) }, date: { gte: from, lte: to } }, select: { id: true, recurringId: true, amount: true, date: true } });
+  let paid = await db.finEntry.findMany({ where: { recurringId: { in: bills.map((b) => b.id) }, date: { gte: from, lte: to } }, select: { id: true, recurringId: true, amount: true, date: true } });
+  // A K-Electric (etc.) payment entered in Entries without picking the bill still counts: link it.
+  const open = bills.filter((b) => !paid.some((x) => x.recurringId === b.id) && b.lastPaid !== m);
+  if (open.length) {
+    await (await import("./bill-suggest")).autoLinkPayments(open, from, to).catch(() => {});
+    paid = await db.finEntry.findMany({ where: { recurringId: { in: bills.map((b) => b.id) }, date: { gte: from, lte: to } }, select: { id: true, recurringId: true, amount: true, date: true } });
+  }
   return bills.map((b) => {
     const p = paid.find((x) => x.recurringId === b.id);
     const due = new Date(month.getFullYear(), month.getMonth(), Math.min(b.dayOfMonth, to.getDate()));
