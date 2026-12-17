@@ -1,0 +1,122 @@
+import { redirect } from "next/navigation";
+import { format } from "date-fns";
+import { Download } from "lucide-react";
+import { db } from "@/lib/db";
+import { requirePermission } from "@/lib/permissions";
+import { dialerOutcomes, isCallSupervisor, outcome } from "@/lib/calls";
+import { FILTER_KEYS, numbersWhere, pickFilters } from "@/lib/call-numbers";
+import { fmtPhone } from "@/lib/crm-shared";
+import { AutoFilterForm } from "@/components/auto-filter-form";
+import { BulkAll, BulkBar, BulkTick } from "@/components/calls/bulk-bar";
+import { ActionForm, SubmitButton } from "@/components/action-form";
+import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
+import { numbersAction } from "../actions";
+
+export const metadata = { title: "Numbers · Calls" };
+const STATUS: Record<string, string> = { new: "Not called yet", retry: "Not answered (retry)", callback: "Call back", done: "Done", dnc: "Do not call" };
+
+/** Calls → Manage → Numbers: find numbers across campaigns; download, move to a batch / campaign / agent, or remove. */
+export default async function NumbersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const user = await requirePermission("calls");
+  if (!user.isSuperAdmin && !isCallSupervisor(user)) redirect("/calls");
+  const sp = await searchParams;
+  const f = pickFilters(sp);
+  const where = numbersWhere(f);
+  const [campaigns, batches, agents, outcomes, total, rows] = await Promise.all([
+    db.callCampaign.findMany({ where: { status: { not: "archived" } }, orderBy: { createdAt: "desc" }, select: { id: true, name: true } }),
+    db.callBatch.findMany({ where: f.campaign ? { campaignId: f.campaign } : {}, orderBy: { createdAt: "asc" }, select: { id: true, name: true, campaignId: true, parentId: true } }),
+    // Agents: anyone who has numbers or has made calls.
+    Promise.all([db.callTarget.groupBy({ by: ["assigneeId"] }), db.callLog.groupBy({ by: ["agentId"] })]).then(([t, l]) => db.user.findMany({ where: { active: true, id: { in: [...t.map((x) => x.assigneeId), ...l.map((x) => x.agentId)].filter((x): x is string => !!x) } }, orderBy: { name: "asc" }, select: { id: true, name: true } })),
+    dialerOutcomes({ withHidden: true }),
+    db.callTarget.count({ where }),
+    db.callTarget.findMany({ where, orderBy: [{ lastCalledAt: { sort: "desc", nulls: "last" } }, { createdAt: "asc" }], take: 200, select: { id: true, name: true, phone: true, status: true, outcome: true, attempts: true, lastCalledAt: true, round: true, assigneeId: true, campaign: { select: { name: true } }, batch: { select: { name: true } } } }),
+  ]);
+  const names = new Map(agents.map((a) => [a.id, a.name]));
+  const campName = new Map(campaigns.map((c) => [c.id, c.name]));
+  const filtered = Object.keys(f).length > 0;
+  const qs = new URLSearchParams(Object.entries(f) as [string, string][]).toString();
+  const batchChoices = batches.map((b) => ({ id: b.id, name: `${b.name}${f.campaign ? "" : ` · ${campName.get(b.campaignId) ?? ""}`}` }));
+  const ops = [
+    { value: "move_batch", label: "Move to a batch", choices: batchChoices, choiceLabel: "Choose batch…" },
+    { value: "move_campaign", label: "Move to a campaign", choices: campaigns, choiceLabel: "Choose campaign…" },
+    { value: "assign", label: "Give to an agent", needsPerson: true },
+    { value: "unassign", label: "Back to unassigned" },
+    { value: "reset", label: "Call again (reset)" },
+    { value: "dnc", label: "Do not call", danger: true },
+    { value: "delete", label: "Remove", danger: true },
+  ];
+  const sel = (name: string, value: string | undefined, opts: { id: string; name: string }[], all: string) => (
+    <select name={name} defaultValue={value ?? ""} className="input h-9 w-auto max-w-56" aria-label={all}><option value="">{all}</option>{opts.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
+  );
+  return (
+    <>
+      <PageHeader title="Numbers" description="Find numbers in any campaign, then download them, move them to another batch, campaign or agent, call them again, or remove them."
+        actions={filtered && total > 0 ? <a href={`/api/calls/numbers?${qs}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><Download className="size-4" /> Download {total.toLocaleString()} (Excel)</a> : undefined} />
+      <AutoFilterForm className="mb-4 flex flex-wrap gap-2">
+        {sel("campaign", f.campaign, campaigns, "All campaigns")}
+        {sel("batch", f.batch, batches.filter((b) => !b.parentId && !b.name.startsWith("2nd round")).map((b) => ({ id: b.id, name: `${b.name} (with 2nd round)` })), "All batches")}
+        {sel("agent", f.agent, [{ id: "none", name: "Unassigned" }, ...agents], "All agents")}
+        {sel("status", f.status, Object.entries(STATUS).map(([id, name]) => ({ id, name })), "Any status")}
+        {sel("outcome", f.outcome, [{ id: "none", name: "Never called" }, ...outcomes.map((o) => ({ id: o.value, name: o.label }))], "Any last result")}
+        {sel("round", f.round, [{ id: "1", name: "1st round" }, { id: "2", name: "2nd round" }], "Both rounds")}
+        <input name="q" defaultValue={f.q ?? ""} placeholder="Name, number or remark" className="input h-9 w-52" aria-label="Search" />
+      </AutoFilterForm>
+
+      {filtered && total > 0 && (
+        <Card className="mb-4 p-4">
+          <ActionForm action={numbersAction} review={false} className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="all" value="1" />
+            {FILTER_KEYS.map((k) => f[k] && <input key={k} type="hidden" name={`f_${k}`} value={f[k]} />)}
+            <span className="text-sm">All <b>{total.toLocaleString()}</b> matching numbers:</span>
+            <AllOps ops={ops} agents={agents} />
+            <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" name="sure" value="1" className="accent-red-600" /> I&apos;m sure (needed to remove or DNC)</label>
+            <SubmitButton variant="secondary">Apply to all {total.toLocaleString()}</SubmitButton>
+          </ActionForm>
+          <p className="mt-2 text-xs text-muted">Or tick some numbers below for just those. Moving to a campaign makes them unassigned and ready to call there; numbers already in that campaign stay where they are.</p>
+        </Card>
+      )}
+
+      {!filtered ? <Card><EmptyState title="Pick a campaign, batch, agent or result" description="Set a filter above to see and work with those numbers." /></Card> : total === 0 ? <Card><EmptyState title="No numbers match" description="Change the filters." /></Card> : (
+        <>
+          <Card className="overflow-x-auto">
+            <table className="w-full min-w-[820px] text-sm">
+              <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr><th className="w-10 px-4 py-2.5"><BulkAll form="bulk-num" /></th><th className="px-4 py-2.5">Number</th><th className="px-4 py-2.5">Campaign · batch</th><th className="px-4 py-2.5">Agent</th><th className="px-4 py-2.5">Status</th><th className="px-4 py-2.5">Last result</th><th className="px-4 py-2.5 text-right">Tries</th></tr></thead>
+              <tbody className="divide-y divide-line">
+                {rows.map((t) => (
+                  <tr key={t.id}>
+                    <td className="px-4 py-2"><BulkTick form="bulk-num" id={t.id} label={t.name ?? t.phone} /></td>
+                    <td className="px-4 py-2"><span className="font-medium">{t.name ?? "—"}</span><span className="block font-mono text-xs text-muted">{fmtPhone(t.phone)}</span></td>
+                    <td className="px-4 py-2">{t.campaign.name}<span className="block text-xs text-muted">{t.batch?.name ?? "No batch"}{t.round === 2 ? " · 2nd round" : ""}</span></td>
+                    <td className="px-4 py-2">{t.assigneeId ? names.get(t.assigneeId) ?? "—" : <span className="text-muted">Unassigned</span>}</td>
+                    <td className="px-4 py-2">{STATUS[t.status] ?? t.status}</td>
+                    <td className="px-4 py-2">{t.outcome ? <Badge tone={outcome(t.outcome)?.reached ? "green" : "neutral"}>{outcome(t.outcome)?.label ?? t.outcome}</Badge> : <span className="text-muted">—</span>}{t.lastCalledAt && <span className="block text-xs text-muted">{format(t.lastCalledAt, "d MMM, h:mm a")}</span>}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{t.attempts}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+          <p className="mt-2 text-xs text-muted">Showing {Math.min(200, total).toLocaleString()} of {total.toLocaleString()}. Download or “Apply to all” covers every matching number.</p>
+          <BulkBar form="bulk-num" action={numbersAction} noun="number(s)" people={agents} ops={ops} />
+        </>
+      )}
+    </>
+  );
+}
+
+/** The action picker for "all matching" (a plain select pair; the value list follows the action). */
+function AllOps({ ops, agents }: { ops: { value: string; label: string; choices?: { id: string; name: string }[]; needsPerson?: boolean }[]; agents: { id: string; name: string }[] }) {
+  return (
+    <>
+      <select name="op" required className="input h-9 w-48" aria-label="Action" defaultValue="">
+        <option value="">Choose action…</option>
+        {ops.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      <select name="value" className="input h-9 w-60" aria-label="Where to / who" defaultValue="">
+        <option value="">Batch / campaign / agent (if needed)…</option>
+        {ops.filter((o) => o.choices).map((o) => <optgroup key={o.value} label={o.label}>{o.choices!.map((c) => <option key={`${o.value}-${c.id}`} value={c.id}>{c.name}</option>)}</optgroup>)}
+        <optgroup label="Give to an agent">{agents.map((a) => <option key={`a-${a.id}`} value={a.id}>{a.name}</option>)}</optgroup>
+      </select>
+    </>
+  );
+}

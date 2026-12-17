@@ -2,7 +2,7 @@
 // the call supervisors when the agent's shift ends).
 import { db } from "./db";
 import { notify } from "./notify";
-import { outcome } from "./calls";
+import { loadOutcomeSettings, outcome } from "./calls";
 
 const PK = 5 * 3_600_000; // Karachi is UTC+5 all year
 /** Karachi calendar day "yyyy-MM-dd" and its start/end as real instants. */
@@ -23,6 +23,7 @@ export type DaySummary = {
 
 /** One agent's calls between two instants, summarised. */
 export async function agentDay(agentId: string, start: Date, end: Date): Promise<DaySummary> {
+  await loadOutcomeSettings();
   const logs = await db.callLog.findMany({ where: { agentId, startedAt: { gte: start, lte: end } }, orderBy: { startedAt: "asc" }, select: { outcome: true, durationSec: true, startedAt: true, campaignId: true, direction: true } });
   const camps = await db.callCampaign.findMany({ where: { id: { in: [...new Set(logs.map((l) => l.campaignId).filter((x): x is string => !!x))] } }, select: { id: true, name: true } });
   const leads = await db.callTarget.count({ where: { assigneeId: agentId, leadId: { not: null }, lastCalledAt: { gte: start, lte: end } } });

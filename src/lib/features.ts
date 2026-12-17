@@ -98,6 +98,8 @@ export const FEATURES = [
   { key: "calls-numberquality", label: "Calls: number quality report", group: "CRM", app: "crm", paths: ["/calls/reports?tab=numbers"], about: "Per campaign: reached, wrong, switched off, no answer, already known, and a grade for the data" },
   { key: "calls-missedcb", label: "Calls: missed call → call back", group: "CRM", app: "crm", paths: [], about: "A missed inbound call puts a call-back task on the right person's list (the lead's agent, the campaign agent, or whoever's phone rang)" },
   { key: "calls-dnc", label: "Calls: do-not-call list", group: "CRM", app: "crm", paths: ["/calls/dnc"], about: "Numbers never to call" },
+  { key: "calls-outcomes", label: "Calls: own result buttons", group: "CRM", app: "crm", paths: ["/calls/outcomes"], about: "Rename, hide, reorder and add the dialer's result buttons" },
+  { key: "calls-numbers", label: "Calls: numbers manager", group: "CRM", app: "crm", paths: ["/calls/numbers"], about: "Find numbers across campaigns; download, move to another batch / campaign / agent, or remove" },
   { key: "calls-phone", label: "Calls: phone system", group: "CRM", app: "crm", paths: ["/calls/phone-system"], about: "Softphone / phone line setup" },
   { key: "crm-dailyreport", label: "Daily leads report", group: "CRM", app: "crm", paths: ["/reports/daily"], about: "Yesterday's leads: received, assignments, contacted, still New Request; copy for WhatsApp, Excel, morning notice" },
   { key: "crm-periodreport", label: "Weekly & monthly report", group: "CRM", app: "crm", paths: ["/reports/weekly"], about: "Week / month vs the one before: conversion, agents compared, sources, trends" },

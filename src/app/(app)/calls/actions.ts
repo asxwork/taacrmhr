@@ -7,7 +7,7 @@ import { requireUser, type SessionUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { parseAmount, phoneKey } from "@/lib/crm-shared";
-import { OUTCOMES, applyCallOrder, convertToLead, importNumbers, isCallSupervisor, isCsrAgent, makeBatches, makeSecondRound, makeSecondRoundForBatch, parseNumbers, recordOutcome, type Outcome } from "@/lib/calls";
+import { isPickableOutcome, outcome, applyCallOrder, convertToLead, importNumbers, isCallSupervisor, isCsrAgent, makeBatches, makeSecondRound, makeSecondRoundForBatch, parseNumbers, recordOutcome, type Outcome } from "@/lib/calls";
 import { linkRecording } from "@/lib/softphone";
 import { str, type FormState } from "@/lib/utils";
 
@@ -148,7 +148,7 @@ export async function logCall(_: FormState, fd: FormData): Promise<FormState> {
   const target = await db.callTarget.findUnique({ where: { id: str(fd, "targetId") } });
   if (!target || (target.assigneeId !== user.id && !manager(user))) return { error: "This number isn't assigned to you." };
   const o = str(fd, "outcome") as Outcome;
-  if (!OUTCOMES.some((x) => x.value === o)) return { error: "Choose what happened." };
+  if (!(await isPickableOutcome(o))) return { error: "Choose what happened." };
   if (o === "interested" && str(fd, "notes").length < 3) return { error: "Write the remarks for an interested client (what they want, budget, area…)." };
   // Pressed twice (slow connection, Ctrl+Enter again): the first save counts, the repeat is ignored.
   if (await db.callLog.findFirst({ where: { targetId: target.id, agentId: user.id, startedAt: { gte: new Date(Date.now() - 30_000) } }, select: { id: true } })) {
@@ -624,7 +624,7 @@ export async function addCallFollowUp(_: FormState, fd: FormData): Promise<FormS
     return { ok: true, message: "Remark added." };
   }
   if (!log.target) return { error: "This call has no number in a campaign, so only a remark can be added." };
-  if (!OUTCOMES.some((x) => x.value === o)) return { error: "Choose what happened." };
+  if (!(await isPickableOutcome(o))) return { error: "Choose what happened." };
   if (o === "interested" && notes.length < 3) return { error: "Write the remarks for an interested client." };
   const callbackAt = str(fd, "callbackAt") ? new Date(`${str(fd, "callbackAt")}+05:00`) : null;
   if (o === "callback" && (!callbackAt || +callbackAt < Date.now() + 60_000)) return { error: "Choose a call-back time in the future." };
@@ -636,7 +636,7 @@ export async function addCallFollowUp(_: FormState, fd: FormData): Promise<FormS
     extra = "error" in lead ? ` (${lead.error})` : lead.merged ? " · added to the existing lead" : " · sent to the CRM";
   }
   refresh(); revalidatePath("/calls/history");
-  return { ok: true, message: `Saved as a new call: ${OUTCOMES.find((x) => x.value === o)?.label}${extra}.` };
+  return { ok: true, message: `Saved as a new call: ${outcome(o)?.label ?? o}${extra}.` };
 }
 
 /**
@@ -685,4 +685,46 @@ export async function endCallingDay(_: FormState, fd: FormData): Promise<FormSta
   await audit(user.id, "update", "callDayNote", null, `Ended calling day: ${line}`);
   revalidatePath("/calls");
   return { ok: true, message: "Day ended. Your manager has been told." };
+}
+
+/** Calls → Manage → Result buttons: the owner's own dialer buttons (names, order, hidden, new ones). */
+export async function saveOutcomeSettings(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!user.isSuperAdmin && !manager(user)) return { error: "Only Super Admin or calling supervisors can change the buttons." };
+  let raw: { order?: unknown; hidden?: unknown; labels?: unknown; custom?: unknown };
+  try { raw = JSON.parse(str(fd, "settings")); } catch { return { error: "Couldn't read the buttons." }; }
+  const { OUTCOMES: BUILT_IN, OUTCOME_SETTINGS_KEY, loadOutcomeSettings } = await import("@/lib/calls");
+  const builtIn = new Set<string>(BUILT_IN.map((o) => o.value));
+  const tones = new Set(["green", "blue", "teal", "amber", "red", "violet", "slate"]);
+  const custom = (Array.isArray(raw.custom) ? raw.custom : []).slice(0, 20).map((c: Record<string, unknown>) => ({
+    value: String(c.value ?? "").replace(/[^a-z0-9_]/g, "").slice(0, 40), label: String(c.label ?? "").trim().slice(0, 40),
+    tone: tones.has(String(c.tone)) ? String(c.tone) : "blue", reached: !!c.reached, after: ["done", "retry", "dnc"].includes(String(c.after)) ? String(c.after) : "done",
+  })).filter((c) => c.value.startsWith("c_") && c.label && !builtIn.has(c.value));
+  const known = new Set([...builtIn, ...custom.map((c) => c.value)]);
+  const labels = Object.fromEntries(Object.entries((raw.labels && typeof raw.labels === "object" ? raw.labels : {}) as Record<string, unknown>).filter(([k, v]) => builtIn.has(k) && String(v).trim()).map(([k, v]) => [k, String(v).trim().slice(0, 40)]));
+  const order = (Array.isArray(raw.order) ? raw.order : []).map(String).filter((v) => known.has(v));
+  const hidden = (Array.isArray(raw.hidden) ? raw.hidden : []).map(String).filter((v) => known.has(v));
+  if (order.filter((v) => !hidden.includes(v)).length < 2) return { error: "Keep at least two buttons on the dialer." };
+  const value = JSON.stringify({ order, hidden, labels, custom });
+  await db.setting.upsert({ where: { key: OUTCOME_SETTINGS_KEY }, update: { value }, create: { key: OUTCOME_SETTINGS_KEY, value } });
+  await loadOutcomeSettings(true);
+  await audit(user.id, "update", "setting", null, `Changed the dialer result buttons (${custom.length} own button(s), ${hidden.length} hidden)`);
+  refresh(); revalidatePath("/calls/outcomes");
+  return { ok: true, message: "Saved. Agents see the new buttons on their next number." };
+}
+
+/** Calls → Numbers: an action on the ticked numbers, or (all=1) on every number matching the filters. */
+export async function numbersAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!user.isSuperAdmin && !manager(user)) return { error: "Only calling supervisors can change numbers." };
+  const { applyToNumbers, pickFilters } = await import("@/lib/call-numbers");
+  const ids = [...new Set(fd.getAll("ids").map(String).filter(Boolean))];
+  const all = str(fd, "all") === "1";
+  if (all && ["delete", "dnc"].includes(str(fd, "op")) && str(fd, "sure") !== "1") return { error: "Tick “I'm sure” to remove or DNC every matching number." };
+  const filters = all ? pickFilters(Object.fromEntries([...fd.entries()].filter(([k]) => k.startsWith("f_")).map(([k, v]) => [k.slice(2), String(v)]))) : undefined;
+  const r = await applyToNumbers(str(fd, "op"), str(fd, "value"), all ? { filters } : { ids }, { id: user.id, name: user.name });
+  if ("error" in r) return { error: r.error };
+  await audit(user.id, "update", "callTarget", null, `Numbers: ${str(fd, "op")} on ${r.n} number(s)${all ? " (all matching a filter)" : ""}`);
+  refresh(); revalidatePath("/calls/numbers"); revalidatePath("/calls/campaigns/[id]", "page");
+  return { ok: true, message: r.message };
 }

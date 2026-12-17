@@ -2,7 +2,7 @@
 // report (totals, day by day, campaigns, outcomes, hours, latest calls). Karachi days.
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
-import { outcome } from "./calls";
+import { loadOutcomeSettings, outcome } from "./calls";
 
 const PK = 5 * 3_600_000;
 const pkDate = (d: Date) => new Date(+d + PK).toISOString().slice(0, 10);
@@ -65,6 +65,7 @@ const SELECT = { agentId: true, outcome: true, durationSec: true, startedAt: tru
 
 /** One line per agent, most calls first, plus the team total. */
 export async function agentsDetailed(from: Date, to: Date, o: Opt = {}) {
+  await loadOutcomeSettings();
   const logs = await db.callLog.findMany({ where: where(from, to, o), select: SELECT });
   const by = new Map<string, Log[]>();
   for (const l of logs) { const a = by.get(l.agentId); if (a) a.push(l); else by.set(l.agentId, [l]); }
@@ -75,6 +76,7 @@ export async function agentsDetailed(from: Date, to: Date, o: Opt = {}) {
 
 /** One person's report for the period. */
 export async function personReport(agentId: string, from: Date, to: Date, o: Opt = {}) {
+  await loadOutcomeSettings();
   const logs = await db.callLog.findMany({ where: where(from, to, { ...o, agentId }), select: SELECT, orderBy: { startedAt: "asc" } });
   const byDay = new Map<string, Log[]>();
   for (const l of logs) { const k = pkDate(l.startedAt); const a = byDay.get(k); if (a) a.push(l); else byDay.set(k, [l]); }
@@ -93,6 +95,7 @@ export async function personReport(agentId: string, from: Date, to: Date, o: Opt
 
 /** Calls per Karachi day in the period (for trend charts); every day in the range, zeros included. */
 export async function dailyTrend(from: Date, to: Date, o: Opt = {}) {
+  await loadOutcomeSettings();
   const logs = await db.callLog.findMany({ where: { ...where(from, to, o), channel: { not: "whatsapp" } }, select: { startedAt: true, outcome: true } });
   const by = new Map<string, { calls: number; reached: number; interested: number }>();
   for (const l of logs) {

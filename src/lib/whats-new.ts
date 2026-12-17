@@ -33,6 +33,18 @@ export const RELEASES: Release[] = [
     title: "Calling reports: pick batches and rounds, clearer reached",
     items: [
       {
+        id: "call-result-buttons", who: "Super Admin, calling supervisors", title: "Make the dialer's result buttons your own",
+        body: "Calls → Manage → Result buttons: rename, hide or reorder the “What happened?” buttons, and add your own (e.g. Meeting fixed) with a colour, whether it counts as reached, and whether the number is finished, comes back / goes to the 2nd round, or is never called again.",
+        href: "/calls/outcomes", show: (c) => c.user.isSuperAdmin || can(c.user, "calls", "edit"),
+        check: ["Result buttons → Add a button “Meeting fixed”, save: it shows on the dialer, in History and Reports.", "Hide Voicemail: it's gone from the dialer; old calls still show it."],
+      },
+      {
+        id: "call-numbers", who: "Super Admin, calling supervisors", title: "Numbers: find, download, move or remove numbers",
+        body: "Calls → Manage → Numbers: filter by campaign, batch (with its 2nd round), agent, status, last result, round or text. Download them as Excel, or move them to another batch, campaign or agent, call again, DNC or remove — ticked ones or all matching.",
+        href: "/calls/numbers", show: (c) => c.user.isSuperAdmin || can(c.user, "calls", "edit"),
+        check: ["Numbers → pick a campaign and “Switched off”: Download gives an Excel of them.", "Move to a batch: they appear in that batch for its agent."],
+      },
+      {
         id: "call-scope-picker", who: "Calling supervisors", title: "Pick several campaigns and batches in calling reports",
         body: "Reports → Agents and each person's report have a Campaigns & batches picker: tick several campaigns or batches, and for each batch choose 1st + 2nd round, 1st round only or 2nd round only.",
         href: "/calls/reports?tab=agents", show: (c) => c.user.isSuperAdmin || can(c.user, "calls"),

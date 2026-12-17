@@ -7,7 +7,7 @@ import { requirePermission, scopeFor } from "@/lib/permissions";
 import { callAgentScope, isCallSupervisor } from "@/lib/calls";
 import { db } from "@/lib/db";
 import { memo } from "@/lib/memo";
-import { OLD_OUTCOMES, OUTCOMES, outcome } from "@/lib/calls";
+import { OLD_OUTCOMES, dialerOutcomes, outcome } from "@/lib/calls";
 import { fmtPhone } from "@/lib/crm-shared";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { AutoFilterForm } from "@/components/auto-filter-form";
@@ -27,6 +27,8 @@ const PAGE = 200;
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ date?: string; from?: string; to?: string; campaign?: string; batch?: string; agent?: string; outcome?: string; q?: string; page?: string }> }) {
   const user = await requirePermission("calls");
   const sp = await searchParams;
+  const allOutcomes = await dialerOutcomes({ withHidden: true });
+  const pickable = allOutcomes.filter((o) => !o.hidden);
   // Everyone (company-wide), a supervisor's team (their "Reports to" chain) or just me.
   const team = user.isSuperAdmin || scopeFor(user, "calls", "view") === "all" ? undefined : isCallSupervisor(user) ? await callAgentScope(user) : [user.id];
   const all = !team || team.length > 1;
@@ -120,7 +122,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         )}
         <select name="outcome" defaultValue={sp.outcome ?? ""} className="input h-9 w-48" aria-label="Result">
           <option value="">All results</option>
-          {[...OUTCOMES, ...OLD_OUTCOMES].map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {[...allOutcomes, ...OLD_OUTCOMES].map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
         <input name="q" defaultValue={q} placeholder="Name, number or remark" className="input h-9 w-52" aria-label="Search" />
         {(sp.campaign || sp.agent || sp.outcome || q || !oneDay || sp.from) && <Link href="/calls/history" className="text-sm text-muted hover:text-ink hover:underline">Clear</Link>}
@@ -171,7 +173,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                   <td className="px-4 py-2"><Badge tone={outcome(l.outcome)?.reached ? "green" : "neutral"}>{outcome(l.outcome)?.label ?? l.outcome}</Badge>{l.channel === "whatsapp" && <span className="ml-1 text-xs text-teal-600">WhatsApp</span>}</td>
                   <td className="px-4 py-2 tabular-nums text-xs">{l.durationSec ? `${Math.floor(l.durationSec / 60)}:${String(l.durationSec % 60).padStart(2, "0")}` : "—"}</td>
                   <td className="max-w-xs px-4 py-2 text-xs text-muted"><span className="line-clamp-3 whitespace-pre-line">{l.notes ?? ""}</span></td>
-                  {canAdd && <td className="px-4 py-2 text-right">{(l.agentId === user.id || all) && <FollowUpForm action={addCallFollowUp} logId={l.id} hasNumber={!!l.targetId} outcomes={OUTCOMES.map((o) => ({ value: o.value, label: o.label }))} />}</td>}
+                  {canAdd && <td className="px-4 py-2 text-right">{(l.agentId === user.id || all) && <FollowUpForm action={addCallFollowUp} logId={l.id} hasNumber={!!l.targetId} outcomes={pickable.map((o) => ({ value: o.value, label: o.label }))} />}</td>}
                 </tr>,
               ])}
             </tbody>

@@ -34,7 +34,44 @@ export const AUTO_OUTCOMES = [
   { value: "inbound_missed", label: "Inbound · missed", tone: "red", reached: false, final: false },
   { value: "manual_call", label: "Keypad call", tone: "blue", reached: true, final: false },
 ] as const;
-export const outcome = (v: string | null | undefined) => OUTCOMES.find((o) => o.value === v) ?? AUTO_OUTCOMES.find((o) => o.value === v) ?? OLD_OUTCOMES.find((o) => o.value === v);
+/**
+ * The dialer's result buttons are the owner's to shape (Calls → Manage → Result buttons): rename or hide the built-in
+ * ones, change their order, and add new ones with a colour, whether they count as reached, and what happens to the
+ * number (finished, comes back / 2nd round, or do not call). Kept in one setting; read through a 30-second cache so
+ * outcome() stays synchronous everywhere.
+ */
+export type OutcomeAfter = "done" | "retry" | "dnc";
+export type CustomOutcome = { value: string; label: string; tone: string; reached: boolean; after: OutcomeAfter };
+export type OutcomeSettings = { labels?: Record<string, string>; hidden?: string[]; order?: string[]; custom?: CustomOutcome[] };
+export type OutcomeDef = { value: string; label: string; tone: string; reached: boolean; final: boolean; after?: OutcomeAfter; custom?: boolean };
+export const OUTCOME_SETTINGS_KEY = "calls.outcomes";
+const outcomeCache = { at: 0, s: {} as OutcomeSettings };
+export async function loadOutcomeSettings(force = false): Promise<OutcomeSettings> {
+  if (force || Date.now() - outcomeCache.at > 30_000) {
+    try { outcomeCache.s = JSON.parse((await db.setting.findUnique({ where: { key: OUTCOME_SETTINGS_KEY } }))?.value || "{}"); } catch { outcomeCache.s = {}; }
+    outcomeCache.at = Date.now();
+  }
+  return outcomeCache.s;
+}
+const customDef = (c: CustomOutcome): OutcomeDef => ({ value: c.value, label: c.label, tone: c.tone, reached: c.reached, final: c.after !== "retry", after: c.after, custom: true });
+export const outcome = (v: string | null | undefined): OutcomeDef | undefined => {
+  const custom = outcomeCache.s.custom?.find((c) => c.value === v);
+  if (custom) return customDef(custom);
+  const base: OutcomeDef | undefined = OUTCOMES.find((o) => o.value === v) ?? AUTO_OUTCOMES.find((o) => o.value === v) ?? OLD_OUTCOMES.find((o) => o.value === v);
+  const label = v ? outcomeCache.s.labels?.[v] : undefined;
+  return base && label ? { ...base, label } : base;
+};
+/** Every result an agent can pick, in the owner's order (hidden ones left out unless asked for). */
+export async function dialerOutcomes(opts: { withHidden?: boolean } = {}): Promise<(OutcomeDef & { hidden: boolean })[]> {
+  const s = await loadOutcomeSettings();
+  const hidden = new Set(s.hidden ?? []);
+  const all: OutcomeDef[] = [...OUTCOMES.map((o) => outcome(o.value)!), ...(s.custom ?? []).map(customDef)];
+  const order = s.order ?? [];
+  const pos = (v: string) => { const i = order.indexOf(v); return i < 0 ? 1000 + all.findIndex((o) => o.value === v) : i; };
+  return all.sort((a, b) => pos(a.value) - pos(b.value)).map((o) => ({ ...o, hidden: hidden.has(o.value) })).filter((o) => opts.withHidden || !o.hidden);
+}
+/** A result an agent may save (built-in or added by the owner, and not hidden). */
+export async function isPickableOutcome(v: string) { return (await dialerOutcomes()).some((o) => o.value === v); }
 
 /** Hours before an unanswered number comes back to the agent. */
 export const RETRY_AFTER_HOURS = 3;
@@ -83,14 +120,15 @@ export async function nextTarget(agentId: string, campaignId?: string | null, op
 }
 
 /** Saves a call (or WhatsApp) result and moves the number on: done, retry later, callback, or do-not-call. */
-export async function recordOutcome(input: { targetId: string; agentId: string; outcome: Outcome; notes?: string | null; callbackAt?: Date | null; durationSec?: number | null; channel?: string; pbxCallId?: string | null }) {
+export async function recordOutcome(input: { targetId: string; agentId: string; outcome: Outcome | string; notes?: string | null; callbackAt?: Date | null; durationSec?: number | null; channel?: string; pbxCallId?: string | null }) {
   const t = await db.callTarget.findUnique({ where: { id: input.targetId }, include: { campaign: true } });
   if (!t) return { error: "Number not found." };
+  await loadOutcomeSettings();
   const o = outcome(input.outcome);
   if (!o) return { error: "Choose an outcome." };
   if (input.outcome === "callback" && !input.callbackAt) return { error: "When should we call back?" };
   const attempts = input.outcome === "whatsapp_sent" ? t.attempts : t.attempts + 1;
-  const dnc = input.outcome === "do_not_call";
+  const dnc = input.outcome === "do_not_call" || o.after === "dnc";
   const status = dnc ? "dnc"
     : input.outcome === "callback" ? "callback"
     : o.final ? "done"
@@ -319,6 +357,8 @@ export async function dialerPeople() {
 
 /** Outcomes that go into the 2nd round when a CSR agent completes their batch (call backs too). */
 export const SECOND_ROUND_OUTCOMES = ["not_answered", "busy", "voicemail", "switched_off", "wrong_number", "callback"];
+/** With the owner's own "comes back" buttons. */
+const secondRoundOutcomes = async () => [...SECOND_ROUND_OUTCOMES, ...((await loadOutcomeSettings()).custom ?? []).filter((c) => c.after === "retry").map((c) => c.value)];
 const ROUND_LABELS: Record<string, string> = { not_answered: "Not answered", busy: "Busy", voicemail: "Voicemail", switched_off: "Switched off", wrong_number: "Wrong number", callback: "Call back" };
 
 /**
@@ -333,7 +373,7 @@ export async function makeSecondRoundForBatch(batchId: string, agentId: string) 
   const b = await db.callBatch.findUnique({ where: { id: batchId }, select: { id: true, name: true, campaignId: true, campaign: { select: { name: true, status: true } } } });
   if (!b) return null;
   const rows = await db.callTarget.findMany({
-    where: { batchId, assigneeId: agentId, round: 1, outcome: { in: SECOND_ROUND_OUTCOMES }, status: { in: ["done", "retry", "callback"] } },
+    where: { batchId, assigneeId: agentId, round: 1, outcome: { in: await secondRoundOutcomes() }, status: { in: ["done", "retry", "callback"] } },
     select: { id: true, outcome: true, notes: true, phoneKey: true },
   });
   const dnc = new Set((await db.dncNumber.findMany({ where: { phoneKey: { in: rows.map((r) => r.phoneKey) } }, select: { phoneKey: true } })).map((d) => d.phoneKey));
@@ -355,7 +395,7 @@ export async function makeSecondRound(campaignId: string, agentId: string) {
   const c = await db.callCampaign.findUnique({ where: { id: campaignId }, select: { id: true, name: true, status: true } });
   if (!c) return null;
   const rows = await db.callTarget.findMany({
-    where: { campaignId, assigneeId: agentId, round: 1, outcome: { in: SECOND_ROUND_OUTCOMES }, status: { in: ["done", "retry", "callback"] } },
+    where: { campaignId, assigneeId: agentId, round: 1, outcome: { in: await secondRoundOutcomes() }, status: { in: ["done", "retry", "callback"] } },
     select: { id: true, outcome: true, notes: true },
   });
   // Numbers on the do-not-call list since don't come back.

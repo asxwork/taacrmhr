@@ -2,7 +2,7 @@
 // answered / call back / voicemail / switched off / wrong numbers. Shown as a page, copied for WhatsApp, sent to
 // supervisors when a round is completed, and downloadable as Excel.
 import { db } from "./db";
-import { OUTCOMES, outcome } from "./calls";
+import { OUTCOMES, loadOutcomeSettings, outcome } from "./calls";
 
 const ORDER = ["interested", "callback", "not_interested", "do_not_call", "not_answered", "busy", "voicemail", "switched_off", "wrong_number", "already_customer", "whatsapp_sent"];
 const rank = (k: string) => { const i = ORDER.indexOf(k); return i < 0 ? 99 : i; };
@@ -49,6 +49,7 @@ export type RoundStats = {
 };
 
 export async function batchReport(batchId: string) {
+  await loadOutcomeSettings();
   const b = await rootBatch(batchId);
   if (!b) return null;
   const r2 = await secondRoundOf(b);

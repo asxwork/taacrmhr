@@ -1,7 +1,7 @@
 // Calls → Targets: each agent's daily goal (an exact number, or a range) for calls made, connected and interested,
 // and how far they are today / on recent days. Karachi days.
 import { db } from "./db";
-import { outcome } from "./calls";
+import { loadOutcomeSettings, outcome } from "./calls";
 import { pkDay } from "./call-daily";
 
 export const GOAL_METRICS = [["calls", "Calls made"], ["connected", "Connected"], ["interested", "Interested"]] as const;
@@ -70,6 +70,7 @@ export async function goalsFor(agentIds: string[]): Promise<Map<string, Goals>> 
 
 /** Calls made, connected and interested per agent per Karachi day, for the days given. */
 export async function dailyCounts(agentIds: string[], days: string[]) {
+  await loadOutcomeSettings();
   if (!agentIds.length || !days.length) return new Map<string, Record<GoalMetric, number>>();
   const from = pkDay(new Date(`${days[days.length - 1]}T12:00:00+05:00`)).start, to = pkDay(new Date(`${days[0]}T12:00:00+05:00`)).end;
   const logs = await db.callLog.findMany({ where: { agentId: { in: agentIds }, startedAt: { gte: from, lte: to } }, select: { agentId: true, startedAt: true, outcome: true, channel: true } });

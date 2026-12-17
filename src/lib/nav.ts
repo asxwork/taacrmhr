@@ -93,6 +93,8 @@ export const APPS: AppDef[] = [
             { href: "/calls/targets", label: "Targets", icon: "target", module: "calls", callSupervisor: true },
             { href: "/calls/reports", label: "Reports", icon: "chart", module: "calls", callSupervisor: true },
             { href: "/calls/quality", label: "Quality", icon: "award", module: "calls" },
+            { href: "/calls/numbers", label: "Numbers", icon: "list", module: "calls", callSupervisor: true },
+            { href: "/calls/outcomes", label: "Result buttons", icon: "settings", module: "calls", callSupervisor: true },
             { href: "/calls/dnc", label: "Do-not-call", icon: "ban", module: "calls", callSupervisor: true },
             { href: "/calls/phone-system", label: "Phone system", icon: "settings", superAdmin: true },
           ], "settings"),
