@@ -59,7 +59,8 @@ export default async function HoldersPage({ searchParams }: { searchParams: Prom
         </Card>
       )}
       {list.length === 0 ? <Card><EmptyState title="No money holders yet" description="Add Bushra (petty cash), Samad (marketing), Mubeen sir (owner), the company bank… or import your Excel sheet." /></Card> : (
-        <div className="space-y-8">{branches.map((br) => { const inBranch = list.filter((a) => (a.branch || HEAD) === br); const total = inBranch.reduce((s, a) => s + a.balance, 0); return (
+        <div className="space-y-8">{branches.map((br) => { const inBranch = list.filter((a) => (a.branch || HEAD) === br); // Cash actually held: petty cash, people and bank accounts with money in them (owner's money put in and card spending are not cash).
+          const total = inBranch.filter((a) => ["petty", "person", "bank"].includes(a.kind) && a.balance > 0).reduce((s, a) => s + a.balance, 0); return (
         <section key={br}>
         <div className="mb-3 flex items-baseline justify-between"><h2 className="font-semibold">{br}</h2><span className="text-sm text-muted">Cash with this office: <b className={cn("tabular-nums", total < 0 ? "text-red-600" : "text-ink")}>{pkr(total)}</b></span></div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
