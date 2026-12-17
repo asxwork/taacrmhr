@@ -14,13 +14,16 @@ type Log = { agentId: string; outcome: string; durationSec: number | null; start
 function sum(ls: Log[]) {
   const calls = ls.filter((l) => l.channel !== "whatsapp");
   const n = (...v: string[]) => ls.filter((l) => v.includes(l.outcome)).length;
-  const reached = calls.filter((l) => outcome(l.outcome)?.reached).length;
+  // Reached = interested, call back, not interested, do not call, WhatsApp sent. Not reached = not answered / busy,
+  // voicemail, switched off, wrong number.
+  const reached = ls.filter((l) => outcome(l.outcome)?.reached).length;
   const timed = calls.filter((l) => (l.durationSec ?? 0) > 0);
   const talk = ls.reduce((s, l) => s + (l.durationSec ?? 0), 0);
   const days = new Set(ls.map((l) => pkDate(l.startedAt))).size;
   const interested = n("interested");
   return {
-    calls: calls.length, whatsapp: ls.length - calls.length, reached, reachPct: calls.length ? Math.round((reached / calls.length) * 100) : 0,
+    calls: calls.length, whatsapp: ls.length - calls.length, reached, reachPct: ls.length ? Math.round((reached / ls.length) * 100) : 0,
+    notReached: n("not_answered", "busy", "voicemail", "switched_off", "wrong_number"),
     interested, interestedPct: reached ? Math.round((interested / reached) * 100) : 0,
     callbacks: n("callback"), notInterested: n("not_interested", "do_not_call"), notAnswered: n("not_answered", "busy"), voicemail: n("voicemail"),
     switchedOff: n("switched_off"), wrong: n("wrong_number"), duplicate: n("already_customer"), inbound: n("inbound_answered", "inbound_missed"),
@@ -30,13 +33,38 @@ function sum(ls: Log[]) {
 }
 export type CallNumbers = ReturnType<typeof sum>;
 
-const where = (from: Date, to: Date, o: { agentId?: string; agentIds?: string[]; campaignId?: string }): Prisma.CallLogWhereInput => ({
+type Opt = { agentId?: string; agentIds?: string[]; campaignId?: string; /** Campaigns / batches picked (see scopeFilter). */ extra?: Prisma.CallLogWhereInput | null };
+const where = (from: Date, to: Date, o: Opt): Prisma.CallLogWhereInput => ({
   startedAt: { gte: from, lt: to }, ...(o.agentId ? { agentId: o.agentId } : o.agentIds ? { agentId: { in: o.agentIds } } : {}), ...(o.campaignId ? { campaignId: o.campaignId } : {}),
+  ...(o.extra ? { AND: [o.extra] } : {}),
 });
+
+/**
+ * Several campaigns and batches at once. Values: "c:<campaign>", "b:<batch>" (the batch with its 2nd round),
+ * "b1:<batch>" (1st round only), "b2:<batch>" (its 2nd round only). Numbers that went to the 2nd round move to the
+ * 2nd-round batch, so a batch's calls are its own numbers plus its 2nd round's; the round is told apart by the time
+ * the 2nd round started.
+ */
+export async function scopeFilter(values: string[]): Promise<Prisma.CallLogWhereInput | null> {
+  const parsed = values.map((v) => v.split(":") as [string, string]).filter(([k, id]) => id && ["c", "b", "b1", "b2"].includes(k));
+  if (!parsed.length) return null;
+  const batchIds = parsed.filter(([k]) => k !== "c").map(([, id]) => id);
+  const kids = batchIds.length ? await db.callBatch.findMany({ where: { parentId: { in: batchIds } }, select: { id: true, parentId: true, createdAt: true } }) : [];
+  const or: Prisma.CallLogWhereInput[] = [];
+  for (const [k, id] of parsed) {
+    if (k === "c") { or.push({ campaignId: id }); continue; }
+    const kid = kids.find((x) => x.parentId === id);
+    const both = { target: { batchId: { in: [id, ...(kid ? [kid.id] : [])] } } };
+    if (k === "b") or.push(both);
+    else if (k === "b1") or.push(kid ? { ...both, startedAt: { lt: kid.createdAt } } : both);
+    else if (kid) or.push({ target: { batchId: kid.id }, startedAt: { gte: kid.createdAt } });
+  }
+  return or.length ? { OR: or } : { id: "none" };
+}
 const SELECT = { agentId: true, outcome: true, durationSec: true, startedAt: true, channel: true, campaignId: true } as const;
 
 /** One line per agent, most calls first, plus the team total. */
-export async function agentsDetailed(from: Date, to: Date, o: { campaignId?: string; agentIds?: string[] } = {}) {
+export async function agentsDetailed(from: Date, to: Date, o: Opt = {}) {
   const logs = await db.callLog.findMany({ where: where(from, to, o), select: SELECT });
   const by = new Map<string, Log[]>();
   for (const l of logs) { const a = by.get(l.agentId); if (a) a.push(l); else by.set(l.agentId, [l]); }
@@ -46,7 +74,7 @@ export async function agentsDetailed(from: Date, to: Date, o: { campaignId?: str
 }
 
 /** One person's report for the period. */
-export async function personReport(agentId: string, from: Date, to: Date, o: { campaignId?: string } = {}) {
+export async function personReport(agentId: string, from: Date, to: Date, o: Opt = {}) {
   const logs = await db.callLog.findMany({ where: where(from, to, { ...o, agentId }), select: SELECT, orderBy: { startedAt: "asc" } });
   const byDay = new Map<string, Log[]>();
   for (const l of logs) { const k = pkDate(l.startedAt); const a = byDay.get(k); if (a) a.push(l); else byDay.set(k, [l]); }
@@ -64,7 +92,7 @@ export async function personReport(agentId: string, from: Date, to: Date, o: { c
 }
 
 /** Calls per Karachi day in the period (for trend charts); every day in the range, zeros included. */
-export async function dailyTrend(from: Date, to: Date, o: { agentId?: string; agentIds?: string[]; campaignId?: string } = {}) {
+export async function dailyTrend(from: Date, to: Date, o: Opt = {}) {
   const logs = await db.callLog.findMany({ where: { ...where(from, to, o), channel: { not: "whatsapp" } }, select: { startedAt: true, outcome: true } });
   const by = new Map<string, { calls: number; reached: number; interested: number }>();
   for (const l of logs) {

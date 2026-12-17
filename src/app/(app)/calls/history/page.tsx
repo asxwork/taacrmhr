@@ -138,7 +138,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
           ["Reached", `${totalAll ? Math.round((reached / totalAll) * 100) : 0}%`, `${reached.toLocaleString()} answered`, "text-emerald-700"],
           ["Interested", cnt("interested").toLocaleString(), totalAll ? `${((cnt("interested") / totalAll) * 100).toFixed(1)}% of calls` : "—", "text-emerald-700"],
           ["Call backs", cnt("callback").toLocaleString(), "asked to call again", "text-sky-700"],
-          ["Not reached", cnt("not_answered", "busy", "voicemail", "switched_off").toLocaleString(), "no answer · voicemail · off", "text-amber-700"],
+          ["Not reached", cnt("not_answered", "busy", "voicemail", "switched_off", "wrong_number").toLocaleString(), "no answer · busy · voicemail · off · wrong", "text-amber-700"],
           ["Talk time", talkMin >= 120 ? `${(talkMin / 60).toFixed(1)} h` : `${talkMin} min`, all ? `${agentCount} agent(s)` : "your calls", ""],
         ] as const).map(([l, v, sub, t]) => <Card key={l} className="p-4"><p className="text-xs text-muted">{l}</p><p className={cn("mt-1 text-2xl font-semibold tabular-nums", t)}>{v}</p><p className="truncate text-xs text-muted">{sub}</p></Card>)}
       </div>

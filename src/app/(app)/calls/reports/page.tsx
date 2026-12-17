@@ -6,7 +6,8 @@ import { requirePermission } from "@/lib/permissions";
 import { callAgentScope, isCallSupervisor } from "@/lib/calls";
 import { db } from "@/lib/db";
 import { agentStats, campaignStats, hourStats, outcomeStats } from "@/lib/call-reports";
-import { agentsDetailed, dailyTrend, type CallNumbers } from "@/lib/call-agent-report";
+import { agentsDetailed, dailyTrend, scopeFilter, type CallNumbers } from "@/lib/call-agent-report";
+import { ScopePicker } from "@/components/calls/scope-picker";
 import { callReportText, callTotalsText, pkDay, type DaySummary } from "@/lib/call-daily";
 import { CopyText } from "@/components/calls/copy-text";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
@@ -22,7 +23,7 @@ export const metadata = { title: "Call Reports" };
 const mmss = (s: number) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "—");
 
 /** Calls → Reports: the period overview (agents, hours, outcomes, campaigns) and the end-of-shift daily reports. */
-export default async function CallReports({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; tab?: string; agent?: string; campaign?: string }> }) {
+export default async function CallReports({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; tab?: string; agent?: string; campaign?: string; sel?: string }> }) {
   const viewer = await requirePermission("calls");
   const sp = await searchParams;
   const tab = sp.tab === "daily" ? "daily" : sp.tab === "agents" ? "agents" : sp.tab === "numbers" ? "numbers" : "overview";
@@ -38,6 +39,11 @@ export default async function CallReports({ searchParams }: { searchParams: Prom
   const end = new Date(to.getTime() + 86_400_000);
   const range = { from: format(from, "yyyy-MM-dd"), to: format(to, "yyyy-MM-dd") };
   const campaignOptions = tab === "agents" ? await db.callCampaign.findMany({ orderBy: { createdAt: "desc" }, take: 200, select: { id: true, name: true } }) : [];
+  // Campaigns and their batches for the picker (2nd rounds go with their batch).
+  const pickBatches = tab === "agents" ? await db.callBatch.findMany({ where: { campaignId: { in: campaignOptions.map((c) => c.id) } }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, campaignId: true, parentId: true } }) : [];
+  const hasKid = new Set(pickBatches.map((b) => b.parentId).filter(Boolean));
+  const pickerCamps = campaignOptions.map((c) => ({ id: c.id, name: c.name, batches: pickBatches.filter((b) => b.campaignId === c.id && !b.parentId && !b.name.startsWith("2nd round")).map((b) => ({ id: b.id, name: b.name, hasRound2: hasKid.has(b.id) })) }));
+  const sel = (sp.sel ?? "").split(",").filter(Boolean).slice(0, 60);
   const recentCallers = (await db.callLog.groupBy({ by: ["agentId"], where: { startedAt: { gte: new Date(Date.now() - 90 * 86_400_000) }, ...(only ? { agentId: { in: only } } : {}) } })).map((g) => g.agentId);
   const pickAgents = await db.user.findMany({ where: { id: { in: recentCallers } }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   const tabLink = (t: string) => `/calls/reports?tab=${t}&from=${range.from}&to=${range.to}`;
@@ -50,13 +56,9 @@ export default async function CallReports({ searchParams }: { searchParams: Prom
             <input type="hidden" name="tab" value={tab} />
             <input type="date" name="from" defaultValue={range.from} className="input h-9 min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="From" />
             <input type="date" name="to" defaultValue={range.to} className="input h-9 min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="To" />
-            {tab === "agents" && (
-              <select name="campaign" defaultValue={sp.campaign ?? ""} className="input h-9 min-w-0 flex-1 sm:w-52 sm:flex-none" aria-label="Campaign">
-                <option value="">All campaigns</option>
-                {campaignOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            )}
+            {tab === "agents" && sp.sel && <input type="hidden" name="sel" value={sp.sel} />}
           </AutoFilterForm>
+          {tab === "agents" && <ScopePicker campaigns={pickerCamps} selected={sp.campaign && !sel.length ? [`c:${sp.campaign}`] : sel} />}
           {tab === "overview" && <a href={`/api/calls/export?from=${range.from}&to=${range.to}`} className="inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm hover:bg-surface"><Download className="size-4" /> CSV</a>}
         </div>
       } />
@@ -137,15 +139,15 @@ export default async function CallReports({ searchParams }: { searchParams: Prom
   }
 
   if (tab === "agents") {
-    const campaignId = sp.campaign && campaignOptions.some((c) => c.id === sp.campaign) ? sp.campaign : undefined;
-    const { rows, total } = await agentsDetailed(from, end, { campaignId, agentIds: only });
-    const person = (id: string) => `/calls/reports/agent/${id}?from=${range.from}&to=${range.to}${campaignId ? `&campaign=${campaignId}` : ""}`;
+    const campaignId = !sel.length && sp.campaign && campaignOptions.some((c) => c.id === sp.campaign) ? sp.campaign : undefined;
+    const { rows, total } = await agentsDetailed(from, end, { campaignId, agentIds: only, extra: await scopeFilter(sel) });
+    const person = (id: string) => `/calls/reports/agent/${id}?from=${range.from}&to=${range.to}${campaignId ? `&campaign=${campaignId}` : ""}${sel.length ? `&sel=${encodeURIComponent(sel.join(","))}` : ""}`;
     const cells = (r: CallNumbers) => [r.calls, r.perDay, r.days, `${r.reached} · ${r.reachPct}%`, `${r.interested} · ${r.interestedPct}%`, r.callbacks, r.notAnswered + r.voicemail, r.switchedOff, r.wrong, r.notInterested, r.duplicate, r.whatsapp, `${r.talkMin} min`, mmss(r.avgSec)];
     const head = ["Agent", "Calls", "Per day", "Days", "Connected", "Interested", "Callbacks", "No answer", "Switched off", "Wrong", "Not interested", "Duplicate", "WhatsApp", "Talk", "Avg call"];
     return (
       <>
         {header}
-        <p className="mb-3 text-sm text-muted">Every agent&apos;s calls in the period{campaignId ? " for this campaign" : ""}. Interested % is of connected calls. Click a name for their person-by-person report (every day, campaigns, hours, latest calls).</p>
+        <p className="mb-3 text-sm text-muted">Every agent&apos;s calls in the period{campaignId ? " for this campaign" : sel.length ? " for the campaigns / batches picked" : ""}. Interested % is of connected calls. Click a name for their person-by-person report (every day, campaigns, hours, latest calls).</p>
         <Card className="overflow-x-auto">
           {!rows.length ? <EmptyState title="No calls in this period" /> : (
             <table className="w-full min-w-[1200px] text-sm">

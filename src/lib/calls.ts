@@ -21,7 +21,7 @@ export const OUTCOMES = [
   { value: "switched_off", label: "Switched off", tone: "amber", reached: false, final: false },
   { value: "wrong_number", label: "Wrong number", tone: "red", reached: false, final: true },
   { value: "already_customer", label: "Duplicate number", tone: "violet", reached: false, final: true },
-  { value: "whatsapp_sent", label: "WhatsApp sent", tone: "teal", reached: false, final: false },
+  { value: "whatsapp_sent", label: "WhatsApp sent", tone: "teal", reached: true, final: false }, // they were reached on WhatsApp
 ] as const;
 /** Choices no longer offered, still named in History and Reports for calls logged with them. */
 export const OLD_OUTCOMES = [

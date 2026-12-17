@@ -28,6 +28,25 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-17",
+    date: "2026-12-17",
+    title: "Calling reports: pick batches and rounds, clearer reached",
+    items: [
+      {
+        id: "call-scope-picker", who: "Calling supervisors", title: "Pick several campaigns and batches in calling reports",
+        body: "Reports → Agents and each person's report have a Campaigns & batches picker: tick several campaigns or batches, and for each batch choose 1st + 2nd round, 1st round only or 2nd round only.",
+        href: "/calls/reports?tab=agents", show: (c) => c.user.isSuperAdmin || can(c.user, "calls"),
+        check: ["Calls → Reports → Agents → Campaigns & batches: tick Batch 4 with 2nd round only; the numbers change to that round."],
+      },
+      {
+        id: "call-reached-rule", who: "Calling team", title: "Reached and Not reached counted the same everywhere",
+        body: "Reached = interested, call back, not interested, do not call and WhatsApp sent. Not reached = not answered / busy, voicemail, switched off and wrong number.",
+        href: "/calls/history",
+        check: ["Calls → History: Reached + Not reached + duplicates = all calls."],
+      },
+    ],
+  },
+  {
     id: "2026-12-16c",
     date: "2026-12-16",
     title: "Daily report for your role, to-do list and email",

@@ -86,7 +86,7 @@ export async function dayTimeline(userId: string, date: string) {
     }
   }
   const withGaps = [...items, ...gaps].sort((a, b) => +a.at - +b.at);
-  const reached = calls.filter((c) => c.channel !== "whatsapp" && outcome(c.outcome)?.reached).length;
+  const reached = calls.filter((c) => outcome(c.outcome)?.reached).length;
   const first = items[0]?.at ?? null, last = items.at(-1)?.at ?? null;
   const totals = {
     checkIn: punches[0]?.at ?? null, checkOut: punches.length > 1 ? punches.at(-1)!.at : null,

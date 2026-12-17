@@ -78,7 +78,7 @@ export async function dailyCounts(agentIds: string[], days: string[]) {
     const key = `${l.agentId}|${pkDay(l.startedAt).date}`;
     const c = out.get(key) ?? { calls: 0, connected: 0, interested: 0 };
     if (l.channel !== "whatsapp") c.calls++;
-    if (l.channel !== "whatsapp" && outcome(l.outcome)?.reached) c.connected++;
+    if (outcome(l.outcome)?.reached) c.connected++;
     if (l.outcome === "interested") c.interested++;
     out.set(key, c);
   }

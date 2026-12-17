@@ -14,12 +14,12 @@ export async function agentStats(from: Date, to: Date, agentId?: Agents) {
   for (const l of logs) by.set(l.agentId, [...(by.get(l.agentId) ?? []), l]);
   return [...by.entries()].map(([id, ls]) => {
     const calls = ls.filter((l) => l.channel !== "whatsapp");
-    const reached = calls.filter((l) => outcome(l.outcome)?.reached).length;
+    const reached = ls.filter((l) => outcome(l.outcome)?.reached).length; // WhatsApp sent counts as reached
     return {
       id, name: users.get(id) ?? "—", calls: calls.length, whatsapp: ls.length - calls.length, reached,
       interested: ls.filter((l) => l.outcome === "interested").length, callbacks: ls.filter((l) => l.outcome === "callback").length,
       talkMin: Math.round(ls.reduce((s, l) => s + (l.durationSec ?? 0), 0) / 60), last: ls.reduce<Date | null>((m, l) => (!m || l.startedAt > m ? l.startedAt : m), null),
-      reachRate: calls.length ? Math.round((reached / calls.length) * 100) : 0,
+      reachRate: ls.length ? Math.round((reached / ls.length) * 100) : 0,
       avgSec: (() => { const t = calls.filter((l) => (l.durationSec ?? 0) > 0); return t.length ? Math.round(t.reduce((s, l) => s + (l.durationSec ?? 0), 0) / t.length) : 0; })(),
     };
   }).sort((a, b) => b.calls - a.calls);

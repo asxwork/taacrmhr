@@ -5,7 +5,8 @@ import { Download, History } from "lucide-react";
 import { requirePermission } from "@/lib/permissions";
 import { callAgentScope, isCallSupervisor, outcome } from "@/lib/calls";
 import { db } from "@/lib/db";
-import { agentsDetailed, dailyTrend, personReport } from "@/lib/call-agent-report";
+import { agentsDetailed, dailyTrend, personReport, scopeFilter } from "@/lib/call-agent-report";
+import { ScopePicker } from "@/components/calls/scope-picker";
 import { fmtPhone } from "@/lib/crm-shared";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { DrillTiles } from "@/components/drill-tiles";
@@ -17,7 +18,7 @@ export const metadata = { title: "Agent calling report" };
 const mmss = (s: number) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "—");
 
 /** Calls → Reports → one agent: totals, every day, campaigns, outcomes, hours and the latest calls. Supervisors see anyone; agents themselves. */
-export default async function AgentReport({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; to?: string; campaign?: string }> }) {
+export default async function AgentReport({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; to?: string; campaign?: string; sel?: string }> }) {
   const viewer = await requirePermission("calls");
   const { id } = await params;
   const supervisor = isCallSupervisor(viewer);
@@ -33,8 +34,14 @@ export default async function AgentReport({ params, searchParams }: { params: Pr
   const range = { from: format(from, "yyyy-MM-dd"), to: format(to, "yyyy-MM-dd") };
   const usedIds = (await db.callLog.groupBy({ by: ["campaignId"], where: { agentId: id } })).map((g) => g.campaignId).filter((x): x is string => !!x);
   const campaignList = await db.callCampaign.findMany({ where: { id: { in: usedIds } }, orderBy: { createdAt: "desc" }, select: { id: true, name: true } });
-  const campaignId = sp.campaign && campaignList.some((c) => c.id === sp.campaign) ? sp.campaign : undefined;
-  const [r, trend, team] = await Promise.all([personReport(id, from, end, { campaignId }), dailyTrend(from, end, { agentId: id, campaignId }), agentsDetailed(from, end, { campaignId, agentIds: scope })]);
+  // Several campaigns / batches (with or without their 2nd round); the old one-campaign link still works.
+  const sel = (sp.sel ?? "").split(",").filter(Boolean).slice(0, 60);
+  const campaignId = !sel.length && sp.campaign && campaignList.some((c) => c.id === sp.campaign) ? sp.campaign : undefined;
+  const extra = await scopeFilter(sel);
+  const batchRows = await db.callBatch.findMany({ where: { campaignId: { in: campaignList.map((c) => c.id) }, parentId: null, NOT: { name: { startsWith: "2nd round" } }, OR: [{ assigneeId: id }, { targets: { some: { logs: { some: { agentId: id } } } } }] }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, campaignId: true } }).catch(() => []);
+  const withRound2 = new Set((await db.callBatch.findMany({ where: { parentId: { in: batchRows.map((b) => b.id) } }, select: { parentId: true } })).map((b) => b.parentId));
+  const pickerCamps = campaignList.map((c) => ({ id: c.id, name: c.name, batches: batchRows.filter((b) => b.campaignId === c.id).map((b) => ({ id: b.id, name: b.name, hasRound2: withRound2.has(b.id) })) }));
+  const [r, trend, team] = await Promise.all([personReport(id, from, end, { campaignId, extra }), dailyTrend(from, end, { agentId: id, campaignId, extra }), agentsDetailed(from, end, { campaignId, agentIds: scope, extra })]);
   // How this agent compares with the average agent in the same view (their team, or everyone).
   const others = team.rows.length || 1;
   const avg = { calls: Math.round(team.total.calls / others), perDay: Math.round(team.rows.reduce((s, x) => s + x.perDay, 0) / others), reachPct: team.total.reachPct, interested: Math.round(team.total.interested / others), talkMin: Math.round(team.total.talkMin / others) };
@@ -44,17 +51,15 @@ export default async function AgentReport({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <PageHeader eyebrow={supervisor ? "Calling report · person by person" : "My calling report"} title={agent.name} description={`${format(from, "d MMM yyyy")} – ${format(to, "d MMM yyyy")}${campaignId ? ` · ${campaignList.find((c) => c.id === campaignId)?.name}` : ""}`}
+      <PageHeader eyebrow={supervisor ? "Calling report · person by person" : "My calling report"} title={agent.name} description={`${format(from, "d MMM yyyy")} – ${format(to, "d MMM yyyy")}${campaignId ? ` · ${campaignList.find((c) => c.id === campaignId)?.name}` : sel.length ? ` · ${sel.length} campaign(s) / batch(es) picked` : ""}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <AutoFilterForm className="flex flex-wrap gap-2">
               <input type="date" name="from" defaultValue={range.from} className="input h-9 w-40" aria-label="From" />
               <input type="date" name="to" defaultValue={range.to} className="input h-9 w-40" aria-label="To" />
-              <select name="campaign" defaultValue={campaignId ?? ""} className="input h-9 w-52" aria-label="Campaign">
-                <option value="">All campaigns</option>
-                {campaignList.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+              {sp.sel && <input type="hidden" name="sel" value={sp.sel} />}
             </AutoFilterForm>
+            <ScopePicker campaigns={pickerCamps} selected={campaignId ? [`c:${campaignId}`] : sel} />
             <Link href={`/calls/history?${qs({ agent: id })}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm hover:bg-canvas"><History className="size-4" /> Every call</Link>
             <a href={`/api/export/calls?${qs({ agent: id })}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm hover:bg-canvas"><Download className="size-4" /> Excel</a>
           </div>
@@ -65,7 +70,7 @@ export default async function AgentReport({ params, searchParams }: { params: Pr
         { key: "r", label: "Connected", tone: "green", value: t.reached, sub: `${t.reachPct}% of calls` },
         { key: "i", label: "Interested", tone: "gold", value: t.interested, sub: `${t.interestedPct}% of connected` },
         { key: "cb", label: "Callbacks", tone: "sky", value: t.callbacks },
-        { key: "na", label: "No answer", tone: "amber", value: t.notAnswered + t.voicemail + t.switchedOff, sub: `${t.switchedOff} switched off` },
+        { key: "na", label: "Not reached", tone: "amber", value: t.notReached, sub: `${t.switchedOff} off · ${t.wrong} wrong · ${t.notAnswered + t.voicemail} no answer` },
         { key: "tk", label: "Talk time", tone: "slate", value: `${t.talkMin} min`, sub: `avg call ${mmss(t.avgSec)}` },
       ]} />
       {t.calls + t.whatsapp === 0 ? <Card><EmptyState title="No calls in this period" description="Change the dates or the campaign." /></Card> : (
