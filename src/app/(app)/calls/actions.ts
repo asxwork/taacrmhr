@@ -258,7 +258,7 @@ export async function keepCallFile(fd: FormData) {
 
 type CallRow = { phone: string; name: string | null; extra: Record<string, string> | null };
 /** One part of an import. `last`: the final part (the call order is applied once, hidden columns are saved). */
-export async function importCallRows(input: { campaignId: string; rows: CallRow[]; last: boolean; keep: string[]; total: number; again?: boolean }): Promise<{ error?: string; added?: number; again?: number; duplicates?: number; dnc?: number }> {
+export async function importCallRows(input: { campaignId: string; rows: CallRow[]; last: boolean; keep: string[]; total: number; again?: boolean; keepRepeats?: boolean }): Promise<{ error?: string; added?: number; again?: number; duplicates?: number; dnc?: number }> {
   const user = await requireUser();
   if (!manager(user)) return { error: "Only calling supervisors can add numbers." };
   const camp = await db.callCampaign.findUnique({ where: { id: input.campaignId }, select: { id: true, callOrder: true, hiddenFields: true } });
@@ -273,7 +273,7 @@ export async function importCallRows(input: { campaignId: string; rows: CallRow[
     .filter((r) => (phoneKey(r.phone) ?? "").length >= 7);
   let res = { added: 0, again: 0, duplicates: 0, dnc: 0 };
   try {
-    if (rows.length) res = await importNumbers(camp.id, rows, { order: false, again: input.again !== false });
+    if (rows.length) res = await importNumbers(camp.id, rows, { order: false, again: input.again !== false, keepRepeats: !!input.keepRepeats });
     if (input.last) {
       if (camp.callOrder !== "top") await applyCallOrder(camp.id);
       const keep = (input.keep ?? []).map((k) => String(k).slice(0, 60)).filter(Boolean);

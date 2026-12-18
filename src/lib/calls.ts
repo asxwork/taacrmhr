@@ -192,7 +192,7 @@ export function parseNumbers(text: string) {
 }
 
 /** Adds numbers to a campaign, skipping duplicates within the campaign and the do-not-call list. */
-export async function importNumbers(campaignId: string, rows: ReturnType<typeof parseNumbers>, opts: { order?: boolean; /** Numbers already in the campaign come back fresh (not called yet, unassigned) instead of being skipped — except ones an agent still has to call. */ again?: boolean } = {}) {
+export async function importNumbers(campaignId: string, rows: ReturnType<typeof parseNumbers>, opts: { order?: boolean; /** Numbers already in the campaign come back fresh (not called yet, unassigned) instead of being skipped — except ones an agent still has to call. */ again?: boolean; /** Import every row, even the same number and name again (no repeat check). */ keepRepeats?: boolean } = {}) {
   const keys = rows.map((r) => phoneKey(r.phone)!);
   let again = 0;
   if (opts.again) {
@@ -220,7 +220,8 @@ export async function importNumbers(campaignId: string, rows: ReturnType<typeof 
   const data = rows.flatMap((r) => {
     const key = phoneKey(r.phone)!;
     const id = who(key, r.name);
-    if (blocked.has(key) || skip.has(id) || seen.has(id) || (!r.name && (unnamed.has(key) || seen.has(who(key, null))))) return [];
+    if (blocked.has(key)) return [];
+    if (!opts.keepRepeats && (skip.has(id) || seen.has(id) || (!r.name && (unnamed.has(key) || seen.has(who(key, null)))))) return [];
     seen.add(id);
     row++;
     return [{ campaignId, phone: r.phone, phoneKey: key, name: r.name, extra: r.extra ? JSON.stringify(r.extra) : null, rowNo: row, position: row, bestHour: known.get(key) ?? null }];

@@ -29,6 +29,8 @@ export function ImportNumbers({ campaignId, check: doCheck = true }: { campaignI
   const [skipOther, setSkipOther] = useState(false);
   // Numbers already in this campaign: add them again for calling (fresh) instead of skipping.
   const [again, setAgain] = useState(true);
+  // Repeated rows (same number and name): skip them, or import every row.
+  const [skipRepeats, setSkipRepeats] = useState(true);
   const [skipWrong, setSkipWrong] = useState(true);
   const [skipLeads, setSkipLeads] = useState(false);
   const id = preview?.id;
@@ -96,8 +98,8 @@ export function ImportNumbers({ campaignId, check: doCheck = true }: { campaignI
         setProgress(`${Math.min(i + PART, rows.length).toLocaleString()} of ${rows.length.toLocaleString()}…`);
         const last = i + PART >= rows.length;
         // One retry per part: a part that failed because the server was busy usually goes through the second time.
-        let r = await importCallRows({ campaignId, rows: rows.slice(i, i + PART), last, keep, total: rows.length, again }).catch(() => null);
-        if (!r) { await new Promise((ok) => setTimeout(ok, 3000)); r = await importCallRows({ campaignId, rows: rows.slice(i, i + PART), last, keep, total: rows.length, again }).catch(() => null); }
+        let r = await importCallRows({ campaignId, rows: rows.slice(i, i + PART), last, keep, total: rows.length, again, keepRepeats: !skipRepeats }).catch(() => null);
+        if (!r) { await new Promise((ok) => setTimeout(ok, 3000)); r = await importCallRows({ campaignId, rows: rows.slice(i, i + PART), last, keep, total: rows.length, again, keepRepeats: !skipRepeats }).catch(() => null); }
         if (!r || r.error) { setDone({ error: `${r?.error ?? "The server didn't answer."}${added ? ` ${added.toLocaleString()} number(s) were added before this; importing the same file again skips them.` : ""}` }); return; }
         added += r.added ?? 0; duplicates += r.duplicates ?? 0; dnc += r.dnc ?? 0;
       }
@@ -145,12 +147,13 @@ export function ImportNumbers({ campaignId, check: doCheck = true }: { campaignI
             <p className="font-medium">Number check</p>
             <ul className="space-y-0.5 text-xs">
               {check.noPhone > 0 && <li>⚪ {check.noPhone.toLocaleString()} row(s) have no phone number: skipped.</li>}
-              {check.fileDup > 0 && <li>⚪ {check.fileDup.toLocaleString()} exact repeat(s) in this file (same number and name): added once.</li>}
+              {check.fileDup > 0 && <li>⚪ {check.fileDup.toLocaleString()} repeated row(s) in this file (same number and name): {skipRepeats ? "added once" : "every row imported"}.</li>}
               {check.shared > 0 && <li>🔵 {check.shared.toLocaleString()} people share a number with someone else (e.g. an office line): each person is added separately.</li>}
               {check.inCampaign.size > 0 && <li>⚪ {check.inCampaign.size.toLocaleString()} already in this campaign: {again ? "added again, fresh to call (except ones an agent still has to call)" : "skipped"}.</li>}
-              {check.dnc.size > 0 && <li>🔴 {check.dnc.size.toLocaleString()} on the do-not-call list: skipped.</li>}
+              {check.dnc.size > 0 && <li>🔴 {check.dnc.size.toLocaleString()} on the do-not-call list: skipped (deleting a number doesn&apos;t take it off the list — remove it under Calls → Do-not-call to call it again).</li>}
               {check.invalid.size === 0 && check.otherCalled.size === 0 && check.leads.size === 0 && check.inCampaign.size === 0 && check.dnc.size === 0 && <li>✅ All numbers look fine.</li>}
             </ul>
+            {check.fileDup > 0 && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={skipRepeats} onChange={(e) => setSkipRepeats(e.target.checked)} /> Skip the {check.fileDup.toLocaleString()} repeated row(s) (untick to import every row)</label>}
             {check.inCampaign.size > 0 && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} /> Add the {check.inCampaign.size.toLocaleString()} number(s) already in this campaign again (call them fresh)</label>}
             {check.invalid.size > 0 && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={skipWrong} onChange={(e) => setSkipWrong(e.target.checked)} /> Skip {check.invalid.size.toLocaleString()} number(s) that look wrong (too short, too long or 0000…)</label>}
             {check.otherCalled.size > 0 && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={skipOther} onChange={(e) => setSkipOther(e.target.checked)} /> Skip {check.otherCalled.size.toLocaleString()} number(s) already called in another campaign</label>}
