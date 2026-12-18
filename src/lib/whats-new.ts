@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Finance: who can use what, personal without category, date on Add expense",
     items: [
       {
+        id: "fin-import-dates", who: "Finance, Super Admin", title: "Expense import reads typed dates and says why rows were skipped", feature: "fin-import",
+        body: "Finance → Import now reads dates typed as text (22/12/2026, 22-Dec-2026, 22 December 2026) as well as real Excel dates. When nothing is added, it tells you per sheet how many rows it found, the latest date, how many were before your start day, and any row whose date it can't read.",
+        href: "/finance/import", show: (c) => c.user.isSuperAdmin || can(c.user, "finance.import", "import"),
+        check: ["Upload the expense workbook with Sir Personal ticked → Preview: the December rows are listed.", "If nothing is listed, the message names the sheet, its latest date and the row with an unreadable date."],
+      },
+      {
         id: "calls-numbers-quick", who: "Calls managers, Super Admin", title: "Download or move unassigned numbers in one click", feature: "calls-numbers",
         body: "A campaign's page now has Download and “Move to another campaign…” next to the unassigned count, plus “Download all numbers”. Calls → Numbers has quick buttons: Every number (all campaigns) and Unassigned (all campaigns).",
         href: "/calls/numbers?agent=none", show: (c) => c.user.isSuperAdmin || can(c.user, "calls", "edit"),

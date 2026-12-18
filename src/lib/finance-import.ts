@@ -29,9 +29,27 @@ const cellText = (v: ExcelJS.CellValue): string => {
   return String(v);
 };
 const cellNum = (v: ExcelJS.CellValue) => { const n = typeof v === "number" ? v : typeof v === "object" && v && "result" in v ? Number(v.result) : Number(cellText(v).replace(/,/g, "")); return Number.isFinite(n) ? n : 0; };
-const cellDate = (v: ExcelJS.CellValue) => (v instanceof Date ? v : typeof v === "object" && v && "result" in v && v.result instanceof Date ? v.result : null);
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/** A date from a cell: a real Excel date, an Excel day number, or typed text (22/12/2026, 22-12-26, 22-Dec-2026, 22 December 2026, 2026-12-22). */
+const cellDate = (v: ExcelJS.CellValue): Date | null => {
+  if (v instanceof Date) return v;
+  if (typeof v === "object" && v && "result" in v) return cellDate(v.result as ExcelJS.CellValue);
+  if (typeof v === "number" && v > 30000 && v < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86_400_000);
+  const t = cellText(v).trim().toLowerCase();
+  if (!t) return null;
+  const mk = (y: number, m: number, d: number) => { if (y < 100) y += 2000; const x = new Date(Date.UTC(y, m - 1, d)); return m >= 1 && m <= 12 && d >= 1 && d <= 31 && x.getUTCDate() === d ? x : null; };
+  let m = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (m) return mk(+m[1]!, +m[2]!, +m[3]!);
+  m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
+  if (m) return mk(+m[3]!, +m[2]!, +m[1]!); // Pakistan: day first
+  m = t.match(/^(\d{1,2})(?:st|nd|rd|th)?[\s\-/.,]*([a-z]{3})[a-z]*[\s\-/.,]*(\d{2,4})$/);
+  if (m && MONTHS.includes(m[2]!)) return mk(+m[3]!, MONTHS.indexOf(m[2]!) + 1, +m[1]!);
+  m = t.match(/^([a-z]{3})[a-z]*[\s\-/.,]*(\d{1,2})(?:st|nd|rd|th)?[\s\-/.,]*(\d{2,4})$/);
+  if (m && MONTHS.includes(m[1]!)) return mk(+m[3]!, MONTHS.indexOf(m[1]!) + 1, +m[2]!);
+  return null;
+};
 
-export type ImportResult = { added: number; skipped: number; perSheet: Record<string, number>; holders: string[] };
+export type ImportResult = { notes: string[]; added: number; skipped: number; perSheet: Record<string, number>; holders: string[] };
 export const SHEET_TYPES = [["bushra", "BUSHRA entries (petty cash)"], ["samad", "SAMAD entries (marketing)"], ["other", "OTHER entries (paid by others)"], ["personal", "Sir Personal Expense"]] as const;
 export type SheetType = (typeof SHEET_TYPES)[number][0];
 export type PreviewRow = { sheet: string; date: string; kind: string; amount: number; description: string; party: string | null; category: string | null; holder: string };
@@ -100,7 +118,7 @@ export async function importExpenseWorkbook(buffer: ArrayBuffer, userId: string,
     return createHash("sha1").update(`${base}|${n}`).digest("hex");
   };
   let rowNo = 0;
-  const res = { added: 0, skipped: 0, perSheet: {} as Record<string, number>, holders: created, removed, preview: [] as PreviewRow[], rows: [] as SheetRow[], totals: {} as Record<string, { in: number; out: number; transfers: number; first: string | null; last: string | null }> };
+  const res = { notes: [] as string[], added: 0, skipped: 0, perSheet: {} as Record<string, number>, holders: created, removed, preview: [] as PreviewRow[], rows: [] as SheetRow[], totals: {} as Record<string, { in: number; out: number; transfers: number; first: string | null; last: string | null }> };
   const catName = (id: unknown) => { const c = cats.find((x) => x.id === id); if (!c) return null; const parent = c.parentId ? cats.find((x) => x.id === c.parentId) : null; return parent ? `${parent.name} › ${c.name}` : c.name; };
   // One spelling per payee: "qasim", "Qasim " and "QASIM" all become the first one seen.
   const payees = new Map<string, string>();
@@ -149,7 +167,8 @@ export async function importExpenseWorkbook(buffer: ArrayBuffer, userId: string,
         });
       }
     });
-    if (!header || !col.date || !col.amount) continue;
+    if (!header || !col.date || !col.amount) { res.notes.push(`${ws.name}: couldn't find the header row (needs Date, Amount and Description columns), so nothing was read.`); continue; }
+    const why = { rows: 0, badDate: 0, badExample: "", before: 0, lastDate: "", noAmount: 0 };
     const sheetHolder = type === "bushra" ? await holder("Bushra (petty cash)", "petty") : type === "samad" ? await holder("Samad (marketing)", "card") : type === "personal" ? await holder("Sir personal cash", "petty") : null;
 
     for (let r = header + 1; r <= ws.rowCount; r++) {
@@ -157,9 +176,13 @@ export async function importExpenseWorkbook(buffer: ArrayBuffer, userId: string,
       rowNo = r;
       const v = (k: string) => (col[k] ? row.getCell(col[k]).value : null);
       const date = cellDate(v("date"));
-      if (!date) continue;
-      if (opts.from && date < opts.from) continue; // already in AMS (entries before the chosen day)
       const amount = cellNum(v("amount")), received = cellNum(v("received"));
+      if (!date) { if (amount > 0 || received > 0) { why.badDate++; why.badExample ||= `row ${r}: “${cellText(v("date")) || "empty"}”`; } continue; }
+      why.rows++;
+      const iso = date.toISOString().slice(0, 10);
+      if (iso > why.lastDate) why.lastDate = iso;
+      if (opts.from && date < opts.from) { why.before++; continue; } // already in AMS (entries before the chosen day)
+      if (!(amount > 0) && !(received > 0)) why.noAmount++;
       const cat = clean(cellText(v("cat"))), sub = clean(cellText(v("sub"))), desc = clean(cellText(v("desc"))) || cat || "Expense";
       const paidTo = clean(cellText(v("paidTo"))), notes = clean(cellText(v("notes"))) || null;
       const personal = type === "personal";
@@ -191,6 +214,13 @@ export async function importExpenseWorkbook(buffer: ArrayBuffer, userId: string,
       const c = personal ? (ownPersonal ? { id: ownPersonal.id, personal: true } : await catId("Personal Expense", "")) : await catId(cat, sub);
       await add(ws.name, { date, kind: "expense", amount, accountId: from, categoryId: c.id, description: desc, party: paidTo || null, notes, personal: personal || c.personal }, fingerprint(ws.name, ["r", date, amount, desc, paidTo]));
     }
+    res.notes.push(`${ws.name}: ${why.rows} dated rows, latest date ${why.lastDate || "none"}${opts.from && why.before ? `; ${why.before} before ${opts.from.toISOString().slice(0, 10)} skipped` : ""}${why.badDate ? `; ${why.badDate} row(s) with an amount but a date AMS can't read (${why.badExample})` : ""}.`);
+  }
+  // A ticked sheet that isn't in the file at all.
+  for (const t of opts.sheets ?? []) {
+    const label = SHEET_TYPES.find(([k]) => k === t)?.[1] ?? t;
+    if (!wb.worksheets.some((ws) => { const n = ws.name.toUpperCase(); return t === "bushra" ? n.includes("BUSHRA") : t === "samad" ? n.includes("SAMAD") : t === "other" ? n.includes("OTHER") : n.includes("PERSONAL"); }))
+      res.notes.push(`${label}: no sheet with “${t === "personal" ? "PERSONAL" : t.toUpperCase()}” in its name in this file (sheets: ${wb.worksheets.map((w) => w.name).join(", ")}).`);
   }
   return res;
 }

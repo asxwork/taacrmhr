@@ -243,7 +243,7 @@ export async function importWorkbook(_: ImportState, fd: FormData): Promise<Impo
   const dryRun = str(fd, "op") !== "import";
   try {
     const r = await importExpenseWorkbook(await file.arrayBuffer(), user.id, { replace: !dryRun && fd.get("replace") === "on", from, sheets, dryRun });
-    if (dryRun) return { ok: true, preview: r.preview, totals: r.totals, skipped: r.skipped, holders: r.holders, message: r.added ? `${r.added} entries would be added${r.skipped ? ` (${r.skipped} already in AMS, skipped)` : ""}. Check them below, then press Import.` : `Nothing new to add${r.skipped ? `: all ${r.skipped} rows from that day on are already in AMS` : " from that day on in the ticked sheets"}.` };
+    if (dryRun) return { ok: true, preview: r.preview, totals: r.totals, skipped: r.skipped, holders: r.holders, message: r.added ? `${r.added} entries would be added${r.skipped ? ` (${r.skipped} already in AMS, skipped)` : ""}. Check them below, then press Import.` : `Nothing new to add${r.skipped ? `: all ${r.skipped} rows from that day on are already in AMS` : " from that day on in the ticked sheets"}.${r.notes.length ? ` What AMS found: ${r.notes.join(" ")}` : ""}` };
     await audit(user.id, "import", "finImport", null, `Imported ${r.added} finance entries from ${file.name}${from ? ` (from ${fromRaw})` : ""}, sheets ${sheets.join(", ")} (${r.skipped} already there)`);
     revalidatePath("/finance");
     const per = Object.entries(r.perSheet).map(([k, v]) => `${k}: ${v}`).join(", ");
