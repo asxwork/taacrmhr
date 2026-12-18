@@ -35,7 +35,7 @@ export const RELEASES: Release[] = [
       {
         id: "lead-rule-who", who: "Sales managers, Super Admin", title: "Lead history names who didn't contact the lead",
         body: "When the “Nobody contacts a new lead in time” automation runs, the lead's history now says whose lead it was — e.g. “taken from Farhan Baig, assigned to Muhammad Affan” — so you can see who missed it.",
-        href: "/crm/leads", show: (c) => c.user.isSuperAdmin || can(c.user, "crm", "edit"),
+        href: "/crm/leads", show: (c) => c.user.isSuperAdmin || can(c.user, "crm.leads", "edit"),
         check: ["Wait for the automation to move a new lead nobody called: open the lead → history shows “taken from <first agent>, assigned to <new agent>”."],
       },
       {
