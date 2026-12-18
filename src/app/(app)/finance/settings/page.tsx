@@ -26,19 +26,22 @@ export default async function FinanceSettings() {
       <div className="grid max-w-3xl grid-cols-1 gap-6">
         <Card id="who-can-use" className="scroll-mt-24 p-5">
           <h2 className="mb-1 font-semibold">Who can use what</h2>
-          <p className="mb-4 text-sm text-muted">For each person who adds entries: the money holders they may pay from and the categories they see. Nothing ticked = everything. Super Admins always see everything.</p>
+          <p className="mb-4 text-sm text-muted">For each person who adds entries: the money holders they may pay from, who they can send transfers to, and the categories they see. Nothing ticked = everything. Super Admins always see everything.</p>
           {people.length === 0 ? <p className="text-sm text-muted">Nobody besides Super Admins can add finance entries yet.</p> : (
             <div className="space-y-2">
               {people.map((p) => {
                 const lim = limits[p.id] ?? {};
-                const hs = new Set(lim.holders ?? []), cs = new Set(lim.categories ?? []);
+                const hs = new Set(lim.holders ?? []), cs = new Set(lim.categories ?? []), ts = new Set(lim.transferTo ?? []);
                 return (
                   <details key={p.id} className="rounded-xl border border-line">
-                    <summary className="flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-sm"><span><b className="font-medium">{p.name}</b>{p.title && <span className="text-muted"> · {p.title}</span>}</span><span className="text-xs text-muted">{hs.size ? `${hs.size} holder(s)` : "All holders"} · {cs.size ? `${cs.size} categor${cs.size === 1 ? "y" : "ies"}` : "All categories"}</span></summary>
+                    <summary className="flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-sm"><span><b className="font-medium">{p.name}</b>{p.title && <span className="text-muted"> · {p.title}</span>}</span><span className="text-xs text-muted">{hs.size ? `${hs.size} holder(s)` : "All holders"} · {cs.size ? `${cs.size} categor${cs.size === 1 ? "y" : "ies"}` : "All categories"} · {ts.size ? `sends to ${ts.size}` : "sends to anyone"}</span></summary>
                     <ActionForm action={saveUserLimit} review={false} className="space-y-4 border-t border-line px-4 py-4">
                       <input type="hidden" name="userId" value={p.id} />
                       <fieldset><legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Money holders they can pay from</legend>
                         <div className="flex flex-wrap gap-1.5">{holders.map((h) => <label key={h.id} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-sm has-[:checked]:border-navy-900 has-[:checked]:bg-navy-900/[0.05]"><input type="checkbox" name="holder" value={h.id} defaultChecked={hs.has(h.id)} className="accent-navy-900" /> {h.name}</label>)}</div></fieldset>
+                      <fieldset><legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Transfers: holders they can send money to</legend>
+                        <p className="mb-1.5 text-xs text-muted">The money must come from one of the holders above; it can go to anyone ticked here. Nothing ticked = anyone.</p>
+                        <div className="flex flex-wrap gap-1.5">{holders.map((h) => <label key={h.id} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-sm has-[:checked]:border-navy-900 has-[:checked]:bg-navy-900/[0.05]"><input type="checkbox" name="transferTo" value={h.id} defaultChecked={ts.has(h.id)} className="accent-navy-900" /> {h.name}</label>)}</div></fieldset>
                       <fieldset><legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Categories they see</legend>
                         <div className="space-y-2">{tree.map((c) => (
                           <div key={c.id}><p className="mb-1 text-xs font-medium text-muted">{c.name}{c.personal ? " · Sir personal" : ""}</p>

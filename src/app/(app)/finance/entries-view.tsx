@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import type { SessionUser } from "@/lib/auth";
 import type { Prisma } from "@prisma/client";
-import { categoryTree, ensureFinanceDefaults, entryWhere, financeConfig, holderPick, isClosed, listLimit, ownHolderWhere, allowedCategories, pkr, tagList } from "@/lib/finance";
+import { categoryTree, ensureFinanceDefaults, entryWhere, financeConfig, holderPick, isClosed, listLimit, ownHolderWhere, transferToWhere, allowedCategories, pkr, tagList } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 import { ActionForm } from "@/components/action-form";
 import { Card, Dialog, EmptyState, Field, PageHeader } from "@/components/ui";
@@ -43,6 +43,8 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? parse(sp.month, "yyyy-MM", new Date()) : null;
   const q = sp.q?.trim();
   const page = Math.max(1, Number(sp.page) || 1);
+  // Transfers can go to more holders than the person may pay from (e.g. Bushra sends cash to anyone).
+  const toHoldersP = db.finAccount.findMany({ where: { active: true, ...holderPick(user), ...(await transferToWhere(user)) }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } });
   const [entries, count, sums, holders, payees, tagRows, cards] = await Promise.all([
     db.finEntry.findMany({ where, include: { account: true, toAccount: true, category: { include: { parent: true } }, _count: { select: { proofs: true } } }, orderBy: SORTS[sp.sort ?? ""]?.[1] ?? SORTS[""]![1], skip: (page - 1) * PAGE, take: PAGE }),
     db.finEntry.count({ where }),
@@ -53,6 +55,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
     memo("fin:tags", 10 * 60_000, () => db.finEntry.findMany({ where: { tags: { not: null } }, select: { tags: true }, distinct: ["tags"], take: 500 })),
     db.finCard.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }] }),
   ]);
+  const toHolders = await toHoldersP;
   const cardName = new Map(cards.map((c) => [c.id, `${c.name}${c.last4 ? ` ••${c.last4}` : ""}`]));
   const allTags = [...new Set(tagRows.flatMap((t) => tagList(t.tags)))].sort();
   const total = (k: string) => sums.find((s) => s.kind === k)?._sum.amount ?? 0;
@@ -241,7 +244,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
                   <label className={tile}>
                     <span className={cn(ico, "bg-sky-50 text-sky-800")}><ArrowRight className="size-4" /></span>
                     <span className="min-w-0 flex-1"><span className="block text-[11px] text-muted">To</span>
-                      <select name="toAccountId" required defaultValue={src?.toAccountId ?? ""} className={control}><option value="">Choose…</option>{holders.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>
+                      <select name="toAccountId" required defaultValue={src?.toAccountId ?? ""} className={control}><option value="">Choose…</option>{toHolders.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>
                     </span>
                   </label>
                 )}

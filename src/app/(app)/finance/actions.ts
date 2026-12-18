@@ -10,7 +10,7 @@ import { can, requirePermission } from "@/lib/permissions";
 import { requireUser } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { saveUpload } from "@/lib/files";
-import { allowedCategories, ownHolderWhere, balances, checkBudget, cleanTags, financeLimit, holderLimit, holderPick, listLimit, payeeKey, financeApproverIds, financeConfig, isClosed, pkr, saveFinanceConfig } from "@/lib/finance";
+import { allowedCategories, ownHolderWhere, transferToWhere, balances, checkBudget, cleanTags, financeLimit, holderLimit, holderPick, listLimit, payeeKey, financeApproverIds, financeConfig, isClosed, pkr, saveFinanceConfig } from "@/lib/finance";
 import { notify } from "@/lib/notify";
 import { str, type FormState } from "@/lib/utils";
 
@@ -20,6 +20,11 @@ async function holderAllowed(user: Awaited<ReturnType<typeof requirePermission>>
   if (!Object.keys(lim).length) return true;
   const ok = new Set((await db.finAccount.findMany({ where: lim, select: { id: true } })).map((a) => a.id));
   return ids.filter(Boolean).every((id) => ok.has(id!));
+}
+/** The receiving holder of a transfer: anyone, unless "Can send transfers to" limits it (Who can use what). */
+async function transferToAllowed(user: Awaited<ReturnType<typeof requirePermission>>, id: string) {
+  const lim = { ...holderPick(user), ...(await transferToWhere(user)) };
+  return !Object.keys(lim).length || !!(await db.finAccount.findFirst({ where: { AND: [{ id }, lim] }, select: { id: true } }));
 }
 async function entryAllowed(user: Awaited<ReturnType<typeof requirePermission>>, id: string) {
   const lim = listLimit(user);
@@ -66,7 +71,8 @@ export async function saveEntry(_: FormState, fd: FormData): Promise<FormState> 
   const personal = !!(cat?.personal || cat?.parent?.personal || fd.get("personal") === "on");
   if (personal && !can(user, "finance.personal", id ? "edit" : "create")) return { error: "You don't have access to Sir personal expenses." };
   if (id && !(await entryAllowed(user, id))) return { error: "You can't edit this entry." };
-  if (!(await holderAllowed(user, accountId, toAccountId || null))) return { error: "You can only use your own office's money holders." };
+  if (!(await holderAllowed(user, accountId))) return { error: kind === "transfer" ? "You can't send money from that holder (Finance → Settings → Who can use what)." : "You can't use that money holder (Finance → Settings → Who can use what)." };
+  if (toAccountId && !(await transferToAllowed(user, toAccountId))) return { error: "You can't send money to that holder (Finance → Settings → Who can use what)." };
   const cfg = await financeConfig();
   const before = id ? await db.finEntry.findUnique({ where: { id } }) : null;
   if ((isClosed(date, cfg) || (before && isClosed(before.date, cfg))) && !can(user, "finance.closed", "edit")) return { error: `${cfg.closedThrough} and earlier months are closed. Ask a Super Admin to reopen the month in Finance → Settings.` };
@@ -485,7 +491,7 @@ export async function settleHolder(_: FormState, fd: FormData): Promise<FormStat
   const from = str(fd, "fromId");
   const amount = parseFloat(str(fd, "amount").replace(/,/g, "")) || 0;
   if (!to || !from || from === to.id) return { error: "Choose who pays them back." };
-  if (!(await holderAllowed(user, from, to.id))) return { error: "You can only use your own office's money holders." };
+  if (!(await holderAllowed(user, from)) || !(await transferToAllowed(user, to.id))) return { error: "You can't send money between those holders (Finance → Settings → Who can use what)." };
   if (!(amount > 0)) return { error: "Enter the amount." };
   const e = await db.finEntry.create({ data: { kind: "transfer", amount, date: new Date(), accountId: from, toAccountId: to.id, description: `Paid back to ${to.name}`, notes: str(fd, "note") || null, createdById: user.id } });
   await audit(user.id, "create", "finEntry", e.id, `Paid back ${pkr(amount)} to ${to.name}`);
@@ -837,10 +843,11 @@ export async function saveUserLimit(_: FormState, fd: FormData): Promise<FormSta
   const all = await financeUserLimits();
   const holders = fd.getAll("holder").map(String).filter(Boolean);
   const categories = fd.getAll("category").map(String).filter(Boolean);
-  if (holders.length || categories.length) all[who] = { holders, categories }; else delete all[who];
+  const transferTo = fd.getAll("transferTo").map(String).filter(Boolean);
+  if (holders.length || categories.length || transferTo.length) all[who] = { holders, categories, transferTo }; else delete all[who];
   const value = JSON.stringify(all);
   await db.setting.upsert({ where: { key: USER_LIMITS_KEY }, update: { value }, create: { key: USER_LIMITS_KEY, value } });
-  await audit(user.id, "update", "setting", null, `Finance: ${target.name} can use ${holders.length || "all"} holder(s), ${categories.length || "all"} categor(ies)`);
+  await audit(user.id, "update", "setting", null, `Finance: ${target.name} can use ${holders.length || "all"} holder(s), ${categories.length || "all"} categor(ies), transfers to ${transferTo.length || "anyone"}`);
   revalidatePath("/finance/settings"); revalidatePath("/finance/entries"); revalidatePath("/finance/quick");
   return { ok: true, message: `Saved for ${target.name}.` };
 }

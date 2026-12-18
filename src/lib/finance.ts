@@ -339,7 +339,8 @@ export function holderLimit(user: { id: string; isSuperAdmin: boolean; branchNam
  * Nothing ticked for a person = no limit. Super Admins are never limited.
  */
 export const USER_LIMITS_KEY = "finance.userLimits";
-export type UserLimit = { holders?: string[]; categories?: string[] };
+/** transferTo: holders they may SEND money to in a transfer (nothing ticked = anyone). The sender must still be one of `holders`. */
+export type UserLimit = { holders?: string[]; categories?: string[]; transferTo?: string[] };
 export async function financeUserLimits(): Promise<Record<string, UserLimit>> {
   try { return JSON.parse((await db.setting.findUnique({ where: { key: USER_LIMITS_KEY } }))?.value || "{}"); } catch { return {}; }
 }
@@ -347,6 +348,12 @@ export async function ownHolderWhere(user: { id: string; isSuperAdmin: boolean }
   if (user.isSuperAdmin) return {};
   const h = (await financeUserLimits())[user.id]?.holders;
   return h?.length ? { id: { in: h } } : {};
+}
+/** Holders this person may send money TO in a transfer: anyone unless "Can send transfers to" is ticked for them. */
+export async function transferToWhere(user: { id: string; isSuperAdmin: boolean }): Promise<Prisma.FinAccountWhereInput> {
+  if (user.isSuperAdmin) return {};
+  const t = (await financeUserLimits())[user.id]?.transferTo;
+  return t?.length ? { id: { in: t } } : {};
 }
 /** Categories this person may pick (null = all). */
 export async function allowedCategories(user: { id: string; isSuperAdmin: boolean }): Promise<Set<string> | null> {

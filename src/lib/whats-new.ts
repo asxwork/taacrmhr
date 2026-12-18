@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Finance: who can use what, personal without category, date on Add expense",
     items: [
       {
+        id: "fin-transfer-to", who: "Finance, Super Admin", title: "Transfers can go to anyone, even with a holder limit",
+        body: "Finance → Settings → Who can use what: the holders someone can pay from no longer stop them sending money to other holders. A transfer must come from one of their holders and can go to anyone — or only the holders you tick under “Transfers: holders they can send money to”.",
+        href: "/finance/settings#who-can-use", show: (c) => c.user.isSuperAdmin,
+        check: ["Log in as Bushra → Entries → Transfer: “From” lists only her holders, “To” lists everyone.", "Tick two holders under her “Transfers” → save: “To” lists only those two."],
+      },
+      {
         id: "calls-import-repeats", who: "Calls managers", title: "Import: you choose whether repeated rows are skipped",
         body: "When you import numbers, the check list shows how many rows repeat (same number and name). Keep “Skip the repeated rows” ticked to add each person once, or untick it to import every row. Numbers you deleted import again normally; only do-not-call numbers stay blocked until you remove them under Calls → Do-not-call.",
         href: "/calls", show: (c) => c.user.isSuperAdmin || can(c.user, "calls", "edit"),
