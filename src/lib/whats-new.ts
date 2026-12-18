@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Finance: who can use what, personal without category, date on Add expense",
     items: [
       {
+        id: "lead-rule-who", who: "Sales managers, Super Admin", title: "Lead history names who didn't contact the lead",
+        body: "When the “Nobody contacts a new lead in time” automation runs, the lead's history now says whose lead it was — e.g. “taken from Farhan Baig, assigned to Muhammad Affan” — so you can see who missed it.",
+        href: "/crm/leads", show: (c) => c.user.isSuperAdmin || can(c.user, "crm", "edit"),
+        check: ["Wait for the automation to move a new lead nobody called: open the lead → history shows “taken from <first agent>, assigned to <new agent>”."],
+      },
+      {
         id: "fin-transfer-to", who: "Finance, Super Admin", title: "Transfers can go to anyone, even with a holder limit",
         body: "Finance → Settings → Who can use what: the holders someone can pay from no longer stop them sending money to other holders. A transfer must come from one of their holders and can go to anyone — or only the holders you tick under “Transfers: holders they can send money to”.",
         href: "/finance/settings#who-can-use", show: (c) => c.user.isSuperAdmin,

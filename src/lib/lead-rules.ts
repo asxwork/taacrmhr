@@ -89,7 +89,7 @@ const fill = (tpl: string, l: LeadLite, ownerName: string) =>
   tpl.replace(/\{name\}/gi, l.name).replace(/\{first_name\}/gi, l.name.split(" ")[0] ?? l.name).replace(/\{agent\}/gi, ownerName).replace(/\{phone\}/gi, l.phone ?? "");
 
 /** Applies one rule's actions to one lead. Returns a short description for the log. */
-async function apply(rule: { id: string; name: string; actions: string }, l: LeadLite) {
+async function apply(rule: { id: string; name: string; actions: string; trigger?: string }, l: LeadLite) {
   const a = ruleActions(rule.actions);
   const done: string[] = [];
   // Custom script: its result adds to / overrides the actions chosen in the form.
@@ -125,11 +125,14 @@ async function apply(rule: { id: string; name: string; actions: string }, l: Lea
     if (pick && pick.id !== l.ownerId) {
       await db.lead.update({ where: { id: l.id }, data: { ownerId: pick.id, branchId: pick.branchId } });
       ownerId = pick.id;
-      done.push(`assigned to ${pick.name}`);
+      // Say who had it before (e.g. a lead nobody called moved from Farhan to Affan), so the history shows who missed it.
+      done.push(l.owner?.name ? `taken from ${l.owner.name}, assigned to ${pick.name}` : `assigned to ${pick.name}`);
       await notify(pick.id, `New lead for you: ${l.name}`, { body: `By automation “${rule.name}”${l.phone ? ` · ${l.phone}` : ""}`, link: `/crm/leads/${l.id}`, email: true });
       void fireHook("lead.assigned", { lead: { id: l.id, number: l.number, name: l.name, phone: l.phone, email: l.email }, ownerId: pick.id, ownerName: pick.name });
     }
   }
+  // "Nobody contacted in time" without a re-assign: still name the person who had the lead and didn't contact it.
+  if (rule.trigger === "uncontacted" && ownerId === l.ownerId) done.unshift(l.owner?.name ? `${l.owner.name} didn't contact it in time` : "nobody was assigned to it");
   if (a.stageId && a.stageId !== l.statusId) {
     const st = await db.leadStatus.findFirst({ where: { id: a.stageId, kind: "open", active: true } });
     if (st) { await db.lead.update({ where: { id: l.id }, data: { statusId: st.id } }); done.push(`moved to ${st.name}`); }
