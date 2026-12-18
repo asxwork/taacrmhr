@@ -186,7 +186,9 @@ export async function importExpenseWorkbook(buffer: ArrayBuffer, userId: string,
         await add(ws.name, { date, kind: "expense", amount, accountId: from, categoryId: c.id, description: desc, party: paidTo || null, notes }, fingerprint(ws.name, ["r", date, amount, desc, paidTo]));
         continue;
       }
-      const c = personal ? await catId("Personal Expense", "") : await catId(cat, sub);
+      // Sir Personal rows go to the existing owner-personal category (no second "Personal Expense").
+      const ownPersonal = personal ? cats.find((x) => !x.parentId && x.personal) : undefined;
+      const c = personal ? (ownPersonal ? { id: ownPersonal.id, personal: true } : await catId("Personal Expense", "")) : await catId(cat, sub);
       await add(ws.name, { date, kind: "expense", amount, accountId: from, categoryId: c.id, description: desc, party: paidTo || null, notes, personal: personal || c.personal }, fingerprint(ws.name, ["r", date, amount, desc, paidTo]));
     }
   }

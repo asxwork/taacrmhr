@@ -27,11 +27,11 @@ export default async function CategoriesPage() {
         <span className="text-xs text-muted">{n(c.id)} entries</span>
         <SubmitButton variant="secondary" className="h-8 px-3 text-xs">Save</SubmitButton>
       </ActionForm>
-      {n(c.id) > 0 && (
+      {(n(c.id) > 0 || !sub) && (
         <ActionForm action={saveCategory} className="flex items-center gap-1 text-xs">
           <input type="hidden" name="op" value="move" /><input type="hidden" name="id" value={c.id} />
-          <select name="to" required defaultValue="" aria-label={`Move ${c.name} entries to`} className="input h-8 w-36 py-0 text-xs"><option value="">Move entries to…</option>{all.filter((x) => x.id !== c.id).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
-          <ConfirmButton message={`Move all ${n(c.id)} entries of ${c.name} to the chosen category?${sub ? " The empty sub-category is then removed." : ""}`} className="rounded-md px-2 py-1.5 text-xs font-medium text-navy-900 hover:bg-canvas">Move</ConfirmButton>
+          <select name="to" required defaultValue="" aria-label={`Move ${c.name} entries to`} className="input h-8 w-36 py-0 text-xs"><option value="">Merge into…</option>{all.filter((x) => x.id !== c.id).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+          <ConfirmButton message={`Merge ${c.name} into the chosen category? Its ${n(c.id)} entries${sub ? "" : " and its sub-categories"} move there and ${c.name} is removed.`} className="rounded-md px-2 py-1.5 text-xs font-medium text-navy-900 hover:bg-canvas">Merge</ConfirmButton>
         </ActionForm>
       )}
       <ActionForm action={saveCategory} className="flex max-w-[14rem] flex-col items-end text-right text-xs">
