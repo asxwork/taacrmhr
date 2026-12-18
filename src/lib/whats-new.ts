@@ -35,7 +35,7 @@ export const RELEASES: Release[] = [
       {
         id: "calls-import-repeats", who: "Calls managers", title: "Import: you choose whether repeated rows are skipped",
         body: "When you import numbers, the check list shows how many rows repeat (same number and name). Keep “Skip the repeated rows” ticked to add each person once, or untick it to import every row. Numbers you deleted import again normally; only do-not-call numbers stay blocked until you remove them under Calls → Do-not-call.",
-        href: "/calls", show: (c) => c.user.isSuperAdmin || can(c.user, "calls.campaigns", "edit"),
+        href: "/calls", show: (c) => c.user.isSuperAdmin || can(c.user, "calls", "edit"),
         check: ["Import a sheet with the same row twice: the check list says 1 repeated row; untick the box and import → both rows are added.", "Delete those numbers and import the sheet again: all rows come back."],
       },
       {
