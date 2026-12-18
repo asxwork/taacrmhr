@@ -54,7 +54,11 @@ export async function saveEntry(_: FormState, fd: FormData): Promise<FormState> 
   if (!accountId) return { error: kind === "in" ? "Who received the money?" : "Who paid?" };
   if (kind === "transfer" && (!toAccountId || toAccountId === accountId)) return { error: "Choose who the money went to (someone else)." };
   // Sir personal: the category is optional.
-  if (kind === "expense" && !categoryId && fd.get("personal") !== "on") return { error: "Choose the category." };
+  // Sir personal (the page, or paid from Sir personal cash / the owner): the category is optional.
+  if (kind === "expense" && !categoryId && fd.get("personal") !== "on") {
+    const payer = await db.finAccount.findUnique({ where: { id: accountId }, select: { name: true, kind: true } });
+    if (!(payer && (payer.kind === "owner" || /personal/i.test(payer.name)))) return { error: "Choose the category." };
+  }
   if (!description) return { error: "Write what it was for." };
   const okCats = await allowedCategories(user);
   if (categoryId && okCats && !okCats.has(categoryId)) return { error: "You can't use that category (Finance → Settings → Who can use what)." };

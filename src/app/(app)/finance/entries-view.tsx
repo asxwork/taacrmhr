@@ -216,8 +216,8 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
                   <label className={tile}>
                     <span className={cn(ico, "bg-gold-100 text-gold-700")}><Tag className="size-4" /></span>
                     <span className="min-w-0 flex-1"><span className="block text-[11px] text-muted">Category{personal ? " (optional)" : ""}</span>
-                      <select name="categoryId" required={!personal} defaultValue={src?.categoryId ?? ""} className={control}>
-                        <option value="">{personal ? "No category" : "Choose…"}</option>
+                      <select name="categoryId" defaultValue={src?.categoryId ?? ""} className={control}>
+                        <option value="">{personal ? "No category" : "Choose… (optional for Sir personal cash)"}</option>
                         {tree.filter((c) => (c.personal === personal || (!personal && !c.personal)) && (!okCats || okCats.has(c.id) || c.subs.some((x) => okCats.has(x.id)))).map((c) => (
                           <optgroup key={c.id} label={c.name}>
                             {(!okCats || okCats.has(c.id)) && <option value={c.id}>{c.name} (general)</option>}
