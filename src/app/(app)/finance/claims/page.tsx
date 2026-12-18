@@ -3,7 +3,7 @@ import { format } from "date-fns";
 import { Paperclip } from "lucide-react";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
-import { pkr } from "@/lib/finance";
+import { pkr, ownHolderWhere } from "@/lib/finance";
 import { fileUrl } from "@/lib/files";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
@@ -18,7 +18,7 @@ export default async function Claims() {
     db.expense.findMany({ where: { status: "approved", runId: null }, include: { employee: { select: { fullName: true, code: true } } }, orderBy: { date: "asc" } }),
     db.expense.aggregate({ where: { status: "pending" }, _count: true, _sum: { amount: true } }),
     db.finEntry.findMany({ where: { sourceType: "expense" }, include: { account: true }, orderBy: { createdAt: "desc" }, take: 15 }),
-    db.finAccount.findMany({ where: { active: true, kind: { not: "owner" } }, orderBy: { name: "asc" } }),
+    ownHolderWhere(user).then((own) => db.finAccount.findMany({ where: { ...own, active: true, kind: { not: "owner" } }, orderBy: { name: "asc" } })),
   ]);
   const canPay = can(user, "finance.claims", "create");
   return (

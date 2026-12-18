@@ -3,7 +3,7 @@ import { format, subDays } from "date-fns";
 import { Landmark } from "lucide-react";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
-import { categoryTree, pkr } from "@/lib/finance";
+import { categoryTree, pkr, ownHolderWhere } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, Field, PageHeader } from "@/components/ui";
@@ -17,7 +17,7 @@ export const metadata = { title: "Bank matching · Finance" };
 export default async function Bank({ searchParams }: { searchParams: Promise<{ a?: string }> }) {
   const user = await requirePermission("finance.bank");
   const sp = await searchParams;
-  const holders = await db.finAccount.findMany({ where: { active: true }, orderBy: [{ kind: "asc" }, { name: "asc" }] });
+  const holders = await db.finAccount.findMany({ where: { ...(await ownHolderWhere(user)), active: true }, orderBy: [{ kind: "asc" }, { name: "asc" }] });
   const counts = await db.finBankLine.groupBy({ by: ["accountId"], _count: true });
   const withLines = holders.filter((h) => counts.some((c) => c.accountId === h.id));
   const sel = sp.a ?? withLines[0]?.id ?? "";

@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
-import { pkr } from "@/lib/finance";
+import { pkr, ownHolderWhere } from "@/lib/finance";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { recordPayroll } from "../actions";
@@ -13,7 +13,7 @@ export default async function PayrollLink() {
   const user = await requirePermission("finance.payroll");
   const [runs, holders, salCats] = await Promise.all([
     db.payrollRun.findMany({ where: { status: { in: ["approved", "paid"] } }, orderBy: { month: "desc" }, take: 18, include: { _count: { select: { payslips: true } } } }),
-    db.finAccount.findMany({ where: { active: true, kind: { not: "owner" } }, orderBy: { name: "asc" } }),
+    ownHolderWhere(user).then((own) => db.finAccount.findMany({ where: { ...own, active: true, kind: { not: "owner" } }, orderBy: { name: "asc" } })),
     db.finCategory.findMany({ where: { name: { contains: "Salar" } }, select: { id: true } }),
   ]);
   const totals = await db.payslip.groupBy({ by: ["runId"], where: { runId: { in: runs.map((r) => r.id) } }, _sum: { net: true } });

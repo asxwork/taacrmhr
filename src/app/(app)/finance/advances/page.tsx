@@ -2,7 +2,7 @@ import Link from "@/components/link";
 import { addMonths, format } from "date-fns";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
-import { lakh, pkr } from "@/lib/finance";
+import { lakh, pkr, ownHolderWhere } from "@/lib/finance";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, Field, PageHeader } from "@/components/ui";
 import { giveAdvance } from "../actions";
@@ -14,7 +14,7 @@ export default async function Advances() {
   const user = await requirePermission("finance.advances");
   const [loans, holders, employees] = await Promise.all([
     db.loan.findMany({ where: { status: { in: ["active", "closed"] } }, include: { employee: { select: { fullName: true, code: true } }, repayments: true }, orderBy: { createdAt: "desc" }, take: 100 }),
-    db.finAccount.findMany({ where: { active: true, kind: { not: "owner" } }, orderBy: { name: "asc" } }),
+    ownHolderWhere(user).then((own) => db.finAccount.findMany({ where: { ...own, active: true, kind: { not: "owner" } }, orderBy: { name: "asc" } })),
     db.employee.findMany({ where: { status: { not: "left" } }, select: { id: true, fullName: true, code: true }, orderBy: { fullName: "asc" } }),
   ]);
   const paidOut = await db.finEntry.findMany({ where: { sourceType: "loan", sourceId: { in: loans.map((l) => l.id) } }, select: { id: true, sourceId: true } });

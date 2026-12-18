@@ -3,7 +3,7 @@ import { format, isBefore, startOfDay } from "date-fns";
 import { Paperclip, X } from "lucide-react";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
-import { categoryTree, pkr } from "@/lib/finance";
+import { categoryTree, pkr, ownHolderWhere } from "@/lib/finance";
 import { fileUrl } from "@/lib/files";
 import { cn } from "@/lib/utils";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -21,7 +21,7 @@ export default async function Vendors({ searchParams }: { searchParams: Promise<
   const [open, tree, holders, payees] = await Promise.all([
     db.finPayable.findMany({ where: { status: "open", ...(sp.party && { party: sp.party }) }, orderBy: [{ dueDate: "asc" }, { billDate: "asc" }] }),
     categoryTree(),
-    db.finAccount.findMany({ where: { active: true, kind: { not: "owner" } }, orderBy: { name: "asc" } }),
+    ownHolderWhere(user).then((own) => db.finAccount.findMany({ where: { ...own, active: true, kind: { not: "owner" } }, orderBy: { name: "asc" } })),
     db.finEntry.groupBy({ by: ["party"], where: { party: { not: null } }, _count: true, orderBy: { _count: { party: "desc" } }, take: 300 }),
   ]);
   const owed = await db.finPayable.groupBy({ by: ["party"], where: { status: "open" }, _sum: { amount: true }, _count: true, orderBy: { _sum: { amount: "desc" } } });

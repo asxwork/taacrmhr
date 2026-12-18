@@ -4,7 +4,7 @@ import { disabledFeatures } from "@/lib/features";
 import { CalendarClock, Check, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
-import { billsForMonth, categoryTree, pkr } from "@/lib/finance";
+import { billsForMonth, categoryTree, pkr, ownHolderWhere } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, Drawer, EmptyState, Field, PageHeader } from "@/components/ui";
@@ -21,7 +21,7 @@ export default async function Bills({ searchParams }: { searchParams: Promise<{ 
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? parse(sp.month, "yyyy-MM", new Date()) : new Date();
   const [bills, tree, holders, all] = await Promise.all([
     billsForMonth(month), categoryTree(),
-    db.finAccount.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    ownHolderWhere(user).then((own) => db.finAccount.findMany({ where: { ...own, active: true }, orderBy: { name: "asc" } })),
     db.finRecurring.findMany({ where: { active: false }, orderBy: { name: "asc" } }),
   ]);
   const editing = sp.edit && sp.edit !== "new" ? await db.finRecurring.findUnique({ where: { id: sp.edit } }) : null;

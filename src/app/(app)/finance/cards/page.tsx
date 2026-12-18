@@ -3,7 +3,7 @@ import { CreditCard, Plus } from "lucide-react";
 import { startOfMonth } from "date-fns";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
-import { pkr } from "@/lib/finance";
+import { pkr, ownHolderWhere } from "@/lib/finance";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, Drawer, EmptyState, Field, LinkButton, PageHeader } from "@/components/ui";
 import { saveCard, toggleCard } from "../actions";
@@ -18,7 +18,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
   const month = startOfMonth(new Date());
   const [cards, holders, spend, total] = await Promise.all([
     db.finCard.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }] }),
-    db.finAccount.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    ownHolderWhere(user).then((own) => db.finAccount.findMany({ where: { ...own, active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } })),
     db.finEntry.groupBy({ by: ["cardId"], where: { cardId: { not: null }, kind: "expense", status: "approved", personal: false, date: { gte: month } }, _sum: { amount: true }, _count: true }),
     db.finEntry.groupBy({ by: ["cardId"], where: { cardId: { not: null }, kind: "expense", status: "approved", personal: false }, _sum: { amount: true } }),
   ]);

@@ -14,7 +14,12 @@ export default async function FinanceSettings() {
   const [cfg, withoutText, limits, holders, tree, people] = await Promise.all([financeConfig(), db.finProof.count({ where: { ocrText: null } }), financeUserLimits(),
     db.finAccount.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }), categoryTree(),
     // People who can add finance entries (their role has Finance → create), Super Admins left out (never limited).
-    db.user.findMany({ where: { active: true, isSuperAdmin: false, roles: { some: { role: { permissions: { some: { module: { in: ["finance", "finance.personal"] }, action: "create", scope: { not: "none" } } } } } } }, orderBy: { name: "asc" }, select: { id: true, name: true, title: true } })]);
+    // Anyone who can add finance entries: by role, by their own access, or who has entered money before.
+    db.user.findMany({ where: { active: true, isSuperAdmin: false, OR: [
+      { roles: { some: { role: { permissions: { some: { module: { startsWith: "finance" }, action: "create", scope: { not: "none" } } } } } } },
+      { permissionOverrides: { some: { module: { startsWith: "finance" }, action: "create", scope: { not: "none" } } } },
+      { id: { in: (await db.finEntry.groupBy({ by: ["createdById"], where: { createdById: { not: null } } })).map((g) => g.createdById!).filter(Boolean) } },
+    ] }, orderBy: { name: "asc" }, select: { id: true, name: true, title: true } })]);
   return (
     <>
       <PageHeader title="Finance settings" description="Rules for proof, approvals and closing months." actions={user.isSuperAdmin && <LinkButton href="/finance/layouts" variant="secondary"><LayoutTemplate className="size-4" /> Finance layouts</LinkButton>} />
