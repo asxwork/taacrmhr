@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import type { SessionUser } from "@/lib/auth";
 import type { Prisma } from "@prisma/client";
-import { categoryTree, ensureFinanceDefaults, entryWhere, financeConfig, holderPick, isClosed, listLimit, pkr, tagList } from "@/lib/finance";
+import { categoryTree, ensureFinanceDefaults, entryWhere, financeConfig, holderPick, isClosed, listLimit, ownHolderWhere, allowedCategories, pkr, tagList } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 import { ActionForm } from "@/components/action-form";
 import { Card, Dialog, EmptyState, Field, PageHeader } from "@/components/ui";
@@ -33,7 +33,8 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
     sp.copy ? db.finEntry.findUnique({ where: { id: sp.copy } }) : null,
     sp.bill ? db.finRecurring.findUnique({ where: { id: sp.bill } }) : null,
   ]);
-  const limit = listLimit(user), hLimit = holderPick(user);
+  const limit = listLimit(user), hLimit = { ...holderPick(user), ...(await ownHolderWhere(user)) };
+  const okCats = await allowedCategories(user);
   const base0: Prisma.FinEntryWhereInput = limit ? { AND: [entryWhere(sp, personal, tree), limit] } : entryWhere(sp, personal, tree);
   const where: Prisma.FinEntryWhereInput = sp.card ? { AND: [base0, { cardId: sp.card }] } : base0;
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? parse(sp.month, "yyyy-MM", new Date()) : null;
@@ -213,13 +214,13 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
                 {formKind === "expense" && (
                   <label className={tile}>
                     <span className={cn(ico, "bg-gold-100 text-gold-700")}><Tag className="size-4" /></span>
-                    <span className="min-w-0 flex-1"><span className="block text-[11px] text-muted">Category</span>
-                      <select name="categoryId" required defaultValue={src?.categoryId ?? ""} className={control}>
-                        <option value="">Choose…</option>
-                        {tree.filter((c) => c.personal === personal || (!personal && !c.personal)).map((c) => (
+                    <span className="min-w-0 flex-1"><span className="block text-[11px] text-muted">Category{personal ? " (optional)" : ""}</span>
+                      <select name="categoryId" required={!personal} defaultValue={src?.categoryId ?? ""} className={control}>
+                        <option value="">{personal ? "No category" : "Choose…"}</option>
+                        {tree.filter((c) => (c.personal === personal || (!personal && !c.personal)) && (!okCats || okCats.has(c.id) || c.subs.some((x) => okCats.has(x.id)))).map((c) => (
                           <optgroup key={c.id} label={c.name}>
-                            <option value={c.id}>{c.name} (general)</option>
-                            {c.subs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                            {(!okCats || okCats.has(c.id)) && <option value={c.id}>{c.name} (general)</option>}
+                            {c.subs.filter((x) => !okCats || okCats.has(x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                           </optgroup>
                         ))}
                       </select>

@@ -57,7 +57,8 @@ export function appsFor(user: SessionUser, layouts: Map<string, ResolvedLayout> 
   // An app switched off in Settings → Apps & features leaves the app list and the app switcher completely.
   // Employees (and managers, if so set) don't get the HR app; My Space has their part of it ("My team" for managers).
   const mySpace = user.isSuperAdmin || can(user, "myspace");
-  const apps = APPS.filter((app) => !off.has(`app-${app.key}`) && (app.key !== "hr" || hrApp) && (app.key !== "me" || mySpace)).map((app) => {
+  // The Boss dashboard app is for the Boss and Super Admins only (Finance / CRM staff still get those pages in their own apps).
+  const apps = APPS.filter((app) => !off.has(`app-${app.key}`) && (app.key !== "hr" || hrApp) && (app.key !== "me" || mySpace) && (app.key !== "boss" || user.isBoss || user.isSuperAdmin)).map((app) => {
     const l = layouts.get(app.key);
     let groups = app.groups.filter((g) => !(app.key === "me" && g.label === "My team" && (hrApp || off.has("app-hr")))).map((g) => ({ ...g, items: hide(trim(user, g.items), l?.hidden ?? new Set()).flatMap((i) => dropOff(i, off)) })).filter((g) => g.items.length);
     if (l?.order.length) groups = [...groups].sort((a, b) => (l.order.indexOf(a.label ?? "") + 1 || 999) - (l.order.indexOf(b.label ?? "") + 1 || 999));

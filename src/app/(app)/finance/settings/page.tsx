@@ -1,21 +1,55 @@
 import { requirePermission } from "@/lib/permissions";
-import { financeConfig } from "@/lib/finance";
+import { categoryTree, financeConfig, financeUserLimits } from "@/lib/finance";
 import { receiptReadingOn } from "@/lib/finance-receipt";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, Field, LinkButton, PageHeader } from "@/components/ui";
 import { LayoutTemplate } from "lucide-react";
-import { readOlderBills, saveFinanceSettings } from "../actions";
+import { readOlderBills, saveFinanceSettings, saveUserLimit } from "../actions";
 import { db } from "@/lib/db";
 
 export const metadata = { title: "Settings · Finance" };
 
 export default async function FinanceSettings() {
   const user = await requirePermission("finance.settings", "edit");
-  const [cfg, withoutText] = await Promise.all([financeConfig(), db.finProof.count({ where: { ocrText: null } })]);
+  const [cfg, withoutText, limits, holders, tree, people] = await Promise.all([financeConfig(), db.finProof.count({ where: { ocrText: null } }), financeUserLimits(),
+    db.finAccount.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }), categoryTree(),
+    // People who can add finance entries (their role has Finance → create), Super Admins left out (never limited).
+    db.user.findMany({ where: { active: true, isSuperAdmin: false, roles: { some: { role: { permissions: { some: { module: { in: ["finance", "finance.personal"] }, action: "create", scope: { not: "none" } } } } } } }, orderBy: { name: "asc" }, select: { id: true, name: true, title: true } })]);
   return (
     <>
       <PageHeader title="Finance settings" description="Rules for proof, approvals and closing months." actions={user.isSuperAdmin && <LinkButton href="/finance/layouts" variant="secondary"><LayoutTemplate className="size-4" /> Finance layouts</LinkButton>} />
       <div className="grid max-w-3xl grid-cols-1 gap-6">
+        <Card id="who-can-use" className="scroll-mt-24 p-5">
+          <h2 className="mb-1 font-semibold">Who can use what</h2>
+          <p className="mb-4 text-sm text-muted">For each person who adds entries: the money holders they may pay from and the categories they see. Nothing ticked = everything. Super Admins always see everything.</p>
+          {people.length === 0 ? <p className="text-sm text-muted">Nobody besides Super Admins can add finance entries yet.</p> : (
+            <div className="space-y-2">
+              {people.map((p) => {
+                const lim = limits[p.id] ?? {};
+                const hs = new Set(lim.holders ?? []), cs = new Set(lim.categories ?? []);
+                return (
+                  <details key={p.id} className="rounded-xl border border-line">
+                    <summary className="flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-sm"><span><b className="font-medium">{p.name}</b>{p.title && <span className="text-muted"> · {p.title}</span>}</span><span className="text-xs text-muted">{hs.size ? `${hs.size} holder(s)` : "All holders"} · {cs.size ? `${cs.size} categor${cs.size === 1 ? "y" : "ies"}` : "All categories"}</span></summary>
+                    <ActionForm action={saveUserLimit} review={false} className="space-y-4 border-t border-line px-4 py-4">
+                      <input type="hidden" name="userId" value={p.id} />
+                      <fieldset><legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Money holders they can pay from</legend>
+                        <div className="flex flex-wrap gap-1.5">{holders.map((h) => <label key={h.id} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-sm has-[:checked]:border-navy-900 has-[:checked]:bg-navy-900/[0.05]"><input type="checkbox" name="holder" value={h.id} defaultChecked={hs.has(h.id)} className="accent-navy-900" /> {h.name}</label>)}</div></fieldset>
+                      <fieldset><legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Categories they see</legend>
+                        <div className="space-y-2">{tree.map((c) => (
+                          <div key={c.id}><p className="mb-1 text-xs font-medium text-muted">{c.name}{c.personal ? " · Sir personal" : ""}</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              <label className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs has-[:checked]:border-navy-900 has-[:checked]:bg-navy-900/[0.05]"><input type="checkbox" name="category" value={c.id} defaultChecked={cs.has(c.id)} className="accent-navy-900" /> {c.name} (general)</label>
+                              {c.subs.map((x) => <label key={x.id} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs has-[:checked]:border-navy-900 has-[:checked]:bg-navy-900/[0.05]"><input type="checkbox" name="category" value={x.id} defaultChecked={cs.has(x.id)} className="accent-navy-900" /> {x.name}</label>)}
+                            </div></div>
+                        ))}</div></fieldset>
+                      <SubmitButton>Save for {p.name}</SubmitButton>
+                    </ActionForm>
+                  </details>
+                );
+              })}
+            </div>
+          )}
+        </Card>
         <Card id="receipt-reading" className="scroll-mt-24 p-5">
           <h2 className="mb-1 font-semibold">Receipt reading {receiptReadingOn() ? <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">On</span> : <span className="ml-2 rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-muted">Off</span>}</h2>
           <p className="text-sm text-muted">{receiptReadingOn() ? "When someone takes a photo of a bill, AMS reads the amount, date, shop and category and fills the form. They check it and save." : "To turn it on, add ANTHROPIC_API_KEY (from console.anthropic.com) to the environment variables in hPanel and redeploy. Each bill read costs a few rupees."}</p>

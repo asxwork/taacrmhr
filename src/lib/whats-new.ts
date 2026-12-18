@@ -28,6 +28,31 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-18",
+    date: "2026-12-18",
+    title: "Finance: who can use what, personal without category, date on Add expense",
+    items: [
+      {
+        id: "fin-who-can-use", who: "Super Admin", title: "Choose each person's money holders and categories",
+        body: "Finance → Settings → Who can use what: for each person who adds entries, tick the money holders they can pay from and the categories they see. Nothing ticked = everything.",
+        href: "/finance/settings#who-can-use", show: (c) => c.user.isSuperAdmin,
+        check: ["Finance → Settings → Who can use what → Bushra: tick Bushra, Muhammad, Mubeen sir, Sir personal cash and Marketing (general); save.", "Sign in as Bushra (or View as): Paid by and Category show only those."],
+      },
+      {
+        id: "fin-personal-nocat", who: "Finance", title: "Sir personal entries don't need a category", feature: "fin-personal",
+        body: "When adding Sir personal spending the category is optional.",
+        href: "/finance/personal", show: (c) => c.user.isSuperAdmin || can(c.user, "finance.personal", "create"),
+        check: ["Sir personal → Add: save without choosing a category."],
+      },
+      {
+        id: "fin-quick-date", who: "Finance", title: "Pick the date on Add expense (phone)",
+        body: "The phone Add expense screen now has a date, so yesterday's bill can be added with yesterday's date.",
+        href: "/finance/quick", show: (c) => c.user.isSuperAdmin || can(c.user, "finance", "create"),
+        check: ["Finance → Add expense on a phone: change the date, save; the entry has that date."],
+      },
+    ],
+  },
+  {
     id: "2026-12-17",
     date: "2026-12-17",
     title: "Calling reports: pick batches and rounds, clearer reached",

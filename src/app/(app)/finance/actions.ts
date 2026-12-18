@@ -10,13 +10,13 @@ import { can, requirePermission } from "@/lib/permissions";
 import { requireUser } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { saveUpload } from "@/lib/files";
-import { balances, checkBudget, cleanTags, financeLimit, holderLimit, holderPick, listLimit, payeeKey, financeApproverIds, financeConfig, isClosed, pkr, saveFinanceConfig } from "@/lib/finance";
+import { allowedCategories, ownHolderWhere, balances, checkBudget, cleanTags, financeLimit, holderLimit, holderPick, listLimit, payeeKey, financeApproverIds, financeConfig, isClosed, pkr, saveFinanceConfig } from "@/lib/finance";
 import { notify } from "@/lib/notify";
 import { str, type FormState } from "@/lib/utils";
 
 /** Branch / own-scope users may only use their own money holders and entries (Access permissions → Finance → Read). */
 async function holderAllowed(user: Awaited<ReturnType<typeof requirePermission>>, ...ids: (string | null | undefined)[]) {
-  const lim = holderPick(user);
+  const lim = { ...holderPick(user), ...(await ownHolderWhere(user)) };
   if (!Object.keys(lim).length) return true;
   const ok = new Set((await db.finAccount.findMany({ where: lim, select: { id: true } })).map((a) => a.id));
   return ids.filter(Boolean).every((id) => ok.has(id!));
@@ -53,8 +53,11 @@ export async function saveEntry(_: FormState, fd: FormData): Promise<FormState> 
   if (Number.isNaN(date.getTime())) return { error: "Enter the date." };
   if (!accountId) return { error: kind === "in" ? "Who received the money?" : "Who paid?" };
   if (kind === "transfer" && (!toAccountId || toAccountId === accountId)) return { error: "Choose who the money went to (someone else)." };
-  if (kind === "expense" && !categoryId) return { error: "Choose the category." };
+  // Sir personal: the category is optional.
+  if (kind === "expense" && !categoryId && fd.get("personal") !== "on") return { error: "Choose the category." };
   if (!description) return { error: "Write what it was for." };
+  const okCats = await allowedCategories(user);
+  if (categoryId && okCats && !okCats.has(categoryId)) return { error: "You can't use that category (Finance → Settings → Who can use what)." };
   const cat = categoryId ? await db.finCategory.findUnique({ where: { id: categoryId }, include: { parent: true } }) : null;
   const personal = !!(cat?.personal || cat?.parent?.personal || fd.get("personal") === "on");
   if (personal && !can(user, "finance.personal", id ? "edit" : "create")) return { error: "You don't have access to Sir personal expenses." };
@@ -796,4 +799,22 @@ export async function bulkEntries(_: FormState, fd: FormData): Promise<FormState
   refresh();
   const skipped = ids.length - n;
   return { ok: true, message: `${n} entr${n === 1 ? "y" : "ies"} updated${skipped > 0 ? ` · ${skipped} skipped (closed month, no access or not applicable)` : ""}.` };
+}
+
+/** Finance → Settings → Who can use what: one person's money holders and categories (nothing ticked = no limit). */
+export async function saveUserLimit(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requirePermission("finance.settings", "edit");
+  const { USER_LIMITS_KEY, financeUserLimits } = await import("@/lib/finance");
+  const who = str(fd, "userId");
+  const target = await db.user.findUnique({ where: { id: who }, select: { id: true, name: true } });
+  if (!target) return { error: "Person not found." };
+  const all = await financeUserLimits();
+  const holders = fd.getAll("holder").map(String).filter(Boolean);
+  const categories = fd.getAll("category").map(String).filter(Boolean);
+  if (holders.length || categories.length) all[who] = { holders, categories }; else delete all[who];
+  const value = JSON.stringify(all);
+  await db.setting.upsert({ where: { key: USER_LIMITS_KEY }, update: { value }, create: { key: USER_LIMITS_KEY, value } });
+  await audit(user.id, "update", "setting", null, `Finance: ${target.name} can use ${holders.length || "all"} holder(s), ${categories.length || "all"} categor(ies)`);
+  revalidatePath("/finance/settings"); revalidatePath("/finance/entries"); revalidatePath("/finance/quick");
+  return { ok: true, message: `Saved for ${target.name}.` };
 }

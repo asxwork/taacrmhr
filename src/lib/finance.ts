@@ -331,6 +331,27 @@ export function holderLimit(user: { id: string; isSuperAdmin: boolean; branchNam
   if (s === "branch" && user.branchName) return { branch: user.branchName };
   return { entries: { some: { createdById: user.id } } };
 }
+/**
+ * Finance → Settings → "Who can use what": per person, the money holders they may pay from and the categories they
+ * see when adding entries (e.g. Bushra: Bushra, Muhammad, Mubeen sir, Sir personal cash; Marketing (general) only).
+ * Nothing ticked for a person = no limit. Super Admins are never limited.
+ */
+export const USER_LIMITS_KEY = "finance.userLimits";
+export type UserLimit = { holders?: string[]; categories?: string[] };
+export async function financeUserLimits(): Promise<Record<string, UserLimit>> {
+  try { return JSON.parse((await db.setting.findUnique({ where: { key: USER_LIMITS_KEY } }))?.value || "{}"); } catch { return {}; }
+}
+export async function ownHolderWhere(user: { id: string; isSuperAdmin: boolean }): Promise<Prisma.FinAccountWhereInput> {
+  if (user.isSuperAdmin) return {};
+  const h = (await financeUserLimits())[user.id]?.holders;
+  return h?.length ? { id: { in: h } } : {};
+}
+/** Categories this person may pick (null = all). */
+export async function allowedCategories(user: { id: string; isSuperAdmin: boolean }): Promise<Set<string> | null> {
+  if (user.isSuperAdmin) return null;
+  const c = (await financeUserLimits())[user.id]?.categories;
+  return c?.length ? new Set(c) : null;
+}
 /** Office filter (?office=): a branch name, or "head" for holders without an office. */
 export const officeWhere = (office?: string): Prisma.FinEntryWhereInput | null => (!office ? null : office === "head" ? { account: { branch: null } } : { account: { branch: office } });
 export async function officeNames() {
