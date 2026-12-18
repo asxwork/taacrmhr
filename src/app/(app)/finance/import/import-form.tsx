@@ -34,7 +34,7 @@ export function ImportForm({ sheets, defaultFrom, lastDay, canReplace }: { sheet
         </label>
       </div>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="skipImported" defaultChecked className="mt-0.5 accent-navy-900" /> <span>Skip rows already in AMS <span className="block text-xs text-muted">Untick to import every row again, even ones imported before (you may get doubles).</span></span></label>
-      {canReplace && <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="replace" className="mt-0.5" /> <span>Replace the earlier import <span className="block text-xs text-muted">Only if the old sheet was corrected: removes the imported entries first (entries typed in by hand, or with a bill / checked / approved, stay).</span></span></label>}
+      {/* "Replace the earlier import" removed (Dec 2026): it deleted the imported entries of every sheet, not only the ticked ones. */}
       <div className="flex flex-wrap gap-2">
         <button type="submit" onClick={() => { op.current = "preview"; }} disabled={pending} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-50"><Eye className="size-4" /> {pending && op.current === "preview" ? "Reading…" : "Preview"}</button>
         <button type="submit" onClick={(e) => { if (!state?.preview?.length && !confirm("Import without a preview?")) { e.preventDefault(); return; } op.current = "import"; }} disabled={pending} className="inline-flex h-10 items-center gap-2 rounded-lg bg-navy-900 px-4 text-sm font-medium text-white hover:bg-navy-800 disabled:opacity-50"><Upload className="size-4" /> {pending && op.current === "import" ? "Importing…" : "Import"}</button>

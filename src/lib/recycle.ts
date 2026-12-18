@@ -17,7 +17,7 @@ export const RECYCLED: Record<string, string> = {
   Invoice: "Invoice", CallCampaign: "Call campaign", User: "User", Role: "Role", MktCampaign: "Marketing campaign",
 };
 const KEEP_DAYS = 90;
-const MAX_ROWS = 2000;
+const MAX_ROWS = 20000;
 const lower = (m: string) => m[0]!.toLowerCase() + m.slice(1);
 const models = () => Prisma.dmmf.datamodel.models;
 const modelDef = (name: string) => models().find((m) => m.name === name);

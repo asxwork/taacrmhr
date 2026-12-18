@@ -483,3 +483,47 @@ export async function backupIfDue() {
   await runBackup("auto");
   return true;
 }
+
+// ─── Restore one app from a backup (missing rows only) ───────
+
+/**
+ * Settings → Backup → Restore missing: reads one app's file (Finance, HR…) from a Drive backup and adds back every row
+ * that isn't in AMS now (matched by id). Nothing that exists is changed or removed. Rows that clash (e.g. the same
+ * import row brought in again since) or whose parent is gone are skipped; parents go in before children (several passes).
+ */
+export async function restoreMissingFromBackup(runId: string, group: BackupGroup, onlyModels?: string[]) {
+  const c = await backupConfig();
+  if (!c.clientId || !c.clientSecret || !c.refreshToken) throw new Error("Google Drive isn't connected.");
+  const run = await db.backupRun.findUnique({ where: { id: runId } });
+  if (!run?.driveFileId || run.status !== "ok") throw new Error("That backup isn't available.");
+  const token = await accessToken(c);
+  const q = encodeURIComponent(`'${run.driveFileId}' in parents and trashed=false`);
+  const files = ((await (await drive(token, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=50`)).json()) as { files: { id: string; name: string }[] }).files;
+  const f = files.find((x) => x.name.startsWith(`${group}-`) && /\.json\.gz(\.enc)?$/.test(x.name));
+  if (!f) throw new Error(`No ${group} file in that backup.`);
+  const dump = openBackup(Buffer.from(await (await drive(token, `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`)).arrayBuffer()), backupKey(c));
+  const order = (BACKUP_GROUPS.find((g) => g.key === group)?.models ?? []) as readonly string[];
+  const names = Object.keys(dump.models).sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)).filter((m) => !onlyModels || onlyModels.includes(m));
+  const result: Record<string, { added: number; skipped: number }> = {};
+  for (const m of names) {
+    const def = Prisma.dmmf.datamodel.models.find((x) => x.name === m);
+    const repo = (db as unknown as Record<string, { findMany: (a: object) => Promise<{ id: string }[]>; create: (a: object) => Promise<unknown> }>)[m[0]!.toLowerCase() + m.slice(1)];
+    if (!def || !repo || !def.fields.some((x) => x.name === "id")) continue;
+    const scalar = new Set(def.fields.filter((x) => x.kind === "scalar" || x.kind === "enum").map((x) => x.name));
+    const rows = dump.models[m] as Record<string, unknown>[];
+    const have = new Set<string>();
+    for (let i = 0; i < rows.length; i += 1000) (await repo.findMany({ where: { id: { in: rows.slice(i, i + 1000).map((r) => String(r.id)) } }, select: { id: true } })).forEach((r) => have.add(r.id));
+    let todo = rows.filter((r) => !have.has(String(r.id)));
+    let added = 0;
+    for (let pass = 0; pass < 4 && todo.length; pass++) {
+      const next: typeof todo = [];
+      for (const r of todo) {
+        try { await repo.create({ data: Object.fromEntries(Object.entries(r).filter(([k]) => scalar.has(k))) }); added++; } catch { next.push(r); }
+      }
+      if (next.length === todo.length) { todo = next; break; }
+      todo = next;
+    }
+    result[m] = { added, skipped: todo.length };
+  }
+  return { backupAt: run.startedAt, result };
+}

@@ -7,7 +7,7 @@ import { BACKUP_GROUPS, backupConfig, backupKey, driveFromServer, googleKeysOnSe
 import { localSnapshots } from "@/lib/file-safety";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Button, Card, EmptyState, Field, PageHeader } from "@/components/ui";
-import { backupNow, disconnectDrive, restoreTestNow, saveBackupSettings } from "./actions";
+import { backupNow, disconnectDrive, restoreFromBackup, restoreTestNow, saveBackupSettings } from "./actions";
 
 export const metadata = { title: "Backup" };
 
@@ -144,6 +144,17 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
                 {r.status === "ok" && r.fileName?.startsWith("folder:") && <span className="flex flex-wrap gap-1">{r.fileName.slice(7).split(",").map((k) => <span key={k} className="rounded bg-canvas px-1.5 py-0.5 text-[11px] text-muted">{BACKUP_GROUPS.find((g) => g.key === k)?.label ?? "Files"}</span>)}</span>}
                 {r.status === "ok" && r.driveFileId && <a href={r.fileName?.startsWith("folder:") ? `https://drive.google.com/drive/folders/${r.driveFileId}` : `https://drive.google.com/file/d/${r.driveFileId}/view`} target="_blank" rel="noreferrer" className="text-xs font-medium text-navy-900 hover:underline">Open in Drive</a>}
                 {r.error && <span className="w-full text-xs text-red-600">{r.error}</span>}
+                {r.status === "ok" && r.fileName?.startsWith("folder:") && (
+                  <details className="w-full">
+                    <summary className="cursor-pointer text-xs font-medium text-navy-700">Restore missing records from this backup…</summary>
+                    <ActionForm action={restoreFromBackup} review={false} className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-canvas/60 p-3">
+                      <input type="hidden" name="runId" value={r.id} />
+                      <select name="group" required defaultValue="" className="input h-9 w-48" aria-label="App"><option value="">Choose app…</option>{BACKUP_GROUPS.filter((g) => r.fileName!.slice(7).split(",").includes(g.key)).map((g) => <option key={g.key} value={g.key}>{g.label}</option>)}</select>
+                      <SubmitButton pendingText="Restoring… (can take a minute)">Restore missing</SubmitButton>
+                      <span className="w-full text-xs text-muted">Adds back every record of that app that is in this backup but missing in AMS now (e.g. deleted entries). Nothing in AMS is changed or removed.</span>
+                    </ActionForm>
+                  </details>
+                )}
               </li>
             ))}
           </ul>
