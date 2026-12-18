@@ -102,7 +102,8 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
         {!personal && <select name="cat" defaultValue={sp.cat ?? ""} aria-label="Category" className="input w-auto min-w-44"><option value="">All categories</option>{tree.filter((c) => !c.personal).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
         {!personal && <select name="kind" defaultValue={sp.kind ?? ""} aria-label="Type" className="input w-auto"><option value="">All types</option><option value="expense">Expenses</option><option value="in">Money in</option><option value="transfer">Transfers</option></select>}
         {allTags.length > 0 && <select name="tag" defaultValue={sp.tag ?? ""} aria-label="Tag" className="input w-auto"><option value="">Any tag</option>{allTags.map((t) => <option key={t} value={t}>#{t}</option>)}</select>}
-        {sp.party && <input type="hidden" name="party" value={sp.party} />}
+        <label className="relative w-48"><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-medium text-muted">To</span><input name="party" list="fin-payees-filter" defaultValue={sp.party ?? ""} autoComplete="off" placeholder="anyone" aria-label="Paid to" className="input pl-8" /></label>
+        <datalist id="fin-payees-filter">{payees.map((p) => <option key={p.party} value={p.party!} />)}</datalist>
         <select name="sort" defaultValue={sp.sort ?? ""} aria-label="Sort" className="input w-auto">{Object.entries(SORTS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select>
         <select name="proof" defaultValue={sp.proof ?? ""} aria-label="Proof" className="input w-auto"><option value="">Any proof</option><option value="missing">No proof yet</option><option value="unverified">Proof not checked</option><option value="verified">Checked ✓</option></select>
         {cards.length > 0 && <select name="card" defaultValue={sp.card ?? ""} aria-label="Card" className="input w-auto"><option value="">Any card</option>{cards.map((c) => <option key={c.id} value={c.id}>{cardName.get(c.id)}</option>)}</select>}
@@ -115,7 +116,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
         </form>
       )}
 
-      {sp.party && <p className="mb-3 text-sm">Paid to <b>{sp.party}</b> · <Link href={href({ party: undefined })} className="text-navy-900 hover:underline">show everyone</Link></p>}
+      {sp.party && <p className="mb-3 text-sm">To <b>{sp.party}</b> · <Link href={href({ party: undefined })} className="text-navy-900 hover:underline">show everyone</Link></p>}
       <Card className="overflow-hidden">
         {entries.length === 0 ? <EmptyState title="No entries" description={canAdd ? "Add an expense, money in or a transfer above, or import your Excel sheet." : undefined} /> : (
           <EdgeScrollBox>

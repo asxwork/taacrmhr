@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Finance: who can use what, personal without category, date on Add expense",
     items: [
       {
+        id: "fin-to-filter", who: "Finance", title: "“To” filter on Finance entries",
+        body: "Finance → Entries has a To box: type any name (K-Electric, Imtiaz, Samad…) — it suggests everyone you've paid and matches part of a name.",
+        href: "/finance/entries", show: (c) => c.user.isSuperAdmin || can(c.user, "finance"),
+        check: ["Finance → Entries → To: type “elec”: only entries paid to K-Electric show."],
+      },
+      {
         id: "fin-who-can-use", who: "Super Admin", title: "Choose each person's money holders and categories",
         body: "Finance → Settings → Who can use what: for each person who adds entries, tick the money holders they can pay from and the categories they see. Nothing ticked = everything.",
         href: "/finance/settings#who-can-use", show: (c) => c.user.isSuperAdmin,

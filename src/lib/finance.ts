@@ -92,7 +92,8 @@ export function entryWhere(sp: { month?: string; holder?: string; cat?: string; 
     ...(sp.kind && { kind: sp.kind }),
     ...(sp.proof && PROOF_WHERE[sp.proof]),
     ...(sp.status && { status: sp.status }),
-    ...(sp.party && { party: sp.party }),
+    // "To" filter: any part of the name (K-Electric, Imtiaz…).
+    ...(sp.party?.trim() && { party: { contains: sp.party.trim() } }),
     ...(sp.tag && { tags: { contains: sp.tag } }),
     ...(q && { AND: [{ OR: [{ description: { contains: q } }, { party: { contains: q } }, { notes: { contains: q } }, { billNo: { contains: q } }, { ocrText: { contains: q } }] }] }),
   };
