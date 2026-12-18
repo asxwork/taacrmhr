@@ -14,7 +14,8 @@ export async function GET(req: Request) {
   const personal = sp.personal === "1";
   if (!can(user, personal ? "finance.personal" : "finance", "export") && !(!personal && can(user, "finance.report", "export"))) return new Response("Forbidden", { status: 403 });
   const limit = listLimit(user);
-  const where = limit ? { AND: [entryWhere(sp, personal, await categoryTree()), limit] } : entryWhere(sp, personal, await categoryTree());
+  const ew = entryWhere(sp, personal, await categoryTree(), { bothWithHolder: !personal && (user.isSuperAdmin || can(user, "finance.personal", "export")) });
+  const where = limit ? { AND: [ew, limit] } : ew;
   const rows = await db.finEntry.findMany({ where, include: { account: true, toAccount: true, category: { include: { parent: true } }, _count: { select: { proofs: true } } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }], take: 50000 });
 
   const wb = new ExcelJS.Workbook();

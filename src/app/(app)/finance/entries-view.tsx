@@ -37,6 +37,10 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
   const okCats = await allowedCategories(user);
   // Moving entries between company and Sir personal categories needs Sir personal access.
   const seePersonalCats = user.isSuperAdmin || can(user, "finance.personal", "edit");
+  const canPersonal = user.isSuperAdmin || can(user, "finance.personal");
+  // Sir personal is now just a category in Entries: picking it lists Mubeen sir's entries; Super Admin can delete them all.
+  const catPersonal = !!sp.cat && !!tree.find((c) => c.id === sp.cat || c.subs.some((x) => x.id === sp.cat))?.personal;
+  const wipeOk = user.isSuperAdmin && (personal || catPersonal);
   const ew = entryWhere(sp, personal, tree, { bothWithHolder: !personal && (user.isSuperAdmin || can(user, "finance.personal")) });
   const base0: Prisma.FinEntryWhereInput = limit ? { AND: [ew, limit] } : ew;
   const where: Prisma.FinEntryWhereInput = sp.card ? { AND: [base0, { cardId: sp.card }] } : base0;
@@ -85,7 +89,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
     <>
       <PageHeader title={personal ? "Sir personal" : "Entries"} description={personal ? "Mubeen sir's own spending, kept out of company totals." : "Every expense, money received and transfer between money holders."}
         actions={<div className="flex flex-wrap gap-2">
-          {personal && user.isSuperAdmin && <Link href={href({ wipe: "1" })} scroll={false} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-surface px-3 py-2 text-sm text-red-700 hover:bg-red-50"><Trash2 className="size-4" /> Delete all</Link>}
+          {wipeOk && <Link href={href({ wipe: "1" })} scroll={false} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-surface px-3 py-2 text-sm text-red-700 hover:bg-red-50"><Trash2 className="size-4" /> Delete all Sir personal</Link>}
           {can(user, mod, "export") && <a href={exportHref} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-sm hover:bg-canvas"><Download className="size-4" /> Excel</a>}
           {canAdd && <>
             <Link href={href({ new: "expense" })} scroll={false} className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-3 py-2 text-sm font-medium text-white hover:bg-navy-800"><Plus className="size-4" /> Expense</Link>
@@ -106,7 +110,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
         <label className="relative min-w-52 flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input name="q" defaultValue={q} placeholder="Search what, paid to, notes" aria-label="Search" className="input pl-9" /></label>
         <input name="month" type="month" defaultValue={sp.month} aria-label="Month" className="input w-auto" />
         <select name="holder" defaultValue={sp.holder ?? ""} aria-label="Money holder" className="input w-auto min-w-40"><option value={defaultHolder ? "all" : ""}>Everyone</option>{holders.map((h) => <option key={h.id} value={h.id}>{h.name}{h.id === defaultHolder ? " ★" : ""}</option>)}</select>
-        {!personal && <select name="cat" defaultValue={sp.cat ?? ""} aria-label="Category" className="input w-auto min-w-44"><option value="">All categories</option>{tree.filter((c) => !c.personal).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
+        {!personal && <select name="cat" defaultValue={sp.cat ?? ""} aria-label="Category" className="input w-auto min-w-44"><option value="">All categories</option>{tree.filter((c) => !c.personal || canPersonal).map((c) => <option key={c.id} value={c.id}>{c.name}{c.personal ? " (Sir personal)" : ""}</option>)}</select>}
         {!personal && <select name="kind" defaultValue={sp.kind ?? ""} aria-label="Type" className="input w-auto"><option value="">All types</option><option value="expense">Expenses</option><option value="in">Money in</option><option value="transfer">Transfers</option></select>}
         {allTags.length > 0 && <select name="tag" defaultValue={sp.tag ?? ""} aria-label="Tag" className="input w-auto"><option value="">Any tag</option>{allTags.map((t) => <option key={t} value={t}>#{t}</option>)}</select>}
         <label className="relative w-48"><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-medium text-muted">To</span><input name="party" list="fin-payees-filter" defaultValue={sp.party ?? ""} autoComplete="off" placeholder="anyone" aria-label="Paid to" className="input pl-8" /></label>
@@ -295,7 +299,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
           </Dialog>
         );
       })()}
-      {personal && user.isSuperAdmin && sp.wipe && (
+      {wipeOk && sp.wipe && (
         <Dialog title="Delete all Sir personal entries" closeHref={href({})}>
           <ActionForm action={deleteAllPersonal} review={false} className="space-y-4 px-4 pb-5 sm:px-6">
             <p className="text-sm">This deletes <b>every</b> Sir personal entry ({pkr(sums.reduce((a, g) => a + (g._sum.amount ?? 0), 0))} on this page&apos;s filter). Copies go to Settings → Recycle bin. Then import the sheet again: Finance → Import, tick Sir Personal only and empty the “Only rows from” box.</p>

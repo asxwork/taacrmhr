@@ -33,10 +33,10 @@ export const RELEASES: Release[] = [
     title: "Finance: who can use what, personal without category, date on Add expense",
     items: [
       {
-        id: "fin-personal-wipe", who: "Super Admin", title: "Delete all Sir personal entries, and import rows again", feature: "fin-import",
-        body: "Sir personal has a Delete all button (type DELETE to confirm; copies go to the Recycle bin) so you can import the sheet fresh. Finance → Import has “Skip rows already in AMS” — untick it to import rows again even if they were imported before.",
-        href: "/finance/personal", show: (c) => c.user.isSuperAdmin,
-        check: ["Sir personal → Delete all → type DELETE: the list is empty.", "Finance → Import → tick Sir Personal only, empty “Only rows from” → Preview: every row of the sheet is listed."],
+        id: "fin-personal-wipe", who: "Super Admin", title: "Sir personal is a category in Entries; delete all and import again", feature: "fin-import",
+        body: "Sir personal is no longer its own page in the Boss menu: in Finance → Entries pick the Sir personal category to see those entries. With it picked, a Super Admin has “Delete all Sir personal” (type DELETE; copies go to the Recycle bin) to import the sheet fresh. Finance → Import has “Skip rows already in AMS” — untick it to import rows again.",
+        href: "/finance/entries", show: (c) => c.user.isSuperAdmin,
+        check: ["Boss menu: no Sir personal item.", "Entries → Category: SIR PERSONAL EXPENSE (Sir personal) → its entries are listed.", "Delete all Sir personal → type DELETE: the list is empty.", "Finance → Import → tick Sir Personal only, empty “Only rows from” → Preview: every row of the sheet is listed."],
       },
       {
         id: "fin-import-dates", who: "Finance, Super Admin", title: "Expense import reads typed dates and says why rows were skipped", feature: "fin-import",

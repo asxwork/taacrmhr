@@ -84,7 +84,9 @@ export function entryWhere(sp: { month?: string; holder?: string; cat?: string; 
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? parse(sp.month, "yyyy-MM", new Date()) : null;
   const q = sp.q?.trim();
   const catIds = sp.cat ? [sp.cat, ...(tree.find((c) => c.id === sp.cat)?.subs.map((s) => s.id) ?? [])] : null;
-  const both = opts.bothWithHolder && !!sp.holder && sp.holder !== "all";
+  // A Sir personal category picked (Entries → Category): its entries are personal, so show them.
+  const catPersonal = !!sp.cat && !!tree.find((c) => c.id === sp.cat || c.subs.some((x) => x.id === sp.cat))?.personal;
+  const both = opts.bothWithHolder && ((!!sp.holder && sp.holder !== "all") || catPersonal);
   return {
     ...(both ? {} : { personal }),
     ...(month && { date: { gte: startOfMonth(month), lte: endOfMonth(month) } }),

@@ -454,7 +454,6 @@ export const APPS: AppDef[] = [
         label: "Boss", icon: "crown",
         items: [
           { href: "/finance/boss", label: "Boss view", icon: "crown", module: "finance.boss" },
-          { href: "/finance/personal", label: "Sir personal", icon: "crown", module: "finance.personal" },
         ],
       },
       {
