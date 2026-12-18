@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Finance: who can use what, personal without category, date on Add expense",
     items: [
       {
+        id: "calls-import-repeats", who: "Calls managers", title: "Import: you choose whether repeated rows are skipped",
+        body: "When you import numbers, the check list shows how many rows repeat (same number and name). Keep “Skip the repeated rows” ticked to add each person once, or untick it to import every row. Numbers you deleted import again normally; only do-not-call numbers stay blocked until you remove them under Calls → Do-not-call.",
+        href: "/calls", show: (c) => c.user.isSuperAdmin || can(c.user, "calls.campaigns", "edit"),
+        check: ["Import a sheet with the same row twice: the check list says 1 repeated row; untick the box and import → both rows are added.", "Delete those numbers and import the sheet again: all rows come back."],
+      },
+      {
         id: "fin-reconcile", who: "Finance, Super Admin", title: "Check your expense sheet against AMS", feature: "fin-reconcile",
         body: "Finance → Check against my sheet: upload your expense workbook. AMS lists every row missing in AMS (tick and import just those), entries in AMS that aren't in the sheet, and each holder's money in the sheet vs AMS — so you can see why a balance differs.",
         href: "/finance/reconcile", show: (c) => c.user.isSuperAdmin || can(c.user, "finance.import", "import"),
