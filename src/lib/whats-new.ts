@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Finance: who can use what, personal without category, date on Add expense",
     items: [
       {
+        id: "fin-reconcile", who: "Finance, Super Admin", title: "Check your expense sheet against AMS", feature: "fin-reconcile",
+        body: "Finance → Check against my sheet: upload your expense workbook. AMS lists every row missing in AMS (tick and import just those), entries in AMS that aren't in the sheet, and each holder's money in the sheet vs AMS — so you can see why a balance differs.",
+        href: "/finance/reconcile", show: (c) => c.user.isSuperAdmin || can(c.user, "finance.import", "import"),
+        check: ["Upload the workbook: rows found, missing and extra are counted; the balance table shows Bushra's sheet net vs AMS net.", "Tick a missing row → Import: it moves to found."],
+      },
+      {
         id: "fin-to-filter", who: "Finance", title: "“To” filter on Finance entries",
         body: "Finance → Entries has a To box: type any name (K-Electric, Imtiaz, Samad…) — it suggests everyone you've paid and matches part of a name.",
         href: "/finance/entries", show: (c) => c.user.isSuperAdmin || can(c.user, "finance"),

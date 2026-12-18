@@ -498,6 +498,7 @@ export const APPS: AppDef[] = [
           { href: "/finance/settings", label: "Settings", icon: "settings", module: "finance.settings", action: "edit" },
           { href: "/finance/categories", label: "Categories", icon: "list", module: "finance.categories" },
           { href: "/finance/import", label: "Import Excel", icon: "sheet", module: "finance.import", action: "import" },
+          { href: "/finance/reconcile", label: "Check against my sheet", icon: "check", module: "finance.import", action: "import" },
           { href: "/finance/layouts", label: "Layouts", icon: "layout", superAdmin: true },
         ],
       },

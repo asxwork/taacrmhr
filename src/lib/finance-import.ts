@@ -43,14 +43,19 @@ export type ImportOpts = {
   sheets?: SheetType[];
   /** Work out what would be added, without saving anything. */
   dryRun?: boolean;
+  /** Sheet check: read every row (already imported or not) into `rows`, save nothing. */
+  compare?: boolean;
+  /** Import only the rows with these keys (picked on the sheet check). */
+  onlyKeys?: Set<string>;
 };
+export type SheetRow = { key: string; sheet: string; row: number; date: string; kind: string; amount: number; description: string; party: string | null; category: string | null; holderId: string; holder: string; toHolderId: string | null; toHolder: string | null; imported: boolean };
 
 /** People who handle the Bahadurabad branch's cash (petty cash Bushra sends them is a transfer to the branch). */
 const BRANCH_PEOPLE: [RegExp, string][] = [[/affan/i, "Affan"], [/riaz|riyaz/i, "Riaz"], [/faizan/i, "Faizan"]];
 export const BRANCH_NAME = "Bahadurabad";
 
-export async function importExpenseWorkbook(buffer: ArrayBuffer, userId: string, opts: ImportOpts = {}): Promise<ImportResult & { removed: number; preview: PreviewRow[]; totals: Record<string, { in: number; out: number; transfers: number; first: string | null; last: string | null }> }> {
-  const dry = !!opts.dryRun;
+export async function importExpenseWorkbook(buffer: ArrayBuffer, userId: string, opts: ImportOpts = {}): Promise<ImportResult & { removed: number; preview: PreviewRow[]; rows: SheetRow[]; totals: Record<string, { in: number; out: number; transfers: number; first: string | null; last: string | null }> }> {
+  const dry = !!opts.dryRun || !!opts.compare;
   if (!dry) await ensureFinanceDefaults();
   // Replace: remove what earlier imports added (entries typed in by hand stay).
   // Entries someone has worked on since (bill attached, checked, approved, linked to a bank line) are kept; the re-import skips them.
@@ -94,11 +99,18 @@ export async function importExpenseWorkbook(buffer: ArrayBuffer, userId: string,
     seen.set(base, n);
     return createHash("sha1").update(`${base}|${n}`).digest("hex");
   };
-  const res = { added: 0, skipped: 0, perSheet: {} as Record<string, number>, holders: created, removed, preview: [] as PreviewRow[], totals: {} as Record<string, { in: number; out: number; transfers: number; first: string | null; last: string | null }> };
+  let rowNo = 0;
+  const res = { added: 0, skipped: 0, perSheet: {} as Record<string, number>, holders: created, removed, preview: [] as PreviewRow[], rows: [] as SheetRow[], totals: {} as Record<string, { in: number; out: number; transfers: number; first: string | null; last: string | null }> };
   const catName = (id: unknown) => { const c = cats.find((x) => x.id === id); if (!c) return null; const parent = c.parentId ? cats.find((x) => x.id === c.parentId) : null; return parent ? `${parent.name} › ${c.name}` : c.name; };
   // One spelling per payee: "qasim", "Qasim " and "QASIM" all become the first one seen.
   const payees = new Map<string, string>();
   const add = async (sheet: string, data: Parameters<typeof db.finEntry.create>[0]["data"], key: string) => {
+    if (opts.compare) {
+      const exists = !!(await db.finEntry.findUnique({ where: { importKey: key }, select: { id: true } }));
+      res.rows.push({ key, sheet, row: rowNo, date: (data.date as Date).toISOString().slice(0, 10), kind: String(data.kind), amount: Number(data.amount), description: String(data.description ?? ""), party: (data.party as string | null) ?? null, category: catName(data.categoryId), holderId: String(data.accountId), holder: holderNames.get(String(data.accountId)) ?? "", toHolderId: data.toAccountId ? String(data.toAccountId) : null, toHolder: data.toAccountId ? holderNames.get(String(data.toAccountId)) ?? null : null, imported: exists });
+      return;
+    }
+    if (opts.onlyKeys && !opts.onlyKeys.has(key)) return;
     if (await db.finEntry.findUnique({ where: { importKey: key } })) { res.skipped++; return; }
     const d = (data.date as Date).toISOString().slice(0, 10);
     const t = (res.totals[sheet] ??= { in: 0, out: 0, transfers: 0, first: null, last: null });
@@ -142,6 +154,7 @@ export async function importExpenseWorkbook(buffer: ArrayBuffer, userId: string,
 
     for (let r = header + 1; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
+      rowNo = r;
       const v = (k: string) => (col[k] ? row.getCell(col[k]).value : null);
       const date = cellDate(v("date"));
       if (!date) continue;

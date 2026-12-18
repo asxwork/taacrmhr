@@ -202,6 +202,7 @@ export const FEATURES = [
   { key: "fin-billcalendar", label: "Bills calendar", group: "Finance", app: "finance", paths: ["/finance/bills?view=calendar"], about: "Month calendar of monthly bills and supplier bills by due date, with reminders" },
   { key: "fin-cards", label: "Company cards", group: "Finance", app: "finance", paths: ["/finance/cards"], about: "The company's payment cards: pick which card paid an expense, spending per card" },
   { key: "fin-import", label: "Import from Excel", group: "Finance", app: "finance", paths: ["/finance/import"], about: "Bring old entries in from a spreadsheet" },
+  { key: "fin-reconcile", label: "Check against my sheet", group: "Finance", app: "finance", paths: ["/finance/reconcile"], about: "Compare the expense workbook with AMS: missing rows, extra entries, balances" },
   { key: "fin-entries", label: "Entries", group: "Finance", app: "finance", paths: ["/finance/entries"], about: "All money in, out and transfers" },
   { key: "fin-boss", label: "Boss view", group: "Finance", app: "finance", paths: ["/finance/boss"], about: "The owner's finance summary" },
   { key: "fin-categories", label: "Categories", group: "Finance", app: "finance", paths: ["/finance/categories"], about: "Expense and income categories" },

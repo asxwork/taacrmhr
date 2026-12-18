@@ -822,3 +822,36 @@ export async function saveUserLimit(_: FormState, fd: FormData): Promise<FormSta
   revalidatePath("/finance/settings"); revalidatePath("/finance/entries"); revalidatePath("/finance/quick");
   return { ok: true, message: `Saved for ${target.name}.` };
 }
+
+/** Finance → Check against my sheet: match every row of the workbook with AMS (nothing is saved). */
+export async function reconcileSheet(fd: FormData) {
+  const user = await requirePermission("finance.import", "import");
+  const file = fd.get("file");
+  if (!(file instanceof File) || !file.size) return { error: "Choose your Excel file (.xlsx)." };
+  if (!/\.xlsx$/i.test(file.name)) return { error: "Only .xlsx files can be checked." };
+  if (file.size > 20_000_000) return { error: "File is larger than 20 MB." };
+  const { SHEET_TYPES } = await import("@/lib/finance-import");
+  const sheets = SHEET_TYPES.map(([k]) => k).filter((k) => fd.get(`sheet_${k}`) === "on");
+  const fromRaw = str(fd, "from");
+  const from = fromRaw ? new Date(`${fromRaw}T00:00:00Z`) : null;
+  try {
+    const { reconcileWorkbook } = await import("@/lib/finance-reconcile");
+    return { ok: true as const, result: await reconcileWorkbook(await file.arrayBuffer(), user.id, { from, sheets: sheets.length ? sheets : undefined }) };
+  } catch (e) {
+    return { error: `Could not read the file: ${e instanceof Error ? e.message : "unknown error"}` };
+  }
+}
+
+/** Import only the rows ticked on the sheet check. */
+export async function importPickedRows(fd: FormData) {
+  const user = await requirePermission("finance.import", "import");
+  const file = fd.get("file");
+  if (!(file instanceof File) || !file.size) return { error: "Choose the file again." };
+  const keys = new Set(fd.getAll("key").map(String).filter(Boolean));
+  if (!keys.size) return { error: "Tick the rows to import." };
+  const { importExpenseWorkbook } = await import("@/lib/finance-import");
+  const r = await importExpenseWorkbook(await file.arrayBuffer(), user.id, { onlyKeys: keys });
+  await audit(user.id, "import", "finImport", null, `Imported ${r.added} missing entr(ies) from ${file.name} after the sheet check`);
+  revalidatePath("/finance"); revalidatePath("/finance/entries");
+  return { ok: true as const, added: r.added, message: `Added ${r.added} entr${r.added === 1 ? "y" : "ies"} to AMS.` };
+}
