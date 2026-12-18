@@ -35,6 +35,8 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
   ]);
   const limit = listLimit(user), hLimit = { ...holderPick(user), ...(await ownHolderWhere(user)) };
   const okCats = await allowedCategories(user);
+  // Moving entries between company and Sir personal categories needs Sir personal access.
+  const seePersonalCats = user.isSuperAdmin || can(user, "finance.personal", "edit");
   const base0: Prisma.FinEntryWhereInput = limit ? { AND: [entryWhere(sp, personal, tree), limit] } : entryWhere(sp, personal, tree);
   const where: Prisma.FinEntryWhereInput = sp.card ? { AND: [base0, { cardId: sp.card }] } : base0;
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? parse(sp.month, "yyyy-MM", new Date()) : null;
@@ -165,7 +167,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
         )}
         {canBulk && <BulkBar form="fin-bulk" action={bulkEntries} noun="entries" ops={[
           ...(canEdit ? [
-            { value: "category", label: "Change category (expenses)", choices: tree.filter((c) => personal ? c.personal : !c.personal).flatMap((c) => [{ id: c.id, name: c.name }, ...c.subs.map((x) => ({ id: x.id, name: `${c.name} › ${x.name}` }))]), choiceLabel: "Choose category…" },
+            { value: "category", label: "Change category (expenses)", choices: [...tree.filter((c) => c.personal === personal), ...(seePersonalCats ? tree.filter((c) => c.personal !== personal) : [])].flatMap((c) => [{ id: c.id, name: `${c.name}${c.personal ? " (Sir personal)" : ""}` }, ...c.subs.map((x) => ({ id: x.id, name: `${c.name} › ${x.name}${c.personal ? " (Sir personal)" : ""}` }))]), choiceLabel: "Choose category…" },
             { value: "holder", label: "Change who paid", choices: holders.map((h) => ({ id: h.id, name: h.name })), choiceLabel: "Choose money holder…" },
             { value: "tag", label: "Add a tag", needsText: "Tag, e.g. Office move" },
           ] : []),

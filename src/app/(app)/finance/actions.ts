@@ -787,7 +787,10 @@ export async function bulkEntries(_: FormState, fd: FormData): Promise<FormState
     const cat = await db.finCategory.findUnique({ where: { id: value }, include: { parent: true } });
     if (!cat) return { error: "Choose the category." };
     const exp = ok.filter((e) => e.kind === "expense");
-    n = (await db.finEntry.updateMany({ where: { id: { in: exp.map((e) => e.id) } }, data: { categoryId: cat.id } })).count;
+    // The entry follows its category: a Sir personal category makes it personal, a company one makes it company spending.
+    const toPersonal = !!(cat.personal || cat.parent?.personal);
+    if (exp.some((e) => e.personal !== toPersonal) && !can(user, "finance.personal", "edit")) return { error: "Moving entries between company and Sir personal needs Sir personal access." };
+    n = (await db.finEntry.updateMany({ where: { id: { in: exp.map((e) => e.id) } }, data: { categoryId: cat.id, personal: toPersonal } })).count;
   } else if (op === "holder") {
     if (!(await holderAllowed(user, value, null))) return { error: "You can't use that money holder." };
     const list = ok.filter((e) => e.toAccountId !== value);
