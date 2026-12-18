@@ -264,7 +264,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
         {perms.canCreate && (
           <div className="flex">
             <LinkButton href="/crm/leads/new" className={perms.canImport ? "rounded-r-none" : undefined} prefetch><Plus className="size-4" /> Create</LinkButton>
-            {perms.canImport && <LinkButton href={exportHref("/crm/leads", { import: "1" })} scroll={false} className="rounded-l-none border-l border-white/15 px-2.5" title="Import" aria-label="Import"><Upload className="size-4" /></LinkButton>}
+            {perms.canImport && <LinkButton href={exportHref("/crm/leads", { import: "1" })} scroll={false} className="rounded-l-none border-l border-white/15 px-3" title="Import leads from Excel/CSV"><Upload className="size-4" /> Import</LinkButton>}
           </div>
         )}
         <div className="order-last w-full sm:order-none sm:w-auto sm:min-w-80 sm:flex-1">
