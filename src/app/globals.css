@@ -312,6 +312,8 @@ html[data-report] .app-main h1 { font-size: 1.5rem; line-height: 2rem; }
 .sidebar-shell { transition: width var(--dur-enter) var(--ease-out); }
 @media (min-width: 1024px) {
   .app-main { padding-left: var(--sb-w); transition: padding-left var(--dur-enter) var(--ease-out); }
+  /* A lane on the right for the round Messenger / bell / "?" buttons, so they never cover tables or buttons. */
+  .app-main { padding-right: 3.5rem; }
 }
 .nav-indicator { animation: fade-in var(--dur-enter) var(--ease-out) both; }
 
