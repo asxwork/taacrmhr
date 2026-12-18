@@ -3441,10 +3441,13 @@ model RecycleItem {
   deletedAt     DateTime  @default(now())
   restoredAt    DateTime?
   restoredById  String?
+  /// One delete action (a bulk delete, an import replace…): its records share this, so Undo brings them all back.
+  batchId       String?
 
   @@index([deletedAt])
   @@index([model])
   @@index([recordId])
+  @@index([batchId])
 }
 
 /// Reports → HR: a report someone saved with its filters (and, for a custom report, its chosen columns).

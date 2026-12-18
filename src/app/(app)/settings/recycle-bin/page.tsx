@@ -30,13 +30,14 @@ export default async function RecycleBin({ searchParams }: { searchParams: Promi
   ]);
   const pages = Math.max(1, Math.ceil(total / PAGE));
   // Deleted together (same type, person and minute, 3 or more): restore the whole lot in one click.
-  const recent = await db.recycleItem.findMany({ where: { restoredAt: null, deletedAt: { gte: new Date(Date.now() - 14 * 86_400_000) } }, select: { model: true, deletedAt: true, deletedById: true, deletedByName: true } });
+  const recent = await db.recycleItem.findMany({ where: { restoredAt: null, deletedAt: { gte: new Date(Date.now() - 30 * 86_400_000) } }, select: { model: true, deletedAt: true, deletedById: true, deletedByName: true, batchId: true } });
+  // One line per delete action (batch); older copies without a batch: same type, person and minute.
   const groups = [...recent.reduce((m, r) => {
     const minute = new Date(Math.floor(+r.deletedAt / 60_000) * 60_000);
-    const k = `${r.model}|${r.deletedById ?? ""}|${+minute}`;
-    const g = m.get(k) ?? { model: r.model, by: r.deletedById ?? "", byName: r.deletedByName, at: minute, n: 0 };
+    const k = r.batchId ?? `${r.model}|${r.deletedById ?? ""}|${+minute}`;
+    const g = m.get(k) ?? { model: r.model, by: r.deletedById ?? "", byName: r.deletedByName, at: minute, n: 0, batch: r.batchId ?? "" };
     g.n++; m.set(k, g); return m;
-  }, new Map<string, { model: string; by: string; byName: string | null; at: Date; n: number }>()).values()].filter((g) => g.n >= 3).sort((a, b) => +b.at - +a.at);
+  }, new Map<string, { model: string; by: string; byName: string | null; at: Date; n: number; batch: string }>()).values()].filter((g) => g.n >= 2).sort((a, b) => +b.at - +a.at);
   const link = (o: Record<string, string | undefined>) => { const p = new URLSearchParams(Object.entries({ type: sp.type, q: sp.q, show: sp.show, ...o }).filter(([, v]) => v) as [string, string][]); return `/settings/recycle-bin${p.size ? `?${p}` : ""}`; };
 
   return (
@@ -60,9 +61,9 @@ export default async function RecycleBin({ searchParams }: { searchParams: Promi
         <Card className="mb-4 divide-y divide-line border-amber-200">
           <p className="px-4 py-3 text-sm font-semibold">Deleted together — restore the whole lot</p>
           {groups.map((g) => (
-            <div key={`${g.model}${g.by}${+g.at}`} className="flex flex-wrap items-center gap-3 px-4 py-3">
+            <div key={g.batch || `${g.model}${g.by}${+g.at}`} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <p className="min-w-0 flex-1 text-sm"><b>{g.n.toLocaleString()}</b> {RECYCLED[g.model] ?? g.model} · {format(g.at, "d MMM yyyy, h:mm a")}{g.byName ? ` by ${g.byName}` : ""}</p>
-              <ActionForm action={restoreGroup} className="shrink-0"><input type="hidden" name="model" value={g.model} /><input type="hidden" name="by" value={g.by} /><input type="hidden" name="at" value={g.at.toISOString()} /><SubmitButton pendingText="Restoring…">Restore all {g.n.toLocaleString()}</SubmitButton></ActionForm>
+              <ActionForm action={restoreGroup} className="shrink-0"><input type="hidden" name="model" value={g.model} /><input type="hidden" name="by" value={g.by} /><input type="hidden" name="batch" value={g.batch} /><input type="hidden" name="at" value={g.at.toISOString()} /><SubmitButton pendingText="Restoring…">Restore all {g.n.toLocaleString()}</SubmitButton></ActionForm>
             </div>
           ))}
         </Card>

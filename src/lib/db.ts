@@ -2,7 +2,7 @@ import { fixDbUrl } from "./db-url.mjs";
 import { PrismaClient } from "@prisma/client";
 import { forget } from "./memo";
 import { stampLeadWrite } from "./lead-hold-core";
-import { RECYCLED, keepBeforeDelete } from "./recycle";
+import { RECYCLED, guardBigDelete, keepBeforeDelete } from "./recycle";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
@@ -49,6 +49,7 @@ function createClient() {
           if (SIMULATE_DB_MS) await new Promise((r) => setTimeout(r, SIMULATE_DB_MS));
           if (model === "Lead") await stampLeadWrite(base, operation, args as Parameters<typeof stampLeadWrite>[2]);
           // Recycle bin: keep a copy of important records (and what is deleted with them) before they go.
+          if (operation === "deleteMany" && RECYCLED[model]) await guardBigDelete(base, model, args as { where?: unknown });
           if ((operation === "delete" || operation === "deleteMany") && RECYCLED[model]) await keepBeforeDelete(base, model, args as { where?: unknown });
           // Lead history: created / assigned / stage changes, whatever made them (form, bulk, rotation, API, sync).
           const result = model === "Lead" && ["create", "update", "updateMany"].includes(operation)

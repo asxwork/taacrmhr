@@ -13,7 +13,7 @@ export const RECYCLED: Record<string, string> = {
   JobOpening: "Job opening", Candidate: "Candidate", AttendanceDay: "Attendance day (HR edit)",
   Company: "Company", Contact: "Contact", Deal: "Deal", DealDocument: "Deal document", Activity: "Activity / task",
   Project: "Project", Block: "Block", Unit: "Listing / unit", Developer: "Developer", InventoryArea: "Area",
-  FinEntry: "Finance entry", FinAccount: "Finance account", FinCategory: "Finance category", FinPayable: "Supplier bill", FinRecurring: "Recurring bill", FinCard: "Company card",
+  CallTarget: "Call number", FinEntry: "Finance entry", FinAccount: "Finance account", FinCategory: "Finance category", FinPayable: "Supplier bill", FinRecurring: "Recurring bill", FinCard: "Company card",
   Invoice: "Invoice", CallCampaign: "Call campaign", User: "User", Role: "Role", MktCampaign: "Marketing campaign",
 };
 const KEEP_DAYS = 90;
@@ -41,6 +41,24 @@ async function whoIsDeleting(): Promise<{ id: string; name: string } | null> {
   } catch { return null; } // background jobs and the API have no signed-in user
 }
 
+/**
+ * Big deletes are for Super Admins only (Dec 2026 lesson): someone else removing more than 50 important records at once
+ * (finance entries, contacts, deals, numbers, employees…) is stopped with a message. Background jobs aren't limited.
+ */
+const GUARDED = new Set(["FinEntry", "Contact", "Company", "Deal", "Unit", "Project", "CallTarget", "CallCampaign", "Employee", "Invoice", "FinCategory", "FinAccount"]);
+export const BULK_DELETE_LIMIT = 50;
+export async function guardBigDelete(base: PrismaClient, model: string, args: { where?: unknown }) {
+  if (!GUARDED.has(model)) return;
+  const repo = (base as unknown as Record<string, { count: (a: unknown) => Promise<number> }>)[lower(model)];
+  if (!repo) return;
+  const n = await repo.count({ where: args.where });
+  if (n <= BULK_DELETE_LIMIT) return;
+  let user: { isSuperAdmin: boolean } | null = null;
+  try { user = await (await import("./auth")).getCurrentUser(); } catch { return; }
+  if (!user || user.isSuperAdmin) return;
+  throw new Error(`Only a Super Admin can delete more than ${BULK_DELETE_LIMIT} ${RECYCLED[model] ?? model} records at once (this would delete ${n.toLocaleString()}). Ask a Super Admin.`);
+}
+
 /** Copy the rows a delete / deleteMany is about to remove. Never blocks the delete if copying fails. */
 export async function keepBeforeDelete(base: PrismaClient, model: string, args: { where?: unknown }) {
   if (!RECYCLED[model]) return;
@@ -52,12 +70,13 @@ export async function keepBeforeDelete(base: PrismaClient, model: string, args: 
     const rows = await repo.findMany({ where: args.where, take: MAX_ROWS, ...(include ? { include } : {}) });
     if (!rows.length) return;
     const who = await whoIsDeleting();
-    for (const r of rows) {
-      const children = lists.reduce((s, l) => s + (Array.isArray(r[l]) ? (r[l] as unknown[]).length : 0), 0);
-      await base.recycleItem.create({
-        data: { model, recordId: String(r.id ?? ""), label: labelOf(r) || model, data: JSON.stringify(r), children, deletedById: who?.id ?? null, deletedByName: who?.name ?? null },
-      });
-    }
+    // One batch per bulk delete; single deletes by the same person in the same minute (a loop) share one too.
+    const batchId = rows.length > 1 ? `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}` : `s${who?.id ?? "sys"}-${Math.floor(Date.now() / 60_000)}-${model}`;
+    const data = rows.map((r) => ({
+      model, recordId: String(r.id ?? ""), label: labelOf(r) || model, data: JSON.stringify(r), batchId,
+      children: lists.reduce((s, l) => s + (Array.isArray(r[l]) ? (r[l] as unknown[]).length : 0), 0), deletedById: who?.id ?? null, deletedByName: who?.name ?? null,
+    }));
+    for (let i = 0; i < data.length; i += 500) await base.recycleItem.createMany({ data: data.slice(i, i + 500) });
   } catch (e) {
     console.error("[recycle] copy failed", model, e);
   }
@@ -104,3 +123,14 @@ export async function purgeRecycle(base: PrismaClient) {
   return base.recycleItem.deleteMany({ where: { deletedAt: { lt: new Date(Date.now() - KEEP_DAYS * 86_400_000) } } });
 }
 export const RECYCLE_KEEP_DAYS = KEEP_DAYS;
+
+/** Undo one delete action: puts back every record of the batch (skips ones that are back already). */
+export async function restoreBatch(base: PrismaClient, batchId: string, by: string) {
+  const items = await base.recycleItem.findMany({ where: { batchId, restoredAt: null }, select: { id: true }, orderBy: { deletedAt: "asc" } });
+  let ok = 0, failed = 0, firstError = "";
+  for (const it of items) {
+    const r = await restoreItem(base, it.id, by);
+    if ("error" in r) { failed++; firstError ||= String(r.error); } else ok++;
+  }
+  return { ok, failed, firstError };
+}
