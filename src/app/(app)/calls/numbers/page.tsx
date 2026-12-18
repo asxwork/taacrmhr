@@ -1,3 +1,4 @@
+import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { format } from "date-fns";
 import { Download } from "lucide-react";
@@ -33,7 +34,9 @@ export default async function NumbersPage({ searchParams }: { searchParams: Prom
   ]);
   const names = new Map(agents.map((a) => [a.id, a.name]));
   const campName = new Map(campaigns.map((c) => [c.id, c.name]));
-  const filtered = Object.keys(f).length > 0;
+  // "Every number" (?show=all): list and download all campaigns; changes still need a filter, so nothing is moved by mistake.
+  const showAll = sp.show === "all" && !Object.keys(f).length;
+  const filtered = Object.keys(f).length > 0 || showAll;
   const qs = new URLSearchParams(Object.entries(f) as [string, string][]).toString();
   const batchChoices = batches.map((b) => ({ id: b.id, name: `${b.name}${f.campaign ? "" : ` · ${campName.get(b.campaignId) ?? ""}`}` }));
   const ops = [
@@ -51,7 +54,13 @@ export default async function NumbersPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHeader title="Numbers" description="Find numbers in any campaign, then download them, move them to another batch, campaign or agent, call them again, or remove them."
-        actions={filtered && total > 0 ? <a href={`/api/calls/numbers?${qs}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><Download className="size-4" /> Download {total.toLocaleString()} (Excel)</a> : undefined} />
+        actions={filtered && total > 0 ? <a href={`/api/calls/numbers?${showAll ? "" : qs}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><Download className="size-4" /> Download {total.toLocaleString()} (Excel)</a> : undefined} />
+      <div className="mb-3 flex flex-wrap gap-2 text-sm">
+        <span className="text-muted">Quick:</span>
+        <Link href="/calls/numbers?show=all" className="rounded-full border border-line bg-surface px-3 py-1 hover:border-navy-900/40">Every number (all campaigns)</Link>
+        <Link href="/calls/numbers?agent=none" className="rounded-full border border-line bg-surface px-3 py-1 hover:border-navy-900/40">Unassigned (all campaigns)</Link>
+        {f.campaign && <Link href={`/calls/numbers?campaign=${f.campaign}&agent=none`} className="rounded-full border border-line bg-surface px-3 py-1 hover:border-navy-900/40">Unassigned in this campaign</Link>}
+      </div>
       <AutoFilterForm className="mb-4 flex flex-wrap gap-2">
         {sel("campaign", f.campaign, campaigns, "All campaigns")}
         {sel("batch", f.batch, batches.filter((b) => !b.parentId && !b.name.startsWith("2nd round")).map((b) => ({ id: b.id, name: `${b.name} (with 2nd round)` })), "All batches")}
@@ -62,7 +71,7 @@ export default async function NumbersPage({ searchParams }: { searchParams: Prom
         <input name="q" defaultValue={f.q ?? ""} placeholder="Name, number or remark" className="input h-9 w-52" aria-label="Search" />
       </AutoFilterForm>
 
-      {filtered && total > 0 && (
+      {filtered && !showAll && total > 0 && (
         <Card className="mb-4 p-4">
           <ActionForm action={numbersAction} review={false} className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="all" value="1" />
@@ -97,6 +106,7 @@ export default async function NumbersPage({ searchParams }: { searchParams: Prom
             </table>
           </Card>
           <p className="mt-2 text-xs text-muted">Showing {Math.min(200, total).toLocaleString()} of {total.toLocaleString()}. Download or “Apply to all” covers every matching number.</p>
+          {showAll && <p className="mt-1 text-xs text-muted">To move or change many at once, pick a campaign, agent or result above first (e.g. “Unassigned”).</p>}
           <BulkBar form="bulk-num" action={numbersAction} noun="number(s)" people={agents} ops={ops} />
         </>
       )}

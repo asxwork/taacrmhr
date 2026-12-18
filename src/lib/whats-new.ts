@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Finance: who can use what, personal without category, date on Add expense",
     items: [
       {
+        id: "calls-numbers-quick", who: "Calls managers, Super Admin", title: "Download or move unassigned numbers in one click", feature: "calls-numbers",
+        body: "A campaign's page now has Download and “Move to another campaign…” next to the unassigned count, plus “Download all numbers”. Calls → Numbers has quick buttons: Every number (all campaigns) and Unassigned (all campaigns).",
+        href: "/calls/numbers?agent=none", show: (c) => c.user.isSuperAdmin || can(c.user, "calls", "edit"),
+        check: ["Open a campaign: click Download next to “not given to anyone yet” → Excel of only the unassigned numbers.", "Click “Move to another campaign…” → pick the campaign → Apply to all: they show as unassigned in the other campaign.", "Calls → Numbers → Every number → Download: one Excel of all campaigns."],
+      },
+      {
         id: "lead-rule-who", who: "Sales managers, Super Admin", title: "Lead history names who didn't contact the lead",
         body: "When the “Nobody contacts a new lead in time” automation runs, the lead's history now says whose lead it was — e.g. “taken from Farhan Baig, assigned to Muhammad Affan” — so you can see who missed it.",
         href: "/crm/leads", show: (c) => c.user.isSuperAdmin || can(c.user, "crm.leads", "edit"),

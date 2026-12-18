@@ -111,7 +111,8 @@ export default async function CampaignPage({ params, searchParams }: { params: P
             {c.kind === "sales" && <span className="bg-amber-400" style={{ width: `${total ? (count("retry") / total) * 100 : 0}%` }} title="To retry" />}
           </div>
         </div>
-        <span className="text-xs text-muted"><b className="text-ink">{unassigned.toLocaleString()}</b> not given to anyone yet</span>
+        <span className="text-xs text-muted"><b className="text-ink">{unassigned.toLocaleString()}</b> not given to anyone yet{unassigned > 0 && <> · <a href={`/api/calls/numbers?campaign=${id}&agent=none`} className="font-medium text-navy-700 hover:underline">Download</a> · <Link href={`/calls/numbers?campaign=${id}&agent=none`} className="font-medium text-navy-700 hover:underline">Move to another campaign…</Link></>}</span>
+        <a href={`/api/calls/numbers?campaign=${id}`} className="text-xs font-medium text-navy-700 hover:underline">Download all {total.toLocaleString()} numbers</a>
         <span className="text-xs text-muted"><b className="text-ink">{ordered.filter((o) => !o.parent).length}</b> batches · <b className="text-ink">{new Set(batches.map((b) => b.assigneeId).filter(Boolean)).size}</b> agents</span>
         <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", c.status === "active" ? "bg-emerald-50 text-emerald-700" : c.status === "paused" ? "bg-amber-50 text-amber-700" : "bg-canvas text-muted")}>{c.status === "active" ? "Active" : c.status === "paused" ? "Paused" : c.status === "archived" ? "Archived" : "Done"}</span>
       </Card>
