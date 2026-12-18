@@ -198,7 +198,17 @@ export async function saveCategory(_: FormState, fd: FormData): Promise<FormStat
   } else {
     const name = str(fd, "name").slice(0, 60);
     if (name.length < 2) return { error: "Enter a name." };
-    if (id) await db.finCategory.update({ where: { id }, data: { name, personal: fd.get("personal") === "on" } });
+    if (id) {
+      const isPersonal = fd.get("personal") === "on";
+      const before = await db.finCategory.findUnique({ where: { id }, select: { personal: true, parentId: true } });
+      await db.finCategory.update({ where: { id }, data: { name, personal: isPersonal } });
+      // Owner personal turned on / off for a main category: its sub-categories and all their entries follow.
+      if (before && before.personal !== isPersonal && !before.parentId) {
+        const subs = (await db.finCategory.findMany({ where: { parentId: id }, select: { id: true } })).map((x) => x.id);
+        await db.finCategory.updateMany({ where: { id: { in: subs } }, data: { personal: isPersonal } });
+        await db.finEntry.updateMany({ where: { categoryId: { in: [id, ...subs] } }, data: { personal: isPersonal } });
+      }
+    }
     else await db.finCategory.create({ data: { name, parentId: str(fd, "parentId") || null, personal: fd.get("personal") === "on", sortOrder: 99 } });
     await audit(user.id, id ? "update" : "create", "finCategory", id || null, `${id ? "Renamed" : "Added"} category ${name}`);
   }

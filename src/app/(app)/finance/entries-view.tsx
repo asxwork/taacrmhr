@@ -37,7 +37,8 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
   const okCats = await allowedCategories(user);
   // Moving entries between company and Sir personal categories needs Sir personal access.
   const seePersonalCats = user.isSuperAdmin || can(user, "finance.personal", "edit");
-  const base0: Prisma.FinEntryWhereInput = limit ? { AND: [entryWhere(sp, personal, tree), limit] } : entryWhere(sp, personal, tree);
+  const ew = entryWhere(sp, personal, tree, { bothWithHolder: !personal && (user.isSuperAdmin || can(user, "finance.personal")) });
+  const base0: Prisma.FinEntryWhereInput = limit ? { AND: [ew, limit] } : ew;
   const where: Prisma.FinEntryWhereInput = sp.card ? { AND: [base0, { cardId: sp.card }] } : base0;
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? parse(sp.month, "yyyy-MM", new Date()) : null;
   const q = sp.q?.trim();
@@ -141,7 +142,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
                       {e.notes && <span className="block truncate text-xs text-muted" title={e.notes}>{e.notes}</span>}
                       {e.tags && <span className="mt-0.5 flex flex-wrap gap-1">{tagList(e.tags).map((t) => <Link key={t} href={href({ tag: t })} className="rounded bg-canvas px-1.5 py-0.5 text-[10px] text-muted hover:text-ink">#{t}</Link>)}</span>}
                     </td>
-                    <td className="px-4 py-2.5 text-xs text-muted">{e.kind === "expense" ? catName(e.category) : e.kind === "in" ? "Money in" : "Transfer"}</td>
+                    <td className="px-4 py-2.5 text-xs text-muted">{e.kind === "expense" ? catName(e.category) : e.kind === "in" ? "Money in" : "Transfer"}{!personal && e.personal && <span className="mt-0.5 block w-fit rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Sir personal</span>}</td>
                     <td className="px-4 py-2.5">{e.account.name}{e.cardId && cardName.get(e.cardId) && <span className="block text-xs text-muted">💳 {cardName.get(e.cardId)}</span>}</td>
                     <td className="px-4 py-2.5 text-muted">{e.kind === "transfer" ? <span className="text-sky-700">→ {e.toAccount?.name ?? "—"}</span> : e.party ? <Link href={href({ party: e.party })} className="hover:text-ink hover:underline">{e.party}</Link> : "—"}</td>
                     <td className={cn("whitespace-nowrap px-4 py-2.5 text-right font-medium tabular-nums", e.kind === "in" ? "text-emerald-700" : e.kind === "transfer" ? "text-sky-700" : "")}>{e.kind === "in" ? "+" : ""}{pkr(e.amount)}</td>

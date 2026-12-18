@@ -80,12 +80,13 @@ export async function financeApproverIds() {
 export const pkr = (n: number) => `Rs ${Math.round(n).toLocaleString("en-PK")}`;
 
 /** Filters shared by the entries list and its Excel export. */
-export function entryWhere(sp: { month?: string; holder?: string; cat?: string; kind?: string; q?: string; proof?: string; status?: string; party?: string; tag?: string }, personal: boolean, tree: Awaited<ReturnType<typeof categoryTree>>): Prisma.FinEntryWhereInput {
+export function entryWhere(sp: { month?: string; holder?: string; cat?: string; kind?: string; q?: string; proof?: string; status?: string; party?: string; tag?: string }, personal: boolean, tree: Awaited<ReturnType<typeof categoryTree>>, opts: { /** One holder picked by someone with Sir personal access: show its personal entries too. */ bothWithHolder?: boolean } = {}): Prisma.FinEntryWhereInput {
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? parse(sp.month, "yyyy-MM", new Date()) : null;
   const q = sp.q?.trim();
   const catIds = sp.cat ? [sp.cat, ...(tree.find((c) => c.id === sp.cat)?.subs.map((s) => s.id) ?? [])] : null;
+  const both = opts.bothWithHolder && !!sp.holder && sp.holder !== "all";
   return {
-    personal,
+    ...(both ? {} : { personal }),
     ...(month && { date: { gte: startOfMonth(month), lte: endOfMonth(month) } }),
     ...(sp.holder && sp.holder !== "all" && { OR: [{ accountId: sp.holder }, { toAccountId: sp.holder }] }),
     ...(catIds && { categoryId: { in: catIds } }),
