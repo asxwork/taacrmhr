@@ -15,13 +15,13 @@ import { Card, Dialog, EmptyState, Field, PageHeader } from "@/components/ui";
 import { BigAmount, SaveWithAmount } from "./entry-pop";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { ConfirmButton } from "@/components/confirm-button";
-import { bulkEntries, deleteEntry, saveEntry, setDefaultView } from "./actions";
+import { bulkEntries, deleteAllPersonal, deleteEntry, saveEntry, setDefaultView } from "./actions";
 import { BulkAll, BulkBar, BulkTick } from "@/components/calls/bulk-bar";
 import { SORTS, defaultViewFor, viewQuery } from "./entry-view-prefs";
 import { QuickProof } from "./quick-proof";
 import { BillFields } from "./bill-fields";
 
-export type EntrySP = { card?: string; sort?: string; party?: string; tag?: string; bill?: string; copy?: string; month?: string; holder?: string; cat?: string; kind?: string; q?: string; proof?: string; status?: string; new?: string; edit?: string; page?: string };
+export type EntrySP = { card?: string; sort?: string; party?: string; tag?: string; bill?: string; copy?: string; month?: string; holder?: string; cat?: string; kind?: string; q?: string; proof?: string; status?: string; new?: string; edit?: string; page?: string; wipe?: string };
 const PAGE = 50;
 
 /** The entries list (all, or Sir personal) with filters, totals and the add/edit panel. */
@@ -85,6 +85,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
     <>
       <PageHeader title={personal ? "Sir personal" : "Entries"} description={personal ? "Mubeen sir's own spending, kept out of company totals." : "Every expense, money received and transfer between money holders."}
         actions={<div className="flex flex-wrap gap-2">
+          {personal && user.isSuperAdmin && <Link href={href({ wipe: "1" })} scroll={false} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-surface px-3 py-2 text-sm text-red-700 hover:bg-red-50"><Trash2 className="size-4" /> Delete all</Link>}
           {can(user, mod, "export") && <a href={exportHref} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-sm hover:bg-canvas"><Download className="size-4" /> Excel</a>}
           {canAdd && <>
             <Link href={href({ new: "expense" })} scroll={false} className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-3 py-2 text-sm font-medium text-white hover:bg-navy-800"><Plus className="size-4" /> Expense</Link>
@@ -294,6 +295,15 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
           </Dialog>
         );
       })()}
+      {personal && user.isSuperAdmin && sp.wipe && (
+        <Dialog title="Delete all Sir personal entries" closeHref={href({})}>
+          <ActionForm action={deleteAllPersonal} review={false} className="space-y-4 px-4 pb-5 sm:px-6">
+            <p className="text-sm">This deletes <b>every</b> Sir personal entry ({pkr(sums.reduce((a, g) => a + (g._sum.amount ?? 0), 0))} on this page&apos;s filter). Copies go to Settings → Recycle bin. Then import the sheet again: Finance → Import, tick Sir Personal only and empty the “Only rows from” box.</p>
+            <Field label="Type DELETE to confirm"><input name="confirm" autoComplete="off" required className="input" /></Field>
+            <button type="submit" className="inline-flex h-10 items-center gap-2 rounded-lg bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700"><Trash2 className="size-4" /> Delete all Sir personal entries</button>
+          </ActionForm>
+        </Dialog>
+      )}
     </>
   );
 }

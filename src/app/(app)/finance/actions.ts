@@ -242,7 +242,7 @@ export async function importWorkbook(_: ImportState, fd: FormData): Promise<Impo
   if (from && Number.isNaN(+from)) return { error: "Choose a valid start date." };
   const dryRun = str(fd, "op") !== "import";
   try {
-    const r = await importExpenseWorkbook(await file.arrayBuffer(), user.id, { replace: !dryRun && fd.get("replace") === "on", from, sheets, dryRun });
+    const r = await importExpenseWorkbook(await file.arrayBuffer(), user.id, { replace: !dryRun && fd.get("replace") === "on", from, sheets, dryRun, again: fd.get("skipImported") !== "on" });
     if (dryRun) return { ok: true, preview: r.preview, totals: r.totals, skipped: r.skipped, holders: r.holders, message: r.added ? `${r.added} entries would be added${r.skipped ? ` (${r.skipped} already in AMS, skipped)` : ""}. Check them below, then press Import.` : `Nothing new to add${r.skipped ? `: all ${r.skipped} rows from that day on are already in AMS` : " from that day on in the ticked sheets"}.${r.notes.length ? ` What AMS found: ${r.notes.join(" ")}` : ""}` };
     await audit(user.id, "import", "finImport", null, `Imported ${r.added} finance entries from ${file.name}${from ? ` (from ${fromRaw})` : ""}, sheets ${sheets.join(", ")} (${r.skipped} already there)`);
     revalidatePath("/finance");
@@ -883,4 +883,19 @@ export async function importPickedRows(fd: FormData) {
   await audit(user.id, "import", "finImport", null, `Imported ${r.added} missing entr(ies) from ${file.name} after the sheet check`);
   revalidatePath("/finance"); revalidatePath("/finance/entries");
   return { ok: true as const, added: r.added, message: `Added ${r.added} entr${r.added === 1 ? "y" : "ies"} to AMS.` };
+}
+
+/** Sir personal → Delete all (Super Admin, typed DELETE): removes every Sir personal entry so the sheet can be imported fresh. Copies go to the Recycle bin. */
+export async function deleteAllPersonal(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requirePermission("finance.personal", "delete");
+  if (!user.isSuperAdmin) return { error: "Only a Super Admin can delete all Sir personal entries." };
+  if (str(fd, "confirm").toUpperCase() !== "DELETE") return { error: "Type DELETE to confirm." };
+  const ids = (await db.finEntry.findMany({ where: { personal: true }, select: { id: true } })).map((e) => e.id);
+  if (!ids.length) return { ok: true, message: "There are no Sir personal entries." };
+  await db.finBankLine.updateMany({ where: { entryId: { in: ids } }, data: { entryId: null } });
+  await db.finTopup.updateMany({ where: { entryId: { in: ids } }, data: { entryId: null } });
+  const { count } = await db.finEntry.deleteMany({ where: { id: { in: ids } } });
+  await audit(user.id, "delete", "finEntry", null, `Deleted all ${count} Sir personal entries`);
+  refresh(); revalidatePath("/finance/personal");
+  return { ok: true, message: `Deleted ${count} Sir personal entries. Import the sheet again (Finance → Import, tick Sir Personal, empty the “Only rows from” box).` };
 }

@@ -59,6 +59,8 @@ export type ImportOpts = {
   from?: Date | null;
   /** Only these sheets. */
   sheets?: SheetType[];
+  /** Import rows even if the same row was imported before (the "skip rows already in AMS" box unticked). */
+  again?: boolean;
   /** Work out what would be added, without saving anything. */
   dryRun?: boolean;
   /** Sheet check: read every row (already imported or not) into `rows`, save nothing. */
@@ -129,7 +131,10 @@ export async function importExpenseWorkbook(buffer: ArrayBuffer, userId: string,
       return;
     }
     if (opts.onlyKeys && !opts.onlyKeys.has(key)) return;
-    if (await db.finEntry.findUnique({ where: { importKey: key } })) { res.skipped++; return; }
+    if (await db.finEntry.findUnique({ where: { importKey: key } })) {
+      if (!opts.again) { res.skipped++; return; }
+      key = `${key}~${Date.now().toString(36)}`; // imported again on purpose: a new key so both stay
+    }
     const d = (data.date as Date).toISOString().slice(0, 10);
     const t = (res.totals[sheet] ??= { in: 0, out: 0, transfers: 0, first: null, last: null });
     if (data.kind === "in") t.in += Number(data.amount); else if (data.kind === "transfer") t.transfers += Number(data.amount); else t.out += Number(data.amount);

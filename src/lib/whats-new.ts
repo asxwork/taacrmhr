@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Finance: who can use what, personal without category, date on Add expense",
     items: [
       {
+        id: "fin-personal-wipe", who: "Super Admin", title: "Delete all Sir personal entries, and import rows again", feature: "fin-import",
+        body: "Sir personal has a Delete all button (type DELETE to confirm; copies go to the Recycle bin) so you can import the sheet fresh. Finance → Import has “Skip rows already in AMS” — untick it to import rows again even if they were imported before.",
+        href: "/finance/personal", show: (c) => c.user.isSuperAdmin,
+        check: ["Sir personal → Delete all → type DELETE: the list is empty.", "Finance → Import → tick Sir Personal only, empty “Only rows from” → Preview: every row of the sheet is listed."],
+      },
+      {
         id: "fin-import-dates", who: "Finance, Super Admin", title: "Expense import reads typed dates and says why rows were skipped", feature: "fin-import",
         body: "Finance → Import now reads dates typed as text (22/12/2026, 22-Dec-2026, 22 December 2026) as well as real Excel dates. When nothing is added, it tells you per sheet how many rows it found, the latest date, how many were before your start day, and any row whose date it can't read.",
         href: "/finance/import", show: (c) => c.user.isSuperAdmin || can(c.user, "finance.import", "import"),

@@ -33,6 +33,7 @@ export function ImportForm({ sheets, defaultFrom, lastDay, canReplace }: { sheet
           <span className="mt-1 block text-xs font-normal text-muted">{lastDay ? <>Your expenses in AMS go up to <b className="text-ink">{day(lastDay)}</b>, so this starts the day after. </> : null}Rows before this day are ignored even if they&apos;re in the file. Empty = every row.</span>
         </label>
       </div>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="skipImported" defaultChecked className="mt-0.5 accent-navy-900" /> <span>Skip rows already in AMS <span className="block text-xs text-muted">Untick to import every row again, even ones imported before (you may get doubles).</span></span></label>
       {canReplace && <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="replace" className="mt-0.5" /> <span>Replace the earlier import <span className="block text-xs text-muted">Only if the old sheet was corrected: removes the imported entries first (entries typed in by hand, or with a bill / checked / approved, stay).</span></span></label>}
       <div className="flex flex-wrap gap-2">
         <button type="submit" onClick={() => { op.current = "preview"; }} disabled={pending} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-50"><Eye className="size-4" /> {pending && op.current === "preview" ? "Reading…" : "Preview"}</button>
