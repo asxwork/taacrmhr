@@ -82,22 +82,23 @@ export async function periodReport(scope: Prisma.LeadWhereInput, span: Span, off
   return { span, period: p, kpis, agents, bySource, stageNow, trend, days, next: span === "week" ? addWeeks(p.from, 1) : addMonths(p.from, 1) };
 }
 
-/** The week / month as WhatsApp text (*bold*). */
+/** The week / month as WhatsApp text (*bold*): the key numbers with the change, agents one line each, sources in a line. */
 export function periodReportText(r: Awaited<ReturnType<typeof periodReport>>, span: Span) {
   const word = span === "week" ? "week" : "month";
-  const d = (x: { now: number; before: number }, unit = "") => { const v = Math.round((x.now - x.before) * 10) / 10; return v ? ` (${v > 0 ? "+" : ""}${v}${unit} vs last ${word})` : ""; };
+  const ch = (x: { now: number; before: number }) => { const v = Math.round((x.now - x.before) * 10) / 10; return v ? ` (${v > 0 ? "▲" : "▼"}${Math.abs(v)} vs last ${word})` : ""; };
   const k = r.kpis;
+  const pct = (a: number, b: number) => (b ? ` (${Math.round((a / b) * 100)}%)` : "");
+  const agents = r.agents.filter((a) => a.leads || a.visits || a.converted);
   return [
-    `*${span === "week" ? "WEEKLY" : "MONTHLY"} LEADS REPORT – ${r.period.label}*`,
-    `New leads = *${k.leads.now}*${d(k.leads)}`,
-    `Contacted = *${k.contacted.now}*${d(k.contacted)}`,
-    `Site visits = *${k.visits.now}*${d(k.visits)}`,
-    `Converted = *${k.converted.now}*${d(k.converted)}`,
-    `Conversion = *${k.conversion.now}%*${d(k.conversion, " pts")}`,
-    `Still in New Request = *${k.stillNew.now}*`,
+    `*${span === "week" ? "Weekly" : "Monthly"} leads report*`,
+    r.period.label,
     "",
-    "*Agents (leads / contacted / visits / converted)*",
-    ...r.agents.slice(0, 20).map((a) => `${a.name} = ${a.leads} / ${a.contacted} / ${a.visits} / ${a.converted}`),
-    ...(r.bySource.length ? ["", "*Sources (leads / converted)*", ...r.bySource.slice(0, 8).map((s) => `${s.name} = ${s.leads} / ${s.converted}`)] : []),
+    `📥 New leads: *${k.leads.now}*${ch(k.leads)}`,
+    `✅ Contacted: *${k.contacted.now}*${pct(k.contacted.now, k.leads.now)}`,
+    `🏠 Site visits: *${k.visits.now}*${ch(k.visits)}`,
+    `🤝 Converted: *${k.converted.now}* (${k.conversion.now}%)${ch(k.converted)}`,
+    `⏳ Not contacted yet: *${k.stillNew.now}*`,
+    ...(agents.length ? ["", "*By agent* (leads · visits · converted)", ...agents.slice(0, 15).map((a) => `• ${a.name}: ${a.leads} · ${a.visits} · ${a.converted}`)] : []),
+    ...(r.bySource.length ? ["", `*Sources:* ${r.bySource.slice(0, 6).map((s) => `${s.name} ${s.leads}`).join(" · ")}`] : []),
   ].join("\n");
 }

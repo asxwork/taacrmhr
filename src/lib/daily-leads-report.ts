@@ -55,20 +55,21 @@ export type DailyLeadsReport = Awaited<ReturnType<typeof dailyLeadsReport>>;
 
 const dayLabel = (date: string) => new Date(`${date}T12:00:00+05:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Karachi" });
 
-/** The report as WhatsApp text (*bold*). */
+/** The report as WhatsApp text (*bold*): short and plain — the numbers, each agent on one line, who still waits. */
 export function dailyLeadsText(r: DailyLeadsReport) {
   const pct = (a: number, b: number) => (b ? ` (${Math.round((a / b) * 100)}%)` : "");
+  const waiting = r.agents.filter((a) => a.stillNew);
   return [
-    `*DAILY LEADS REPORT – ${dayLabel(r.date)}*`,
-    `Total leads received = *${r.total}*`,
-    `Contacted = *${r.contacted}*${pct(r.contacted, r.total)}`,
-    `Still in New Request = *${r.stillNew}*`,
+    `*Daily leads report*`,
+    `${dayLabel(r.date)}`,
     "",
-    "*Assigned (contacted / still new)*",
-    ...r.agents.map((a) => `${a.name} = ${a.assigned} (${a.contacted} / ${a.stillNew})`),
-    ...(r.stillNew ? ["", "*Not attended yet*", ...r.agents.filter((a) => a.stillNew).map((a) => `${a.name}: ${a.leads.filter((l) => l.stillNew).map((l) => l.name).slice(0, 8).join(", ")}${a.stillNew > 8 ? ` +${a.stillNew - 8}` : ""}`)] : []),
-    ...(r.reassigned.length ? ["", `*Reassigned (${r.reassigned.length})*`, ...r.reassigned.slice(0, 10).map((x) => `${x.lead}: ${x.from} → ${x.to}`)] : []),
-    ...(r.stageUpdates.length ? ["", "*Stage updates made*", ...r.stageUpdates.slice(0, 10).map((x) => `${x.name} = ${x.n}`)] : []),
-    ...(r.sources.length ? ["", "*Sources*", ...r.sources.slice(0, 8).map((s) => `${s.name} = ${s.n}`)] : []),
+    `📥 Leads received: *${r.total}*`,
+    `✅ Contacted: *${r.contacted}*${pct(r.contacted, r.total)}`,
+    `⏳ Not contacted yet: *${r.stillNew}*`,
+    "",
+    "*By agent* (leads · contacted)",
+    ...r.agents.map((a) => `• ${a.name}: ${a.assigned} · ${a.contacted}${a.stillNew ? `  (${a.stillNew} waiting)` : " ✅"}`),
+    ...(waiting.length ? ["", "*Still waiting for a call*", ...waiting.map((a) => `• ${a.name}: ${a.leads.filter((l) => l.stillNew).map((l) => l.name).slice(0, 6).join(", ")}${a.stillNew > 6 ? ` +${a.stillNew - 6} more` : ""}`)] : []),
+    ...(r.sources.length ? ["", `*Sources:* ${r.sources.slice(0, 6).map((s) => `${s.name} ${s.n}`).join(" · ")}`] : []),
   ].join("\n");
 }

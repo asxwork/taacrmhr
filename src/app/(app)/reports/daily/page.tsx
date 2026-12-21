@@ -80,7 +80,7 @@ export default async function DailyLeadsPage({ searchParams }: { searchParams: P
               ["Contacted", r.contacted, "text-emerald-700", `${rate}% of leads`],
               ["Still New Request", r.stillNew, r.stillNew ? "text-red-600" : "text-muted", r.stillNew ? "not attended yet" : "all attended"],
               ["Agents with leads", agentsWithLeads, "text-sky-700", agentsWithLeads ? `${Math.round((r.total / agentsWithLeads) * 10) / 10} each` : "—"],
-              ["Reassigned", r.reassigned.length, "text-violet-700", `${r.stageUpdates.reduce((s, x) => s + x.n, 0)} stage updates`],
+              ["Reassigned", r.reassigned.length, "text-violet-700", "moved to another agent"],
             ] as const).map(([l, v, tone, sub]) => (
               <Card key={l} className="flex flex-col justify-between p-4"><p className="text-xs text-muted">{l}</p><p className={cn("mt-2 text-3xl font-semibold tabular-nums", tone)}>{v}</p><p className="text-xs text-muted">{sub}</p></Card>
             ))}
@@ -150,7 +150,7 @@ export default async function DailyLeadsPage({ searchParams }: { searchParams: P
             <div className="space-y-6">
               <Card className="p-5"><h2 className="mb-3 text-sm font-semibold">Time they arrived</h2><ColumnChart data={hourData} unit="leads" /></Card>
               <Card className="p-5"><h2 className="mb-3 text-sm font-semibold">Where they came from</h2><BarList rows={r.sources.map((s) => ({ name: s.name, value: s.n, display: String(s.n), sub: `${pct(s.n, r.total)}%` }))} /></Card>
-              {r.stageUpdates.length > 0 && <Card className="p-5"><h2 className="mb-3 text-sm font-semibold">Stage updates made that day</h2><BarList rows={r.stageUpdates.map((x) => ({ name: x.name, value: x.n, display: String(x.n) }))} /></Card>}
+
               <details className="card rounded-xl border border-line bg-surface p-5" data-snap-hide>
                 <summary className="cursor-pointer text-sm font-semibold">Report text</summary>
                 <pre className="mt-2 whitespace-pre-wrap rounded-lg bg-canvas p-3 font-sans text-xs leading-relaxed">{text}</pre>
