@@ -54,9 +54,13 @@ export function evaluateDay(input: {
   // HR set the check-in and / or check-out (status left on Automatic): those times replace the first / last punch,
   // and the day is worked out from them like any other.
   const hr = input.override && input.override.status === "auto" && input.override.corrected !== false && (input.override.checkIn || input.override.checkOut) ? input.override : null;
-  const checkIn = hr?.checkIn ?? punches[0] ?? null;
+  // One punch only, after the middle of the shift (e.g. 8:40 pm on 11–8): that's a check-out with the check-in
+  // forgotten — not a very late check-in.
+  const midShift = at(day, (toMin(shift.start) + toMin(shift.end) + (isOvernight(shift) ? 1440 : 0)) / 2);
+  const onlyOut = !hr?.checkIn && punches.length === 1 && +punches[0]! >= +midShift;
+  const checkIn = hr?.checkIn ?? (onlyOut ? null : punches[0] ?? null);
   const lastPunch = punches.length ? punches.at(-1)! : null;
-  const checkOut = hr?.checkOut ?? (lastPunch && checkIn && +lastPunch > +checkIn && (punches.length > 1 || hr?.checkIn) ? lastPunch : null);
+  const checkOut = hr?.checkOut ?? (onlyOut ? punches[0]! : lastPunch && checkIn && +lastPunch > +checkIn && (punches.length > 1 || hr?.checkIn) ? lastPunch : null);
   const breakMin = input.breakMin ?? 0;
   const workedMin = checkIn && checkOut ? Math.max(0, differenceInMinutes(checkOut, checkIn) - breakMin) : 0;
   const base = { date: day, checkIn, checkOut, workedMin, lateMin: 0, earlyMin: 0, overtimeMin: 0, note: input.override?.note ?? null, overridden: false, ...(breakMin ? { breakMin } : {}) };
@@ -79,6 +83,11 @@ export function evaluateDay(input: {
   const end = at(day, endMin);
   const offDay = !!input.holiday || !isWorkDay(shift, day);
 
+  if (!checkIn && checkOut) {
+    // Only a check-out: the check-in is missing (HR can add it, or the person requests a correction).
+    if (input.leave) return { ...base, status: "leave", note: base.note ?? `${input.leave.type}${input.leave.halfDay ? " (half day)" : ""}` };
+    return { ...base, status: offDay ? "present" : "missing", note: base.note ?? `Check-in missing — only a check-out at ${format(checkOut, "h:mm a")}` };
+  }
   if (!checkIn) {
     if (input.leave) return { ...base, status: "leave", note: base.note ?? `${input.leave.type}${input.leave.halfDay ? " (half day)" : ""}` };
     if (input.holiday) return { ...base, status: "holiday", note: input.holiday };
