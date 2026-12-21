@@ -34,7 +34,7 @@ const PAGE_SIZE = 48;
 type SP = {
   kind?: string;
   tab?: string; q?: string; project?: string; type?: string; status?: string; listing?: string; purpose?: string;
-  min?: string; max?: string; view?: string; page?: string; new?: string;
+  min?: string; max?: string; view?: string; page?: string; new?: string; aview?: string;
   developer?: string; area?: string; beds?: string; feat?: string; sort?: string; add?: string; city?: string;
   owner?: string; stale?: string; src?: string; preview?: string;
 };
@@ -146,7 +146,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   // ---------- Projects ----------
   if (tab === "projects") {
     const pq = (sp.q ?? "").trim().toLowerCase();
-    const shown = projects.filter((p) => (!sp.developer || p.developer === sp.developer) && (!sp.area || p.location === sp.area) && (!sp.status || p.status === sp.status)
+    const shown = projects.filter((p) => (!sp.developer || p.developer === sp.developer) && (!sp.area || p.location === sp.area || (!!p.location && (guessArea(p.location, areas) === sp.area || p.location.toLowerCase().includes(sp.area.toLowerCase())))) && (!sp.status || p.status === sp.status)
       && (!sp.type || csv(p.propertyTypes).includes(sp.type)) && (!pq || [p.name, p.location, p.developer, p.code].some((x) => (x ?? "").toLowerCase().includes(pq))));
     const [mins, planFiles, logos] = await Promise.all([
       db.unit.groupBy({ by: ["projectId"], where: { listingType: "project", status: "available", price: { gt: 0 } }, _min: { price: true } }),
@@ -266,11 +266,17 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   // ---------- Areas ----------
   if (tab === "areas") {
     const since = subDays(new Date(), 90);
-    const [all, leads] = await Promise.all([
-      db.unit.findMany({ where: visible ?? { id: "" }, select: { status: true, price: true, type: true, area: true, address: true, purpose: true, size: true, sizeUnit: true, createdAt: true, project: { select: { id: true, name: true, location: true } } } }),
+    const projView = sp.aview === "projects";
+    const [all, leads, projAll] = await Promise.all([
+      db.unit.findMany({ where: visible ?? { id: "" }, select: { status: true, price: true, type: true, area: true, address: true, purpose: true, size: true, sizeUnit: true, createdAt: true, images: { select: { path: true }, orderBy: { sortOrder: "asc" }, take: 1 }, project: { select: { id: true, name: true, location: true } } } }),
       db.lead.findMany({ where: { createdAt: { gte: since }, OR: [{ location: { not: null } }, { projectId: { not: null } }] }, select: { location: true, project: { select: { location: true } } } }),
+      // Projects per area (for the Projects view, and a real cover photo when the area has none).
+      db.project.findMany({ where: { active: true }, select: { id: true, name: true, location: true, developer: true, possession: true, launchPrice: true, priceTo: true, status: true, images: { select: { path: true }, orderBy: { sortOrder: "asc" }, take: 1 } } }),
     ]);
+    const projByArea = new Map<string, typeof projAll>();
+    for (const p of projAll) { const a = (p.location && (areaRecs.find((x) => x.name.toLowerCase() === p.location!.toLowerCase())?.name ?? guessArea(p.location, areas))) || p.location || "Other / not set"; projByArea.set(a, [...(projByArea.get(a) ?? []), p]); }
     const map = new Map<string, typeof all>(areaRecs.map((a) => [a.name, []]));
+    if (projView) for (const a of projByArea.keys()) if (!map.has(a)) map.set(a, []);
     for (const u of all) { const a = areaOf(u) ?? guessArea(u.address, areas) ?? "Other / not set"; map.set(a, [...(map.get(a) ?? []), u]); }
     const leadArea = leads.map((l) => (l.project?.location ?? l.location ?? "").toLowerCase()).filter(Boolean);
     const week = subDays(new Date(), 7);
@@ -285,17 +291,22 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       const projs = [...new Map(us.filter((u) => u.project).map((u) => [u.project!.id, u.project!.name])).entries()];
       const want = area === "Other / not set" ? 0 : leadArea.filter((l) => l.includes(area.toLowerCase())).length;
       const subs = areaRecs.filter((a) => a.parent === area).length;
-      return { area, rec, total: us.length, free: free.length, rent: free.filter((u) => u.purpose === "rent").length, min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null,
+      const ps = projByArea.get(area) ?? [];
+      const pPrices = ps.flatMap((p) => [p.launchPrice, p.priceTo]).filter((x): x is number => !!x);
+      const cover = rec?.photo ?? us.find((u) => u.images[0])?.images[0]?.path ?? ps.find((p) => p.images[0])?.images[0]?.path ?? null;
+      return { area, rec, cover, ps, pMin: pPrices.length ? Math.min(...pPrices) : null, pMax: pPrices.length ? Math.max(...pPrices) : null,
+        devs: [...new Set(ps.map((p) => p.developer).filter(Boolean))] as string[], total: us.length, free: free.length, rent: free.filter((u) => u.purpose === "rent").length, min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null,
         sqft: perSqft.length ? Math.round(perSqft.reduce((a, b) => a + b, 0) / perSqft.length) : null, fresh: us.filter((u) => u.createdAt >= week).length, typeCount, projs, want, subs, sale: free.filter((u) => u.purpose !== "rent").length };
     })
-      .filter((r) => (!q || r.area.toLowerCase().includes(q) || (r.rec?.parent ?? "").toLowerCase().includes(q) || (r.rec?.tags ?? "").toLowerCase().includes(q)) && (!sp.city || r.rec?.city === sp.city) && (!sp.kind || r.rec?.kind === sp.kind) && (!sp.type || r.typeCount.some(([t]) => t === sp.type)))
+      .filter((r) => (!projView || r.ps.length) && (!q || r.area.toLowerCase().includes(q) || (r.rec?.parent ?? "").toLowerCase().includes(q) || (r.rec?.tags ?? "").toLowerCase().includes(q)) && (!sp.city || r.rec?.city === sp.city) && (!sp.kind || r.rec?.kind === sp.kind) && (!sp.type || r.typeCount.some(([t]) => t === sp.type)))
       .sort((a, b) => (a.area === "Other / not set" ? 1 : b.area === "Other / not set" ? -1
-        : sp.sort === "demand" ? b.want - a.want : sp.sort === "name" ? a.area.localeCompare(b.area) : sp.sort === "price" ? (a.sqft ?? 9e15) - (b.sqft ?? 9e15) : sp.sort === "new" ? b.fresh - a.fresh : b.free - a.free || b.want - a.want));
+        : projView && !sp.sort ? b.ps.length - a.ps.length || b.want - a.want : sp.sort === "demand" ? b.want - a.want : sp.sort === "name" ? a.area.localeCompare(b.area) : sp.sort === "price" ? (a.sqft ?? 9e15) - (b.sqft ?? 9e15) : sp.sort === "new" ? b.fresh - a.fresh : b.free - a.free || b.want - a.want));
     return (
       <>
         {header}
         <AutoFilterForm className="mb-4 flex flex-wrap items-center gap-2">
           <input type="hidden" name="tab" value="areas" />
+          {sp.aview && <input type="hidden" name="aview" value={sp.aview} />}
           <label className="relative min-w-52 flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input name="q" defaultValue={sp.q} placeholder="Find an area or tag, e.g. DHA, Family" className="input pl-9" /></label>
           {cities.length > 1 && <select name="city" defaultValue={sp.city ?? ""} className="input w-40" aria-label="City"><option value="">All cities</option>{cities.map((c) => <option key={c}>{c}</option>)}</select>}
           <select name="kind" defaultValue={sp.kind ?? ""} className="input w-44" aria-label="Type of area"><option value="">Any type of area</option>{AREA_KINDS.map((k) => <option key={k}>{k}</option>)}</select>
@@ -304,16 +315,24 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             <option value="">Most free stock</option><option value="demand">Most demand</option><option value="price">Cheapest per sq ft</option><option value="new">Newest listings</option><option value="name">Name A–Z</option>
           </select>
         </AutoFilterForm>
-        <p className="mb-4 text-sm text-muted">Stock per area, with how many leads asked for that area in the last 90 days. <Flame className="inline size-3.5 text-orange-500" /> = more demand than free stock.</p>
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <div className="flex rounded-lg bg-black/5 p-0.5 text-sm" role="tablist" aria-label="Show">
+            {([["", "Listings"], ["projects", "Projects"]] as const).map(([v, l]) => (
+              <Link key={l} href={hrefWith("/inventory", { tab: "areas" }, { ...sp, tab: undefined, aview: v || undefined })} scroll={false} role="tab" aria-selected={(sp.aview ?? "") === v}
+                className={cn("rounded-md px-3.5 py-1.5", (sp.aview ?? "") === v ? "bg-surface font-semibold shadow-sm" : "text-muted hover:text-ink")}>{l}</Link>
+            ))}
+          </div>
+          <p className="text-sm text-muted">{projView ? "Projects in each area, with their price range, delivery and developers." : <>Stock per area, with how many leads asked for that area in the last 90 days. <Flame className="inline size-3.5 text-orange-500" /> = more demand than free stock.</>}</p>
+        </div>
         {rows.length === 0 ? <Card><EmptyState title={q || sp.city ? "No areas match" : "No units yet"} /></Card> : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {rows.map((r) => {
               const hot = r.want > 0 && r.want > r.free;
               const tags = (r.rec?.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
               return (
-                <Card key={r.area} className="flex flex-col overflow-hidden">
+                <Card key={r.area} className="group flex flex-col overflow-hidden transition hover:shadow-md">
                   <div className="relative h-36 overflow-hidden bg-navy-950">
-                    {r.rec?.photo ? <SafeImg src={fileUrl(r.rec.photo, 800)} alt="" className="size-full object-cover" loading="lazy" /> : <PropertyArt type={r.typeCount[0]?.[0] ?? "house"} />}
+                    {r.cover ? <SafeImg src={fileUrl(r.cover, 600)} alt="" className="size-full object-cover transition duration-500 group-hover:scale-[1.03]" loading="lazy" /> : <PropertyArt type={projView ? "building" : r.typeCount[0]?.[0] ?? "house"} />}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
                     <div className="absolute left-3 top-3 flex flex-wrap gap-1">
                       {r.rec?.kind && <span className="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-navy-900">{r.rec.kind}</span>}
@@ -325,6 +344,32 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                       <p className="truncate text-xs text-white/80">{[r.rec?.city, r.rec?.parent && `in ${r.rec.parent}`, r.subs ? `${r.subs} sub-area${r.subs === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") || "\u00a0"}</p>
                     </div>
                   </div>
+                  {projView ? (
+                  <div className="flex flex-1 flex-col p-4">
+                    <dl className="grid grid-cols-3 gap-2 text-center">
+                      {([["Projects", r.ps.length], ["Leads 90d", r.want], ["From", r.pMin ? short(r.pMin) : "—"]] as const).map(([k, v]) => (
+                        <div key={k} className="rounded-lg bg-canvas py-1.5"><dt className="text-[10px] uppercase tracking-wide text-muted">{k}</dt><dd className="text-sm font-semibold tabular-nums">{v}</dd></div>
+                      ))}
+                    </dl>
+                    <p className="mt-3 text-xs text-muted">Price <b className="text-ink">{range(r.pMin, r.pMax)}</b>{r.devs.length ? <> · by {r.devs.slice(0, 3).join(", ")}{r.devs.length > 3 ? ` +${r.devs.length - 3}` : ""}</> : null}</p>
+                    <ul className="mt-2 space-y-1">
+                      {r.ps.slice(0, 4).map((p) => (
+                        <li key={p.id}><Link href={`/inventory/projects/${p.id}`} className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-sm hover:bg-canvas">
+                          {p.images[0] ? <SafeImg src={fileUrl(p.images[0].path, 160)} alt="" className="size-8 shrink-0 rounded-md object-cover" loading="lazy" /> : <span className="grid size-8 shrink-0 place-items-center rounded-md bg-canvas"><Building className="size-4 text-muted" /></span>}
+                          <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
+                          <span className="shrink-0 text-xs text-muted">{p.possession ?? ""}</span>
+                        </Link></li>
+                      ))}
+                      {r.ps.length > 4 && <li className="px-1.5 text-xs text-muted">+{r.ps.length - 4} more</li>}
+                    </ul>
+                    {r.area !== "Other / not set" && (
+                      <div className="mt-auto flex gap-2 pt-3">
+                        <Link href={hrefWith("/inventory", { tab: "projects" }, { area: r.area })} className="flex-1 rounded-lg bg-navy-900 px-3 py-1.5 text-center text-sm font-medium text-white hover:bg-navy-800">Projects here</Link>
+                        {r.rec && <Link href={`/inventory/areas/${r.rec.id}`} className="flex-1 rounded-lg border border-line px-3 py-1.5 text-center text-sm hover:bg-canvas">Details</Link>}
+                      </div>
+                    )}
+                  </div>
+                  ) : (
                   <div className="flex flex-1 flex-col p-4">
                     <dl className="grid grid-cols-4 gap-2 text-center">
                       {([["For sale", r.sale], ["For rent", r.rent], ["Leads 90d", r.want], ["Per sq ft", r.sqft ? short(r.sqft) : "—"]] as const).map(([k, v]) => (
@@ -347,6 +392,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                       </div>
                     )}
                   </div>
+                  )}
                 </Card>
               );
             })}

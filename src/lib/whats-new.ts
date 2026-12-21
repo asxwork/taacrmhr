@@ -33,6 +33,18 @@ export const RELEASES: Release[] = [
     title: "Bill reading fixed, simpler reports, smoother tabs",
     items: [
       {
+        id: "photos-hd", who: "Everyone in Inventory", title: "Sharper photos, lighter uploads",
+        body: "Listing and project photos now show in HD on sharp screens, and new photos are compressed once when uploaded (big phone photos become about half a megabyte with no visible loss), so pages load faster.",
+        href: "/inventory", show: m("inventory.projects"),
+        check: ["Open a project or listing on a laptop / phone: photos look crisp.", "Upload a 5 MB phone photo: it saves and shows quickly."],
+      },
+      {
+        id: "areas-projects", who: "Everyone in Inventory", title: "Areas: Listings or Projects view",
+        body: "Inventory → Areas has a Listings / Projects switch. Projects shows each area's projects with price range, delivery and developers, and “Projects here” opens them. Area cards now use a real photo from that area when the area has none.",
+        href: "/inventory?tab=areas&aview=projects", show: m("inventory.projects"),
+        check: ["Areas → Projects: each card lists its projects; Projects here opens only that area's projects."],
+      },
+      {
         id: "ocr-fix", who: "Finance", title: "Bills are read from photos and PDFs again",
         body: "Attach a bill photo or a PDF (even a scanned one) when adding an expense: AMS fills the amount, shop, date and invoice number. Small or blurry phone photos are enlarged and cleaned up first, so they read better.",
         href: "/finance/entries?new=expense", show: m("finance", "create"),
