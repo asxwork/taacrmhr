@@ -28,6 +28,7 @@ import { BrandPagesFields } from "@/components/inventory/brand-pages-fields";
 import { PdfPreviewButton } from "@/components/inventory/pdf-preview-button";
 import { deleteProjectImage, setProjectCover, uploadProjectImages } from "../../actions";
 import { PhotoManager } from "@/components/photo-manager";
+import { ProjectGallery } from "@/components/inventory/project-gallery";
 
 export const metadata = { title: "Project" };
 
@@ -115,8 +116,6 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const timeline = ([["Project announced", project.launchDate], ["Construction started", project.constructionStart], ["Expected delivery", project.possession], ["Handover", project.handover]] as const).filter(([, v]) => v);
   const card: ProjectCardData = { id, name: project.name, location: project.location, city: project.city, developer: project.developer, status: project.status, possession: project.possession, launchPrice: fromPrice, cover: project.images[0]?.path ?? null, logo: dev?.logo ?? null, plans: planFiles.length || (planLabel ? 1 : 0) };
   const share = projectShareText(card, project.summary);
-  const main = project.images.find((p) => p.id === sp.photo) ?? project.images[0];
-  const side = project.images.filter((p) => p.id !== main?.id).slice(0, 2);
   const info: [string, React.ReactNode][] = ([
     ["Delivery date", project.possession], ["Location", [project.location, project.city].filter(Boolean).join(", ")], ["Payment plan", planLabel],
     ["Property types", project.propertyTypes], ["Number of units", project.totalUnits], ["Buildings / towers", project.buildings],
@@ -130,42 +129,18 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <ArrowLeft className="size-4" /> Projects
       </ListLink>
 
-      {/* Gallery */}
-      <div className="mb-5 grid h-[clamp(14rem,42vw,26rem)] grid-cols-1 gap-2 overflow-hidden rounded-2xl md:grid-cols-[2fr_1fr]">
-        <div className="relative min-h-0 overflow-hidden rounded-2xl bg-canvas md:rounded-r-none">
-          {main ? <SafeImg src={fileUrl(main.path, 1200)} alt={project.name} className="absolute inset-0 size-full object-cover" /> : <PropertyArt type="building" />}
-          <span className="absolute left-3 top-3 flex flex-wrap gap-1.5">
-            <span className="rounded-full bg-black/55 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur">{projectStage(project.status)}</span>
-            {project.possession && <span className="rounded-full bg-black/55 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur">Delivery: {project.possession}</span>}
-          </span>
-          <span className="absolute bottom-3 left-3 flex flex-wrap gap-2">
-            {brochure && <a href={fileUrl(brochure.path)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-sm font-medium text-navy-900 shadow hover:bg-white"><Download className="size-4" /> Download brochure</a>}
-            {project.videoUrl && <a href={project.videoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-sm font-medium text-navy-900 shadow hover:bg-white"><PlayCircle className="size-4" /> Video</a>}
-            {canEdit && <Link href={`${path}?photos=1`} scroll={false} className="inline-flex items-center gap-1.5 rounded-lg bg-black/55 px-3 py-1.5 text-sm font-medium text-white backdrop-blur hover:bg-black/70"><Camera className="size-4" /> {project.images.length ? `Photos (${project.images.length})` : "Add photos"}</Link>}
-          </span>
-        </div>
-        <div className="hidden min-h-0 grid-rows-2 gap-2 md:grid">
-          {[0, 1].map((i) => {
-            const ph = side[i];
-            const more = i === 1 ? project.images.length - 3 : 0;
-            return ph ? (
-              <Link key={ph.id} href={`${path}?photo=${ph.id}`} scroll={false} className="relative min-h-0 overflow-hidden rounded-r-2xl bg-canvas first:rounded-br-none last:rounded-tr-none">
-                <SafeImg src={fileUrl(ph.path, 800)} alt="" className="absolute inset-0 size-full object-cover transition hover:scale-[1.02]" />
-                {more > 0 && <span className="absolute inset-0 grid place-items-center bg-black/45 text-lg font-semibold text-white">+{more} photos</span>}
-              </Link>
-            ) : <div key={i} className="relative min-h-0 overflow-hidden rounded-r-2xl bg-canvas first:rounded-br-none last:rounded-tr-none"><PropertyArt type={i ? "plot" : "apartment"} /></div>;
-          })}
-        </div>
-      </div>
-      {project.images.length > 3 && (
-        <div className="-mt-2 mb-5 flex gap-2 overflow-x-auto pb-1">
-          {project.images.map((ph) => (
-            <Link key={ph.id} href={`${path}?photo=${ph.id}`} scroll={false} className={cn("shrink-0 overflow-hidden rounded-lg ring-2", ph.id === main?.id ? "ring-navy-900" : "ring-transparent hover:ring-line")}>
-              <SafeImg src={fileUrl(ph.path, 160)} alt="" className="h-14 w-20 object-cover" />
-            </Link>
-          ))}
-        </div>
-      )}
+      {/* Gallery: arrows, counter, thumbnails; any photo opens the full-screen viewer. */}
+      <ProjectGallery title={project.name} placeholder={<PropertyArt type="building" />}
+        photos={project.images.map((ph) => ({ id: ph.id, big: fileUrl(ph.path), mid: fileUrl(ph.path, 1200), thumb: fileUrl(ph.path, 160) }))}
+        overlayTop={<>
+          <span className="rounded-full bg-black/55 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur">{projectStage(project.status)}</span>
+          {project.possession && <span className="rounded-full bg-black/55 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur">Delivery: {project.possession}</span>}
+        </>}
+        overlayBottom={<>
+          {brochure && <a href={fileUrl(brochure.path)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-sm font-medium text-navy-900 shadow hover:bg-white"><Download className="size-4" /> Download brochure</a>}
+          {project.videoUrl && <a href={project.videoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-sm font-medium text-navy-900 shadow hover:bg-white"><PlayCircle className="size-4" /> Video</a>}
+          {canEdit && <Link href={`${path}?photos=1`} scroll={false} className="inline-flex items-center gap-1.5 rounded-lg bg-black/55 px-3 py-1.5 text-sm font-medium text-white backdrop-blur hover:bg-black/70"><Camera className="size-4" /> {project.images.length ? `Manage photos (${project.images.length})` : "Add photos"}</Link>}
+        </>} />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">
