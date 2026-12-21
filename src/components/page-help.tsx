@@ -65,10 +65,6 @@ export function PageHelp({ items }: { items: HelpItem[] }) {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label="How to use this page" title="How to use this page"
-        className="fixed bottom-24 right-6 z-40 hidden size-11 items-center justify-center rounded-full bg-navy-900 text-white shadow-lg ring-4 ring-white/60 transition hover:scale-105 hover:bg-navy-800 lg:flex print:hidden">
-        <CircleHelp className="size-5" />
-      </button>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6 print:hidden" role="dialog" aria-modal="true" aria-label={`How to: ${t.title}`}>
           <div className="anim-fade absolute inset-0 bg-navy-950/40 backdrop-blur-[2px]" onClick={() => setOpen(false)} />

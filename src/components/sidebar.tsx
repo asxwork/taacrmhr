@@ -189,7 +189,7 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
 
   /** ResourceInn-style module rail: icon + label per module. Clicking picks the module (or opens it when the panel is hidden). */
   const moduleRail = (panelShown: boolean) => (
-    <nav aria-label={`${app.name} modules`} className="sidebar-scroll rail-scroll flex w-[5.5rem] shrink-0 flex-col gap-1 overflow-y-auto py-2">
+    <nav aria-label={`${app.name} modules`} className="sidebar-scroll rail-scroll flex min-h-0 w-[5.5rem] flex-1 shrink-0 flex-col gap-1 overflow-y-auto py-2">
       {groups.map((g) => {
         const Icon = ICONS[g.icon ?? g.items[0]!.icon] ?? House;
         const on = g === shownModule;
@@ -224,9 +224,16 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
             </span>
           )}
         </Link>
-        <Link href="/help" onClick={() => setOpen(false)} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="Tutorials" aria-label="Tutorials">
+        {/* Help: this page's guide when it has one, otherwise Tutorials. */}
+        <Link href="/help" onClick={(e) => { setOpen(false); if (document.documentElement.dataset.pageHelp) { e.preventDefault(); window.dispatchEvent(new Event("ams:help")); } }} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="How to use this page / Tutorials" aria-label="Help">
           <CircleHelp className="size-[18px]" />
         </Link>
+        {chat >= 0 && (
+          <Link href="/chat" onClick={() => setOpen(false)} className="relative flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="Messenger" aria-label={`Messenger${chat ? ` (${chat} unread)` : ""}`}>
+            <MessagesSquare className="size-[18px]" />
+            {chat > 0 && <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-semibold text-white">{chat > 99 ? "99+" : chat}</span>}
+          </Link>
+        )}
         <Link href="/help/whats-new" onClick={() => setOpen(false)} className="relative flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="What's new in AMS" aria-label={`What's new in AMS${news ? " (new updates)" : ""}`}>
           <Sparkles className="size-[18px]" />
           {news && <span className="absolute right-2 top-2 size-2 rounded-full bg-gold-400 ring-2 ring-navy-950" />}

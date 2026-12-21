@@ -6,7 +6,7 @@ import { useEffect, type RefObject } from "react";
  * Makes a box exactly fill the rest of the window below where it starts (minus `gap` for whatever sits under it),
  * so its content scrolls inside it and the page itself doesn't need scrolling. Not on short screens (min 320px).
  */
-export function useFitHeight(ref: RefObject<HTMLElement | null>, gap: number | "auto" = 16, deps: unknown[] = [], mode: "max" | "fixed" = "max") {
+export function useFitHeight(ref: RefObject<HTMLElement | null>, gap: number | "auto" = 16, deps: unknown[] = [], mode: "max" | "fixed" = "max", minPx = 320) {
   useEffect(() => {
     const fit = () => {
       const el = ref.current;
@@ -21,7 +21,7 @@ export function useFitHeight(ref: RefObject<HTMLElement | null>, gap: number | "
         el.style.maxHeight = prev;
       }
       const top = el.getBoundingClientRect().top + window.scrollY;
-      const h = Math.max(320, window.innerHeight - top - below);
+      const h = Math.max(minPx, window.innerHeight - top - below);
       if (mode === "fixed") el.style.height = `${h}px`; else el.style.maxHeight = `${h}px`;
     };
     fit();

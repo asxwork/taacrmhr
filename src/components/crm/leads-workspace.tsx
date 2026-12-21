@@ -104,7 +104,8 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
   const sizeRef = useRef(initial.size);
   // List table and board fill the window under the toolbar (use-fit-height.ts); recomputed when rows or view change.
   const tableBox = useRef<HTMLDivElement>(null);
-  useFitHeight(tableBox, "auto", [view, initial]);
+  // At least ~10 rows tall (the page scrolls a little on short screens), otherwise the full height left on screen.
+  useFitHeight(tableBox, "auto", [view, initial], "max", 620);
   const load = useCallback((f: LeadFilters, v: View, page: number, size: number = sizeRef.current) => {
     sizeRef.current = size;
     const p = queryOf(f);

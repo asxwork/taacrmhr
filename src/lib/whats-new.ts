@@ -33,6 +33,18 @@ export const RELEASES: Release[] = [
     title: "Stronger backups: undo, safety copies, alarms and a second copy",
     items: [
       {
+        id: "menu-buttons", who: "Everyone", title: "Messenger, notifications and help moved into the menu",
+        body: "The round buttons on the right are gone: Messenger, notifications and help are now at the bottom of the left menu, so nothing covers the page. Help opens the guide for the page you're on. The leads list is also taller.",
+        href: "/crm/leads", show: () => true,
+        check: ["Any page: no round buttons on the right; bottom of the left menu has help, Messenger (with unread count) and the bell.", "Leads list shows about 10 rows before scrolling."],
+      },
+      {
+        id: "att-only-out", who: "HR", title: "A lone evening punch counts as a check-out",
+        body: "When someone forgets to check in and only punches out (e.g. 8:40 pm), AMS now shows it as a check-out with the check-in missing, instead of a very late check-in.",
+        href: "/hr/attendance", show: m("hr.attendance"),
+        check: ["Find a day with one evening punch: Timesheet shows In —, Out 8:40 PM, Missing, note “Check-in missing”."],
+      },
+      {
         id: "safety-undo", who: "Everyone who deletes in bulk", title: "Undo after a big delete",
         body: "After you delete several records at once, an Undo bar stays at the bottom of the screen for 30 minutes — one click puts everything back. Deleting 10 or more asks you to type DELETE first, and only a Super Admin can delete more than 50 important records at once.",
         href: "/settings/recycle-bin", show: () => true,
