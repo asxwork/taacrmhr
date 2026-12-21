@@ -41,7 +41,7 @@ export const RELEASES: Release[] = [
       {
         id: "reports-simple", who: "Managers", title: "Daily, weekly and monthly reports are shorter",
         body: "The WhatsApp text of the leads reports is now plain: leads, contacted, visits, converted, each agent on one line, who is still waiting for a call, and the sources in one line. No stage-change lists.",
-        href: "/reports/daily", show: m("reports"),
+        href: "/reports/daily", show: m("reports.crm"),
         check: ["Reports → Daily → Copy text: no “Stage updates” or “Reassigned” lists."],
       },
       {
