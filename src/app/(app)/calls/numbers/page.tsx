@@ -78,7 +78,7 @@ export default async function NumbersPage({ searchParams }: { searchParams: Prom
             {FILTER_KEYS.map((k) => f[k] && <input key={k} type="hidden" name={`f_${k}`} value={f[k]} />)}
             <span className="text-sm">All <b>{total.toLocaleString()}</b> matching numbers:</span>
             <AllOps ops={ops} agents={agents} />
-            <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" name="sure" value="1" className="accent-red-600" /> I&apos;m sure (needed to remove or DNC)</label>
+            <label className="flex items-center gap-1.5 text-xs text-muted">To remove or DNC all {total.toLocaleString()}, type DELETE <input name="sure" autoComplete="off" className="input h-8 w-24" /></label>
             <SubmitButton variant="secondary">Apply to all {total.toLocaleString()}</SubmitButton>
           </ActionForm>
           <p className="mt-2 text-xs text-muted">Or tick some numbers below for just those. Moving to a campaign makes them unassigned and ready to call there; numbers already in that campaign stay where they are.</p>

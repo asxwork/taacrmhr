@@ -35,7 +35,11 @@ export function BulkBar({ form, action, ops, people = [], noun, personLabel = "C
   return (
     <>
       {state?.message && !count && <p role="status" className="fixed bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white shadow-lg">{state.message}</p>}
-      <form id={form} action={act} onSubmit={(e) => { if (chosen?.danger && !confirm(`${chosen.label}: ${count} ${noun}? This can't be undone.`)) e.preventDefault(); }}
+      <form id={form} action={act} onSubmit={(e) => {
+          if (!chosen?.danger) return;
+          // 10 or more: type DELETE (the Dec 2026 lesson — a big delete must be a deliberate one).
+          if (count >= 10 ? (prompt(`${chosen.label}: ${count} ${noun}.\nType DELETE to go ahead (Undo stays on screen for 30 minutes).`) ?? "").trim().toUpperCase() !== "DELETE" : !confirm(`${chosen.label}: ${count} ${noun}?`)) e.preventDefault();
+        }}
         className={count ? "anim-fade fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl bg-navy-950 px-3 py-2 text-white shadow-[0_18px_40px_-12px_rgba(10,20,40,0.55)] ring-1 ring-white/10 lg:bottom-5 lg:left-[calc(50%+var(--sb-w,0px)/2)] [&_select]:text-ink" : "hidden"}>
         <span className="mr-1 flex items-center gap-2 border-r border-white/15 pr-3 text-sm font-medium"><span className="flex size-6 items-center justify-center rounded-md bg-white text-xs font-bold tabular-nums text-navy-950">{count > 99 ? "99+" : count}</span> selected</span>
         <select name="op" value={op} onChange={(e) => setOp(e.target.value)} required className="input h-9 w-auto min-w-52 pr-8" aria-label="Bulk action">

@@ -292,6 +292,7 @@ async function readLeadFile(file: File): Promise<{ headers: string[]; rows: Reco
 export async function importLeads(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requirePermission("crm.leads", "create");
   if (!can(user, "crm.leads", "import")) return { error: "Your role can't import leads (Roles & Permissions → Leads → Import files)." };
+  await (await import("@/lib/data-safety")).safetySnapshot("crm", "import leads");
   const file = fd.get("file");
   if (!(file instanceof File) || file.size === 0) return { error: "Choose a CSV or Excel file." };
   if (file.size > 25_000_000) return { error: "File is larger than 25 MB. Split it into two files." };

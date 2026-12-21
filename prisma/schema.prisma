@@ -3429,6 +3429,26 @@ model ReportSchedule {
 
 /// Recycle bin (Settings → Recycle bin): a full copy of every important record taken just before it is deleted,
 /// with the things removed along with it (one level of attached lists), kept 90 days so a Super Admin can restore it.
+/// Change log: the old values of every edit to finance entries and leads (and bulk changes to call numbers), so a
+/// wrong edit — one entry or a whole bulk change — can be undone. Kept 45 days.
+model ChangeLog {
+  id          String    @id @default(cuid())
+  model       String
+  count       Int       @default(1)
+  fields      String
+  /// JSON: [{ id, before: {...}, after: {...} }]
+  changes     String    @db.LongText // @longtext
+  userId      String?
+  userName    String?
+  at          DateTime  @default(now())
+  undoneAt    DateTime?
+  undoneById  String?
+
+  @@index([at])
+  @@index([userId, at])
+  @@index([model])
+}
+
 model RecycleItem {
   id            String    @id @default(cuid())
   model         String

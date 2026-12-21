@@ -18,6 +18,7 @@ import { isCallSupervisor } from "@/lib/calls";
 import { db } from "@/lib/db";
 import { memo } from "@/lib/memo";
 import { FloatingBell } from "@/components/floating-bell";
+import { UndoBar } from "@/components/undo-bar";
 import { WhatsNewPop } from "@/components/whats-new-pop";
 import { freshPaths, unseenRelease } from "@/lib/whats-new";
 import { GlobalEdgeScroll } from "@/components/global-edge-scroll";
@@ -115,6 +116,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <GlobalEdgeScroll />
       <PageSearchKey />
       <ReportDensity />
+      {!user.viewAs && <Suspense><UndoBar userId={user.id} /></Suspense>}
       {!user.viewAs && <FloatingBell unread={unread[0]} urgent={unread[1] ?? 0} chat={unread[2] ?? -1} />}
       {/* "?" help button: the guide for the page you're on, from the sections you use. */}
       <PageHelp items={visibleTutorials(user, off).filter((t) => t.href || t.paths?.length).map((t) => ({ key: t.key, title: t.title, summary: t.summary, paths: [...(t.href ? [t.href] : []), ...(t.paths ?? [])], video: videos[t.key] ? videoUrl(t.key, versions[t.key]) : undefined }))} />

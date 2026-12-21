@@ -260,6 +260,7 @@ export async function parseHrFiles(files: HrFiles): Promise<{ parsed: ParsedHr; 
  * activities) and the sample data. Settings, roles, shifts, projects and units stay. Used before addHrData.
  */
 export async function clearForFreshImport(actorId: string) {
+  await (await import("./data-safety")).safetySnapshot("hr", "hr fresh import");
   if (await demoLoaded(db)) await removeDemo(db, actorId);
   const leads = (await db.lead.deleteMany({})).count;
   const employees = (await db.employee.deleteMany({})).count;

@@ -28,6 +28,31 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-21",
+    date: "2026-12-21",
+    title: "Stronger backups: undo, safety copies, alarms and a second copy",
+    items: [
+      {
+        id: "safety-undo", who: "Everyone who deletes in bulk", title: "Undo after a big delete",
+        body: "After you delete several records at once, an Undo bar stays at the bottom of the screen for 30 minutes — one click puts everything back. Deleting 10 or more asks you to type DELETE first, and only a Super Admin can delete more than 50 important records at once.",
+        href: "/settings/recycle-bin", show: () => true,
+        check: ["Tick 3 test finance entries → Delete: the Undo bar appears; press Undo → they're back.", "Calls → Numbers: tick 12 numbers → Remove → it asks you to type DELETE."],
+      },
+      {
+        id: "safety-copies", who: "Super Admin", title: "Safety copies, restore preview, change log",
+        body: "AMS now saves a copy of the app right before imports, bulk deletes and merges (Settings → Backup → Safety copies). Restoring from a backup or a safety copy shows a preview first (finance by holder and month). Settings → Change log keeps the old values of every edit to finance entries and leads, and bulk number changes — undo one, or everything one person did on a day.",
+        href: "/settings/backup", show: sa,
+        check: ["Settings → Backup → Safety copies: a copy from before your last import is listed → Preview shows what's missing (nothing, if nothing was lost).", "Change a test entry's category → Settings → Change log → Undo: the old category is back."],
+      },
+      {
+        id: "safety-alarms", who: "Super Admin", title: "Alarms, second copy and a recovery key",
+        body: "You get an email if finance entries, leads, numbers, contacts, deals, staff or activities drop by more than 5% within 10 minutes. Backups now run every 2 hours in office hours, keep a monthly copy for a year and a yearly one for good, and monthly Excel copies of Finance, Leads and Staff go to Drive. To finish: in Settings → Backup add your Cloudflare R2 bucket (second copy that can't be deleted), a healthchecks.io link (alarm if backups stop) and make your recovery key (print it).",
+        href: "/settings/backup", show: sa,
+        check: ["Settings → Backup → Extra protection: fill the R2 box and the alarm link → Test second copy & alarm → both ✓.", "Make my recovery key → print it → paste it into “Test it” → ✓.", "Test site → Settings → Test site → Run restore rehearsal: it rebuilds from the newest backup and shows how long it took."],
+      },
+    ],
+  },
+  {
     id: "2026-12-18",
     date: "2026-12-18",
     title: "Finance: who can use what, personal without category, date on Add expense",

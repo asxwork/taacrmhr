@@ -60,6 +60,9 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
     db.finCard.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }] }),
   ]);
   const toHolders = await toHoldersP;
+  // "Delete all Sir personal": show exactly what would go, per holder, before anyone types DELETE.
+  const wipePlan = wipeOk && sp.wipe ? await db.finEntry.groupBy({ by: ["accountId"], where: { personal: true }, _count: true, _sum: { amount: true } }) : [];
+  const holderName = new Map((wipePlan.length ? await db.finAccount.findMany({ where: { id: { in: wipePlan.map((w) => w.accountId) } }, select: { id: true, name: true } }) : []).map((h) => [h.id, h.name]));
   const cardName = new Map(cards.map((c) => [c.id, `${c.name}${c.last4 ? ` ••${c.last4}` : ""}`]));
   const allTags = [...new Set(tagRows.flatMap((t) => tagList(t.tags)))].sort();
   const total = (k: string) => sums.find((s) => s.kind === k)?._sum.amount ?? 0;
@@ -302,7 +305,9 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
       {wipeOk && sp.wipe && (
         <Dialog title="Delete all Sir personal entries" closeHref={href({})}>
           <ActionForm action={deleteAllPersonal} review={false} className="space-y-4 px-4 pb-5 sm:px-6">
-            <p className="text-sm">This deletes <b>every</b> Sir personal entry ({pkr(sums.reduce((a, g) => a + (g._sum.amount ?? 0), 0))} on this page&apos;s filter). Copies go to Settings → Recycle bin. Then import the sheet again: Finance → Import, tick Sir Personal only and empty the “Only rows from” box.</p>
+            <p className="text-sm">This deletes <b>{wipePlan.reduce((a, w) => a + w._count, 0).toLocaleString()} Sir personal entries</b> — nothing else:</p>
+            <ul className="rounded-lg bg-canvas/60 p-3 text-sm">{wipePlan.map((w) => <li key={w.accountId} className="flex justify-between gap-3"><span>{holderName.get(w.accountId) ?? "—"}</span><span className="tabular-nums">{w._count.toLocaleString()} · {pkr(w._sum.amount ?? 0)}</span></li>)}</ul>
+            <p className="text-xs text-muted">A safety copy is taken first and copies go to Settings → Recycle bin; an Undo bar stays on screen for 30 minutes. Then import the sheet again: Finance → Import, tick Sir Personal only and empty the “Only rows from” box.</p>
             <Field label="Type DELETE to confirm"><input name="confirm" autoComplete="off" required className="input" /></Field>
             <button type="submit" className="inline-flex h-10 items-center gap-2 rounded-lg bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700"><Trash2 className="size-4" /> Delete all Sir personal entries</button>
           </ActionForm>

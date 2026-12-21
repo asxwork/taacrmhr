@@ -177,6 +177,7 @@ export async function saveCategory(_: FormState, fd: FormData): Promise<FormStat
     const to = str(fd, "to");
     const [c, target] = await Promise.all([db.finCategory.findUnique({ where: { id }, include: { _count: { select: { children: true } } } }), db.finCategory.findUnique({ where: { id: to } })]);
     if (!c || !target || c.id === target.id) return { error: "Choose where to move them." };
+    await (await import("@/lib/data-safety")).safetySnapshot("finance", "category merge");
     const moved = (await db.finEntry.updateMany({ where: { categoryId: c.id }, data: { categoryId: target.id, ...(target.personal ? { personal: true } : {}) } })).count;
     await db.finRecurring.updateMany({ where: { categoryId: c.id }, data: { categoryId: target.id } }).catch(() => {});
     await db.finBudget.deleteMany({ where: { categoryId: c.id } }).catch(() => {});
@@ -241,6 +242,7 @@ export async function importWorkbook(_: ImportState, fd: FormData): Promise<Impo
   const from = fromRaw ? new Date(`${fromRaw}T00:00:00Z`) : null;
   if (from && Number.isNaN(+from)) return { error: "Choose a valid start date." };
   const dryRun = str(fd, "op") !== "import";
+  if (!dryRun) await (await import("@/lib/data-safety")).safetySnapshot("finance", "import");
   try {
     const r = await importExpenseWorkbook(await file.arrayBuffer(), user.id, { replace: false, from, sheets, dryRun, again: fd.get("skipImported") !== "on" });
     if (dryRun) return { ok: true, preview: r.preview, totals: r.totals, skipped: r.skipped, holders: r.holders, message: r.added ? `${r.added} entries would be added${r.skipped ? ` (${r.skipped} already in AMS, skipped)` : ""}. Check them below, then press Import.` : `Nothing new to add${r.skipped ? `: all ${r.skipped} rows from that day on are already in AMS` : " from that day on in the ticked sheets"}.${r.notes.length ? ` What AMS found: ${r.notes.join(" ")}` : ""}` };
@@ -798,6 +800,7 @@ export async function bulkEntries(_: FormState, fd: FormData): Promise<FormState
   const need = op === "delete" ? "delete" : op === "verify" || op === "approve" ? "approve" : "edit";
   const ok = rows.filter((e) => !isClosed(e.date, cfg) && can(user, need === "approve" ? "finance" : modOf(e), need));
   if (!ok.length) return { error: "None of these can be changed (closed month or no access)." };
+  if (ok.length >= 5 || op === "delete") await (await import("@/lib/data-safety")).safetySnapshot("finance", `bulk ${op}`);
   let n = 0;
   if (op === "category") {
     const cat = await db.finCategory.findUnique({ where: { id: value }, include: { parent: true } });
@@ -890,6 +893,7 @@ export async function deleteAllPersonal(_: FormState, fd: FormData): Promise<For
   const user = await requirePermission("finance.personal", "delete");
   if (!user.isSuperAdmin) return { error: "Only a Super Admin can delete all Sir personal entries." };
   if (str(fd, "confirm").toUpperCase() !== "DELETE") return { error: "Type DELETE to confirm." };
+  await (await import("@/lib/data-safety")).safetySnapshot("finance", "delete all sir personal");
   const ids = (await db.finEntry.findMany({ where: { personal: true }, select: { id: true } })).map((e) => e.id);
   if (!ids.length) return { ok: true, message: "There are no Sir personal entries." };
   await db.finBankLine.updateMany({ where: { entryId: { in: ids } }, data: { entryId: null } });

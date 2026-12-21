@@ -2,11 +2,11 @@ import { redirect } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
 import { requireUser } from "@/lib/auth";
 import { isTestSite, testMailTo } from "@/lib/test-site";
-import { canCopyLive, copyProgress } from "@/lib/test-site-copy";
+import { canCopyLive, copyProgress, lastRehearsal, rehearsalRunning } from "@/lib/test-site-copy";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { Card, PageHeader } from "@/components/ui";
-import { startLiveCopy } from "./actions";
+import { startLiveCopy, startRehearsal } from "./actions";
 
 export const metadata = { title: "Test site" };
 export const dynamic = "force-dynamic";
@@ -18,6 +18,7 @@ export default async function TestSitePage() {
   const test = isTestSite();
   const problem = canCopyLive();
   const p = copyProgress();
+  const reh = test ? await lastRehearsal() : null;
   return (
     <>
       <PageHeader eyebrow="Settings" title="Test site" description={test ? "This is the TEST copy of AMS. It runs the newest changes (the dev branch). Nothing you do here touches the real AMS." : "This is the LIVE AMS. The test site is a separate copy, set up on its own address."} />
@@ -49,6 +50,17 @@ export default async function TestSitePage() {
                 <SubmitButton variant="danger" pendingText="Starting…">Copy live data in</SubmitButton>
               </ActionForm>
             )}
+          </Card>
+        )}
+        {test && (
+          <Card className="p-5">
+            <h3 className="mb-1 font-medium">Restore rehearsal</h3>
+            <p className="mb-3 text-sm text-muted">Practice for a disaster: rebuilds this test site from the newest live backup in Google Drive (the way AMS would be rebuilt if the live server were lost) and records how long it took. Runs here by itself every 3 months.</p>
+            {rehearsalRunning() ? <p className="mb-3 text-sm">Running… refresh in a few minutes.</p> : reh && <p className={`mb-3 text-sm ${reh.ok ? "text-emerald-700" : "text-red-700"}`}>{reh.ok ? `Last rehearsal ${formatDistanceToNowStrict(new Date(reh.at), { addSuffix: true })}: ${reh.rows?.toLocaleString()} rows in ${reh.tables} tables restored in ${reh.seconds}s (backup of ${reh.backupAt ? new Date(reh.backupAt).toLocaleString("en-GB", { timeZone: "Asia/Karachi" }) : "?"}).` : `Last rehearsal failed: ${reh.error}`}</p>}
+            <ActionForm action={startRehearsal} className="flex flex-wrap items-end gap-2">
+              <label className="text-sm">Type RESTORE to confirm<input name="confirm" className="input mt-1 w-40" autoComplete="off" /></label>
+              <SubmitButton variant="danger" pendingText="Starting…">Run restore rehearsal</SubmitButton>
+            </ActionForm>
           </Card>
         )}
       </div>

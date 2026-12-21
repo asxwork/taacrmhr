@@ -264,6 +264,7 @@ export async function importCallRows(input: { campaignId: string; rows: CallRow[
   const camp = await db.callCampaign.findUnique({ where: { id: input.campaignId }, select: { id: true, callOrder: true, hiddenFields: true } });
   if (!camp) return { error: "Campaign not found." };
   if (!Array.isArray(input.rows) || input.rows.length > 2000) return { error: "Send at most 2,000 rows at a time." };
+  await (await import("@/lib/data-safety")).safetySnapshot("calls", "import numbers");
   const clipExtra = (e: unknown) => {
     if (!e || typeof e !== "object") return null;
     const out = Object.fromEntries(Object.entries(e as Record<string, unknown>).slice(0, 60).map(([k, v]) => [String(k).slice(0, 60), String(v ?? "").slice(0, 500)]).filter(([, v]) => v));
@@ -329,6 +330,7 @@ export async function bulkTargets(_: FormState, fd: FormData): Promise<FormState
   const ids = [...new Set(fd.getAll("ids").map(String).filter(Boolean))];
   const op = str(fd, "op");
   if (!ids.length) return { error: "Tick at least one number." };
+  if (ids.length >= 5) await (await import("@/lib/data-safety")).safetySnapshot("calls", `numbers ${op}`);
   const where = { id: { in: ids } };
   let n = 0, msg = "";
   if (op === "delete") { n = (await db.callTarget.deleteMany({ where })).count; msg = "deleted"; }
@@ -721,7 +723,8 @@ export async function numbersAction(_: FormState, fd: FormData): Promise<FormSta
   const { applyToNumbers, pickFilters } = await import("@/lib/call-numbers");
   const ids = [...new Set(fd.getAll("ids").map(String).filter(Boolean))];
   const all = str(fd, "all") === "1";
-  if (all && ["delete", "dnc"].includes(str(fd, "op")) && str(fd, "sure") !== "1") return { error: "Tick “I'm sure” to remove or DNC every matching number." };
+  if (all && ["delete", "dnc"].includes(str(fd, "op")) && str(fd, "sure").trim().toUpperCase() !== "DELETE") return { error: "Type DELETE in the box to remove or DNC every matching number." };
+  if (all || ids.length >= 5) await (await import("@/lib/data-safety")).safetySnapshot("calls", `numbers ${str(fd, "op")}`);
   const filters = all ? pickFilters(Object.fromEntries([...fd.entries()].filter(([k]) => k.startsWith("f_")).map(([k, v]) => [k.slice(2), String(v)]))) : undefined;
   const r = await applyToNumbers(str(fd, "op"), str(fd, "value"), all ? { filters } : { ids }, { id: user.id, name: user.name });
   if ("error" in r) return { error: r.error };

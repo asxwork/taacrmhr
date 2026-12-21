@@ -1,3 +1,4 @@
+import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import { CheckCircle2, CloudUpload, XCircle } from "lucide-react";
@@ -7,7 +8,8 @@ import { BACKUP_GROUPS, backupConfig, backupKey, driveFromServer, googleKeysOnSe
 import { localSnapshots } from "@/lib/file-safety";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Button, Card, EmptyState, Field, PageHeader } from "@/components/ui";
-import { backupNow, disconnectDrive, restoreFromBackup, restoreTestNow, saveBackupSettings } from "./actions";
+import { backupNow, checkRecoveryKey, createRecoveryKey, disconnectDrive, restoreFromBackup, restoreFromSafety, restoreTestNow, saveBackupSettings, saveSafetySettings, testSafety } from "./actions";
+import { SNAPSHOT_MODELS, offsiteKeys, safetyConfig, safetySnapshots } from "@/lib/data-safety";
 
 export const metadata = { title: "Backup" };
 
@@ -18,7 +20,24 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
   const user = await requireUser();
   if (!user.isSuperAdmin) redirect("/settings");
   const sp = await searchParams;
-  const [c, runs, test, local] = await Promise.all([backupConfig(), db.backupRun.findMany({ orderBy: { startedAt: "desc" }, take: 35 }), lastRestoreTest(), localSnapshots().catch(() => [])]);
+  const [c, runs, test, local, safety, snaps, offKeys, holders] = await Promise.all([backupConfig(), db.backupRun.findMany({ orderBy: { startedAt: "desc" }, take: 35 }), lastRestoreTest(), localSnapshots().catch(() => []),
+    safetyConfig(), safetySnapshots().catch(() => []), offsiteKeys(), db.finAccount.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })]);
+  // Finance-only filters for a restore: one money holder, a date range.
+  const finFilters = (
+    <details className="w-full text-xs"><summary className="cursor-pointer text-muted">Only some finance entries (holder / dates)…</summary>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <select name="holderId" defaultValue="" className="input h-9 w-48" aria-label="Holder"><option value="">Every holder</option>{holders.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>
+        <label className="flex items-center gap-1">From <input type="date" name="from" className="input h-9" /></label>
+        <label className="flex items-center gap-1">To <input type="date" name="to" className="input h-9" /></label>
+      </div>
+    </details>
+  );
+  const opPick = (
+    <span className="flex flex-wrap gap-3 text-xs">
+      <label className="flex items-center gap-1"><input type="radio" name="op" value="preview" defaultChecked className="accent-navy-900" /> Preview first (nothing changes)</label>
+      <label className="flex items-center gap-1"><input type="radio" name="op" value="restore" className="accent-red-600" /> Restore now</label>
+    </span>
+  );
   const key = backupKey(c);
   const lastOk = runs.find((r) => r.status === "ok");
   const ageH = lastOk ? (Date.now() - +lastOk.startedAt) / 3_600_000 : null;
@@ -130,6 +149,94 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
         )}
       </div>
 
+      <h2 className="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-muted">Extra protection</h2>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="p-5">
+          <h3 className="font-medium">Second copy outside Google {offKeys ? <Badge tone="green">On</Badge> : <Badge tone="neutral">Off</Badge>}</h3>
+          <p className="mb-3 mt-1 text-xs text-muted">Every backup is also copied to your own Cloudflare R2 (or any S3) storage. In Cloudflare, turn on a <b>Bucket lock rule of 30 days</b> so nobody — not even someone with your password — can delete or change a backup for 30 days. {safety.offsiteLast ? <>Last copy: {format(new Date(safety.offsiteLast.at), "d MMM, h:mm a")} {safety.offsiteLast.ok ? "✓" : `failed — ${safety.offsiteLast.error}`}</> : null}</p>
+          {offKeys?.fromServer ? <p className="text-xs text-muted">Set on the server (R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY).</p> : (
+            <ActionForm action={saveSafetySettings} review={false} className="space-y-2 text-sm">
+              <input type="hidden" name="deadmanUrl" value={safety.deadmanUrl ?? ""} />
+              <input name="endpoint" defaultValue={safety.offsite?.endpoint ?? ""} placeholder="https://<account-id>.r2.cloudflarestorage.com" className="input h-9 w-full" aria-label="Storage address" />
+              <div className="flex gap-2"><input name="bucket" defaultValue={safety.offsite?.bucket ?? ""} placeholder="Bucket name" className="input h-9 flex-1" aria-label="Bucket" /><input name="region" defaultValue={safety.offsite?.region ?? "auto"} className="input h-9 w-24" aria-label="Region" /></div>
+              <input name="accessKeyId" defaultValue={safety.offsite?.accessKeyId ?? ""} placeholder="Access key ID" className="input h-9 w-full" aria-label="Access key ID" />
+              <input name="secret" type="password" autoComplete="new-password" placeholder={safety.offsite?.secretSealed ? "Secret access key (saved — leave empty to keep)" : "Secret access key"} className="input h-9 w-full" aria-label="Secret access key" />
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="offsiteOn" defaultChecked={safety.offsite?.on !== false} className="accent-navy-900" /> Copy every backup there</label>
+              <SubmitButton>Save</SubmitButton>
+            </ActionForm>
+          )}
+        </Card>
+        <Card className="p-5">
+          <h3 className="font-medium">Alarm if backups stop {safety.deadmanUrl ? <Badge tone="green">On</Badge> : <Badge tone="neutral">Off</Badge>}</h3>
+          <p className="mb-3 mt-1 text-xs text-muted">Make a free check at <b>healthchecks.io</b> (period 2 hours, grace 6 hours) and paste its ping link. AMS pings it after every good backup; if the pings stop — even because AMS itself is down — healthchecks.io emails you.</p>
+          <ActionForm action={saveSafetySettings} review={false} className="space-y-2 text-sm">
+            {safety.offsite && <><input type="hidden" name="endpoint" value={safety.offsite.endpoint} /><input type="hidden" name="bucket" value={safety.offsite.bucket} /><input type="hidden" name="region" value={safety.offsite.region ?? "auto"} /><input type="hidden" name="accessKeyId" value={safety.offsite.accessKeyId} />{safety.offsite.on !== false && <input type="hidden" name="offsiteOn" value="on" />}</>}
+            <input name="deadmanUrl" defaultValue={safety.deadmanUrl ?? ""} placeholder="https://hc-ping.com/…" className="input h-9 w-full" aria-label="Alarm link" />
+            <SubmitButton>Save</SubmitButton>
+          </ActionForm>
+          <ActionForm action={testSafety} review={false} className="mt-2"><SubmitButton variant="secondary" pendingText="Testing…">Test second copy &amp; alarm</SubmitButton></ActionForm>
+        </Card>
+        <Card className="p-5">
+          <h3 className="font-medium">Recovery key {safety.recovery ? <Badge tone="green">Set · {safety.recovery.fp}</Badge> : <Badge tone="amber">Not made yet</Badge>}</h3>
+          <p className="mb-3 mt-1 text-xs text-muted">Backups are locked with a key made from the Google secret. If that secret is ever changed or deleted, old backups can&apos;t be opened. The recovery key is a second key you print and keep offline: it opens every backup made after it was created. AMS keeps only its public half and checks every week that new backups are locked to it.</p>
+          <ActionForm action={createRecoveryKey} review={false}><SubmitButton variant={safety.recovery ? "secondary" : "primary"} pendingText="Making…">{safety.recovery ? "Make a new recovery key" : "Make my recovery key"}</SubmitButton></ActionForm>
+          {safety.recovery && (
+            <ActionForm action={checkRecoveryKey} review={false} className="mt-3 flex flex-wrap gap-2">
+              <input name="recoveryKey" autoComplete="off" placeholder="AMS-RK1-… (test your printed key)" className="input h-9 min-w-0 flex-1 font-mono text-xs" aria-label="Recovery key" />
+              <SubmitButton variant="secondary" pendingText="Checking…">Test it</SubmitButton>
+            </ActionForm>
+          )}
+        </Card>
+        <Card className="p-5 text-sm">
+          <h3 className="font-medium">Also protecting you</h3>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted">
+            <li><b>Undo bar</b> for 30 minutes after anyone deletes several records at once.</li>
+            <li><b>Safety copy</b> of the app (Finance, Calls, CRM) taken automatically right before imports, bulk deletes and merges — listed below.</li>
+            <li><b>Alarm</b> by email when finance entries, leads, numbers, contacts, deals, staff or activities drop by more than 5% within 10 minutes.</li>
+            <li>Only a Super Admin can delete more than 50 important records at once.</li>
+            <li>Backups every 2 hours from 10 am to 8 pm; monthly copies for 12 months; the newest of each year kept for good.</li>
+            <li>Monthly <b>Excel copies</b> of Finance, Leads and Staff in “AMS backups / Monthly Excel” — open them without AMS.</li>
+            <li><b>Change log</b>: every edit to finance entries, leads and bulk number changes keeps the old values — undo it in <Link href="/settings/changes" className="font-medium text-navy-700 underline">Settings → Change log</Link>.</li>
+          </ul>
+        </Card>
+      </div>
+
+      <h2 className="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-muted">Safety copies (taken before risky actions)</h2>
+      <Card className="overflow-hidden">
+        {snaps.length === 0 ? <EmptyState title="No safety copies yet" description="AMS takes one automatically before imports, bulk deletes and merges." /> : (
+          <ul className="divide-y divide-line">
+            {snaps.map((n) => (
+              <li key={n.name} className="px-4 py-2.5 text-sm">
+                <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{format(n.at, "EEE d MMM, h:mm a")}</span><Badge tone="neutral">{SNAPSHOT_MODELS[n.app]?.label ?? n.app}</Badge><span className="text-xs text-muted">before: {n.reason} · {mb(n.size)}</span></div>
+                <details className="mt-1">
+                  <summary className="cursor-pointer text-xs font-medium text-navy-700">Restore missing records from this copy…</summary>
+                  <ActionForm action={restoreFromSafety} review={false} className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-canvas/60 p-3">
+                    <input type="hidden" name="name" value={n.name} />
+                    {opPick}
+                    <SubmitButton pendingText="Working…">Go</SubmitButton>
+                    {n.app === "finance" && finFilters}
+                  </ActionForm>
+                </details>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <h2 className="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-muted">How to restore (runbook)</h2>
+      <Card className="p-5 text-sm">
+        <ol className="list-decimal space-y-1.5 pl-5 text-muted">
+          <li><b className="text-ink">Something was deleted a moment ago:</b> press <b>Undo</b> on the bar at the bottom of the screen, or Settings → Recycle bin → <b>Restore all</b> on that line.</li>
+          <li><b className="text-ink">Deleted earlier today / wrong import:</b> Safety copies above → the copy taken before it → Preview → Restore now.</li>
+          <li><b className="text-ink">Wrong edits (categories, stages…):</b> Settings → Change log → Undo, or “Undo everything this person did today”.</li>
+          <li><b className="text-ink">Older loss:</b> Recent backups below → pick one from before the loss → choose the app → Preview → Restore now. Only missing records are added.</li>
+          <li><b className="text-ink">Google secret lost:</b> same as 4, opening “Use the printed recovery key”.</li>
+          <li><b className="text-ink">Google Drive lost:</b> the same backup folders are in the second copy (Cloudflare R2). Download one, then a developer runs <code className="rounded bg-canvas px-1">npx tsx scripts/restore-backup.ts</code> on it.</li>
+          <li><b className="text-ink">Whole server lost:</b> Hostinger&apos;s own daily backup (hPanel → Backups) brings back the site and database; then step 4 for anything newer.</li>
+          <li><b className="text-ink">Practice:</b> on the test site, Settings → Test site → <b>Restore rehearsal</b> rebuilds AMS from the newest backup and times it. AMS runs it there every 3 months.</li>
+        </ol>
+      </Card>
+
       <h2 className="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-muted">Recent backups</h2>
       <Card className="overflow-hidden">
         {runs.length === 0 ? <EmptyState title="No backups yet" /> : (
@@ -150,8 +257,11 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
                     <ActionForm action={restoreFromBackup} review={false} className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-canvas/60 p-3">
                       <input type="hidden" name="runId" value={r.id} />
                       <select name="group" required defaultValue="" className="input h-9 w-48" aria-label="App"><option value="">Choose app…</option>{BACKUP_GROUPS.filter((g) => r.fileName!.slice(7).split(",").includes(g.key)).map((g) => <option key={g.key} value={g.key}>{g.label}</option>)}</select>
-                      <SubmitButton pendingText="Restoring… (can take a minute)">Restore missing</SubmitButton>
-                      <span className="w-full text-xs text-muted">Adds back every record of that app that is in this backup but missing in AMS now (e.g. deleted entries). Nothing in AMS is changed or removed.</span>
+                      {opPick}
+                      <SubmitButton pendingText="Working… (can take a minute)">Go</SubmitButton>
+                      {finFilters}
+                      <details className="w-full text-xs"><summary className="cursor-pointer text-muted">Google secret lost? Use the printed recovery key…</summary><input name="recoveryKey" autoComplete="off" placeholder="AMS-RK1-…" className="input mt-2 h-9 w-full font-mono" /></details>
+                      <span className="w-full text-xs text-muted">Adds back every record of that app that is in this backup but missing in AMS now (e.g. deleted entries). Nothing in AMS is changed or removed. Preview shows how many (finance by holder and month) before anything is written.</span>
                     </ActionForm>
                   </details>
                 )}

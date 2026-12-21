@@ -225,7 +225,7 @@ async function prune(token: string, folderId: string, keepDays: number) {
  * Uploads a local file into a named folder inside "AMS backups" (made if missing) and removes files there older
  * than the backup's keep-days. Used by the Bitrix backup.
  */
-export async function uploadToBackupFolder(file: string, name: string, mime: string, folderName: string) {
+export async function uploadToBackupFolder(file: string, name: string, mime: string, folderName: string, keepDaysOverride?: number) {
   const c = await backupConfig();
   if (!c.clientId || !c.clientSecret || !c.refreshToken) throw new Error("Google Drive isn't connected. Connect it in Settings → Backup first.");
   const token = await accessToken(c);
@@ -234,7 +234,7 @@ export async function uploadToBackupFolder(file: string, name: string, mime: str
   const found = ((await (await drive(token, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`)).json()) as { files: { id: string }[] }).files[0]?.id;
   const folderId = found ?? (await subFolder(token, root, folderName));
   const up = await upload(token, folderId, file, name, mime);
-  await prune(token, folderId, c.keepDays ?? 30);
+  await prune(token, folderId, keepDaysOverride ?? c.keepDays ?? 30);
   return up;
 }
 export const driveConnected = async () => { const c = await backupConfig(); return !!(c.clientId && c.clientSecret && c.refreshToken); };
@@ -255,13 +255,13 @@ const LISTED = new Set<string>(BACKUP_GROUPS.flatMap((g) => [...g.models]));
 const inGroup = (model: string, g: BackupGroup) => (g === "system" ? !LISTED.has(model) : (BACKUP_GROUPS.find((x) => x.key === g)!.models as readonly string[]).includes(model));
 
 /** Writes the tables (all, or one app's) to a gzipped JSON file, 2,000 rows at a time. */
-export async function dumpDatabase(file: string, group?: BackupGroup): Promise<Record<string, number>> {
+export async function dumpDatabase(file: string, group?: BackupGroup, only?: string[]): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
   const out = createGzip();
   const done = new Promise<void>((ok, fail) => { out.pipe(createWriteStream(file)).on("finish", ok).on("error", fail); });
   const write = (s: string) => new Promise<void>((ok) => { if (out.write(s)) ok(); else out.once("drain", ok); });
   await write(`{"version":1,"app":${JSON.stringify(group ?? "all")},"createdAt":${JSON.stringify(new Date().toISOString())},"models":{`);
-  const models = Prisma.dmmf.datamodel.models.filter((m) => !group || inGroup(m.name, group));
+  const models = Prisma.dmmf.datamodel.models.filter((m) => (!group || inGroup(m.name, group)) && (!only || only.includes(m.name)));
   for (const [i, m] of models.entries()) {
     const delegate = (db as unknown as Record<string, { findMany: (a: object) => Promise<object[]> }>)[m.name[0]!.toLowerCase() + m.name.slice(1)];
     const keys = m.primaryKey?.fields ?? m.fields.filter((f) => f.isId).map((f) => f.name);
@@ -328,7 +328,7 @@ export function keepSet(items: { id: string; at: Date }[], keepDays: number, now
   const keep = new Set<string>();
   const sorted = [...items].sort((a, b) => +b.at - +a.at);
   sorted.slice(0, 2).forEach((x) => keep.add(x.id)); // never fewer than the newest two
-  const seen = { day: new Set<string>(), week: new Set<string>(), month: new Set<string>() };
+  const seen = { day: new Set<string>(), week: new Set<string>(), month: new Set<string>(), year: new Set<string>() };
   for (const x of sorted) {
     const age = (+now - +x.at) / 86_400_000;
     const day = x.at.toISOString().slice(0, 10);
@@ -337,6 +337,9 @@ export function keepSet(items: { id: string; at: Date }[], keepDays: number, now
     if (age <= keepDays && !seen.day.has(day)) { seen.day.add(day); keep.add(x.id); }
     if (age <= 84 && !seen.week.has(week)) { seen.week.add(week); keep.add(x.id); }
     if (age <= 366 && !seen.month.has(month)) { seen.month.add(month); keep.add(x.id); }
+    // The newest backup of every year is kept for good.
+    const year = day.slice(0, 4);
+    if (!seen.year.has(year)) { seen.year.add(year); keep.add(x.id); }
   }
   return keep;
 }
@@ -381,6 +384,20 @@ export async function runRestoreTest(): Promise<RestoreTest> {
     }
     if (!tables) throw new Error("The newest backup has no database files.");
     if (bad.length) throw new Error(`Rows missing in ${bad.slice(0, 5).join(", ")}`);
+    // The backup against AMS now: a table with clearly fewer rows in the backup than live means the backup missed data.
+    if (manifest) {
+      const short: string[] = [];
+      for (const [m, n] of Object.entries(manifest.counts)) {
+        const repo = (db as unknown as Record<string, { count?: () => Promise<number> }>)[m[0]!.toLowerCase() + m.slice(1)];
+        const live = repo?.count ? await repo.count().catch(() => null) : null;
+        if (live != null && live > 100 && n < live * 0.9) short.push(`${m}: backup ${n.toLocaleString()}, AMS ${live.toLocaleString()}`);
+      }
+      if (short.length) throw new Error(`The backup has far fewer rows than AMS: ${short.slice(0, 5).join(", ")}`);
+    }
+    // The recovery key must be locked into new backups (it's what opens them if the Google secret ever changes).
+    const rec = (await (await import("./data-safety")).safetyConfig()).recovery;
+    const recBlock = (manifest as { recovery?: { fp?: string } | null } | null)?.recovery;
+    if (rec && recBlock?.fp !== rec.fp) throw new Error("The newest backup isn't locked to your current recovery key.");
     return await save({ at: new Date().toISOString(), ok: true, backup: run.fileName ?? undefined, backupAt: run.startedAt.toISOString(), tables, rows, seconds: Math.round((Date.now() - t0) / 1000) });
   } catch (e) {
     return await save({ at: new Date().toISOString(), ok: false, error: (e as Error).message.slice(0, 500) });
@@ -428,7 +445,12 @@ export async function runBackup(trigger: "auto" | "manual") {
     let size = 0;
     const names: string[] = [];
     const key = backupKey(c);
-    const manifest = { app: "AMS", version: 2, createdAt: new Date().toISOString(), encrypted: !!key, keyId: key ? keyId(key) : null, counts: {} as Record<string, number>, files: [] as { name: string; bytes: number; sha256: string }[] };
+    const safety = await import("./data-safety");
+    const rec = (await safety.safetyConfig()).recovery;
+    const manifest = { app: "AMS", version: 2, createdAt: new Date().toISOString(), encrypted: !!key, keyId: key ? keyId(key) : null, counts: {} as Record<string, number>, files: [] as { name: string; bytes: number; sha256: string }[],
+      // The backup key locked with the printed recovery key, so backups open even if the Google secret changes.
+      recovery: key && rec ? safety.wrapForRecovery(key, rec.pub, rec.fp) : null };
+    const offsiteFiles: { file: string; name: string }[] = [];
     for (const g of BACKUP_GROUPS) {
       const plain = path.join(dir, `${g.key}.json.gz`);
       Object.assign(manifest.counts, await dumpDatabase(plain, g.key));
@@ -440,12 +462,16 @@ export async function runBackup(trigger: "auto" | "manual") {
       // Checked after upload: Google's fingerprint of the stored file must match ours.
       if (up.md5 && up.md5 !== (await fileHash(file, "md5"))) throw new Error(`${name} arrived damaged in Google Drive (checksum mismatch).`);
       manifest.files.push({ name, bytes: up.size, sha256: await fileHash(file, "sha256") });
+      offsiteFiles.push({ file, name });
       size += up.size;
       names.push(g.key);
     }
     const manFile = path.join(dir, "manifest.json");
     await (await import("node:fs/promises")).writeFile(manFile, JSON.stringify(manifest, null, 1));
     await upload(token, folderId, manFile, `manifest-${stamp}.json`, "application/json");
+    offsiteFiles.push({ file: manFile, name: `manifest-${stamp}.json` });
+    // Second copy outside Google (Cloudflare R2 / S3), when set up in Settings → Backup.
+    await safety.offsiteCopy(offsiteFiles, `AMS ${stamp}`);
     // The uploaded files go in once a day (they are also copied to Drive one by one within 15 minutes).
     const filesToday = await db.backupRun.findFirst({ where: { status: "ok", fileName: { contains: "files" }, startedAt: { gte: new Date(Date.now() - 20 * 3600_000) } } });
     if (c.includeFiles && (!filesToday || trigger === "manual")) {
@@ -459,10 +485,12 @@ export async function runBackup(trigger: "auto" | "manual") {
     await prune(token, root, c.keepDays ?? 30);
     await db.backupRun.update({ where: { id: run.id }, data: { status: "ok", fileName: dbFile, sizeBytes: size, driveFileId: up.id, finishedAt: new Date() } });
     await (await import("./heartbeat")).beat("backup");
+    await safety.pingDeadman(true);
     return { ok: true };
   } catch (e) {
     await db.backupRun.update({ where: { id: run.id }, data: { status: "failed", error: (e as Error).message.slice(0, 2000), finishedAt: new Date() } });
     await (await import("./heartbeat")).beat("backup", false, (e as Error).message);
+    await (await import("./data-safety")).pingDeadman(false);
     // Tell the Super Admins straight away (a missed backup is only noticed when it's needed).
     const { notify } = await import("./notify");
     for (const a of await db.user.findMany({ where: { isSuperAdmin: true, active: true }, select: { id: true } })) {
@@ -478,7 +506,9 @@ export async function runBackup(trigger: "auto" | "manual") {
 export async function backupIfDue() {
   const c = await backupConfig();
   if (!c.refreshToken) return false;
-  const every = c.everyHours ?? 6;
+  // Office hours (10 am – 8 pm Pakistan time): every 2 hours, when most changes happen.
+  const pkHour = new Date(Date.now() + 5 * 3600_000).getUTCHours();
+  const every = pkHour >= 10 && pkHour < 20 ? Math.min(2, c.everyHours ?? 6) : c.everyHours ?? 6;
   if (await db.backupRun.findFirst({ where: { status: "ok", startedAt: { gte: new Date(Date.now() - (every - 0.25) * 3600_000) } } })) return false;
   await runBackup("auto");
   return true;
@@ -486,44 +516,47 @@ export async function backupIfDue() {
 
 // ─── Restore one app from a backup (missing rows only) ───────
 
-/**
- * Settings → Backup → Restore missing: reads one app's file (Finance, HR…) from a Drive backup and adds back every row
- * that isn't in AMS now (matched by id). Nothing that exists is changed or removed. Rows that clash (e.g. the same
- * import row brought in again since) or whose parent is gone are skipped; parents go in before children (several passes).
- */
-export async function restoreMissingFromBackup(runId: string, group: BackupGroup, onlyModels?: string[]) {
+/** Files of one backup run in Drive, and a reader for them. */
+export async function backupRunFiles(runId?: string) {
   const c = await backupConfig();
   if (!c.clientId || !c.clientSecret || !c.refreshToken) throw new Error("Google Drive isn't connected.");
-  const run = await db.backupRun.findUnique({ where: { id: runId } });
+  const run = runId ? await db.backupRun.findUnique({ where: { id: runId } }) : await db.backupRun.findFirst({ where: { status: "ok", driveFileId: { not: null } }, orderBy: { startedAt: "desc" } });
   if (!run?.driveFileId || run.status !== "ok") throw new Error("That backup isn't available.");
   const token = await accessToken(c);
   const q = encodeURIComponent(`'${run.driveFileId}' in parents and trashed=false`);
   const files = ((await (await drive(token, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=50`)).json()) as { files: { id: string; name: string }[] }).files;
-  const f = files.find((x) => x.name.startsWith(`${group}-`) && /\.json\.gz(\.enc)?$/.test(x.name));
+  const get = async (id: string) => Buffer.from(await (await drive(token, `https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).arrayBuffer());
+  const man = files.find((f) => f.name.startsWith("manifest"));
+  const manifest = man ? (JSON.parse((await get(man.id)).toString("utf8")) as { counts?: Record<string, number>; recovery?: import("./data-safety").WrappedKey | null }) : null;
+  return { c, run, files, get, manifest };
+}
+
+/** The key that opens a run's files: from the Google secret, or (if given) from the printed recovery key. */
+export async function backupRunKey(r: Awaited<ReturnType<typeof backupRunFiles>>, recoveryKey?: string) {
+  if (!recoveryKey?.trim()) return backupKey(r.c);
+  if (!r.manifest?.recovery) throw new Error("That backup was made before the recovery key existed, so it opens only with the Google secret.");
+  return (await import("./data-safety")).unwrapWithRecovery(r.manifest.recovery, recoveryKey);
+}
+
+/**
+ * Settings → Backup → Restore missing: reads one app's file (Finance, HR…) from a Drive backup and adds back every row
+ * that isn't in AMS now (matched by id). Nothing that exists is changed or removed. `dryRun` = preview only.
+ */
+export async function restoreMissingFromBackup(runId: string, group: BackupGroup, opts: { dryRun?: boolean; filter?: import("./data-safety").RestoreFilter; recoveryKey?: string } = {}) {
+  const r = await backupRunFiles(runId);
+  const f = r.files.find((x) => x.name.startsWith(`${group}-`) && /\.json\.gz(\.enc)?$/.test(x.name));
   if (!f) throw new Error(`No ${group} file in that backup.`);
-  const dump = openBackup(Buffer.from(await (await drive(token, `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`)).arrayBuffer()), backupKey(c));
+  const dump = openBackup(await r.get(f.id), await backupRunKey(r, opts.recoveryKey));
   const order = (BACKUP_GROUPS.find((g) => g.key === group)?.models ?? []) as readonly string[];
-  const names = Object.keys(dump.models).sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)).filter((m) => !onlyModels || onlyModels.includes(m));
-  const result: Record<string, { added: number; skipped: number }> = {};
-  for (const m of names) {
-    const def = Prisma.dmmf.datamodel.models.find((x) => x.name === m);
-    const repo = (db as unknown as Record<string, { findMany: (a: object) => Promise<{ id: string }[]>; create: (a: object) => Promise<unknown> }>)[m[0]!.toLowerCase() + m.slice(1)];
-    if (!def || !repo || !def.fields.some((x) => x.name === "id")) continue;
-    const scalar = new Set(def.fields.filter((x) => x.kind === "scalar" || x.kind === "enum").map((x) => x.name));
-    const rows = dump.models[m] as Record<string, unknown>[];
-    const have = new Set<string>();
-    for (let i = 0; i < rows.length; i += 1000) (await repo.findMany({ where: { id: { in: rows.slice(i, i + 1000).map((r) => String(r.id)) } }, select: { id: true } })).forEach((r) => have.add(r.id));
-    let todo = rows.filter((r) => !have.has(String(r.id)));
-    let added = 0;
-    for (let pass = 0; pass < 4 && todo.length; pass++) {
-      const next: typeof todo = [];
-      for (const r of todo) {
-        try { await repo.create({ data: Object.fromEntries(Object.entries(r).filter(([k]) => scalar.has(k))) }); added++; } catch { next.push(r); }
-      }
-      if (next.length === todo.length) { todo = next; break; }
-      todo = next;
-    }
-    result[m] = { added, skipped: todo.length };
-  }
-  return { backupAt: run.startedAt, result };
+  const { restoreMissingRows } = await import("./data-safety");
+  return { backupAt: r.run.startedAt, ...(await restoreMissingRows(dump, order, { dryRun: opts.dryRun, filter: opts.filter })) };
+}
+
+/** "Test my recovery key": opens the newest backup with the printed key (nothing is changed). */
+export async function testRecoveryKey(recoveryKey: string) {
+  const r = await backupRunFiles();
+  const key = await backupRunKey(r, recoveryKey);
+  const f = r.files.find((x) => /\.json\.gz\.enc$/.test(x.name));
+  if (f) openBackup(await r.get(f.id), key);
+  return { backupAt: r.run.startedAt };
 }

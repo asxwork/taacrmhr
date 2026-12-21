@@ -51,10 +51,14 @@ function createClient() {
           // Recycle bin: keep a copy of important records (and what is deleted with them) before they go.
           if (operation === "deleteMany" && RECYCLED[model]) await guardBigDelete(base, model, args as { where?: unknown });
           if ((operation === "delete" || operation === "deleteMany") && RECYCLED[model]) await keepBeforeDelete(base, model, args as { where?: unknown });
+          // Change log: keep the old values of edits to finance entries / leads (and bulk number changes) for undo.
+          const changeLog = await import("./change-log");
+          const before = changeLog.isLogged(model, operation) ? await changeLog.captureBefore(base, model, args as { where?: unknown; data?: Record<string, unknown> }) : null;
           // Lead history: created / assigned / stage changes, whatever made them (form, bulk, rotation, API, sync).
           const result = model === "Lead" && ["create", "update", "updateMany"].includes(operation)
             ? await (await import("./lead-events")).withLeadEvents(base, operation, args as Parameters<typeof import("./lead-events").withLeadEvents>[2], () => query(args))
             : await query(args);
+          if (before) await changeLog.saveChange(base, model, before);
           // Outbound webhooks (Settings → Developer resources), sent in the background.
           if ((model === "Lead" || model === "Activity" || model === "Deal") && (operation === "create" || operation === "update" || operation === "upsert")) {
             void import("./dev-events").then((m) => m.queueDevEvent(model, operation, args as { data?: Record<string, unknown> }, result)).catch(() => {});

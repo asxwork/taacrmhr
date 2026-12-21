@@ -23,6 +23,7 @@ export async function runDaily(forceWeekly = false) {
   const yesterday = subDays(today, 1);
   // Recycle bin: copies older than 90 days are forgotten (the Drive backups go further back).
   await (async () => { const { purgeRecycle } = await import("./recycle"); await purgeRecycle(db); })().catch(() => {});
+  await (async () => { const { purgeChangeLog } = await import("./change-log"); await purgeChangeLog(db); })().catch(() => {});
 
   // CRM: yesterday's daily leads report, to Super Admins and company-wide report viewers (a short line + the link).
   await (async () => {
@@ -178,11 +179,17 @@ export async function runDueJobs() {
   let fsAt = 0; try { fsAt = fs ? +new Date(JSON.parse(fs.value).at) : 0; } catch {}
   if (Date.now() - fsAt > 15 * 60_000) await once("filesync", async () => { await (await import("./file-safety")).syncFileCopies(); });
   await once("localdb", async () => { await (await import("./file-safety")).localSnapshotIfDue(); });
+  // Alarm when important records suddenly drop (checked every 10 minutes).
+  await once("datadrops", async () => { await (await import("./data-safety")).checkDataDrops(); });
+  // Test site: a full restore rehearsal from the newest backup every 3 months.
+  if ((await import("./test-site")).isTestSite()) await once("rehearsal", async () => { await (await import("./test-site-copy")).rehearsalIfDue(); });
   if (pkHour >= 2) await once("backup", async () => {
     const { backupIfDue, restoreTestIfDue } = await import("./backup");
     // Every few hours (Settings → Backup), then the weekly restore test at night.
     await backupIfDue();
     if (pkHour < 7) await restoreTestIfDue();
+    // Monthly Excel copies (Finance, Leads, Staff) anyone can open without AMS.
+    await (await import("./data-safety")).monthlyExcelIfDue().catch((e) => console.error("[monthly excel]", e));
     const off = await (await import("./features")).disabledFeatures();
     if (!off.has("crm-bitrix-backup") && !off.has("app-crm")) await (await import("./bitrix-backup")).bitrixBackupIfDue();
   });

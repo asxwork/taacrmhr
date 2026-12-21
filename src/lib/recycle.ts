@@ -66,7 +66,7 @@ export async function keepBeforeDelete(base: PrismaClient, model: string, args: 
     const repo = (base as unknown as Record<string, { findMany: (a: unknown) => Promise<Record<string, unknown>[]> }>)[lower(model)];
     if (!repo) return;
     const lists = cascadeLists(model);
-    const include = lists.length ? Object.fromEntries(lists.map((l) => [l, { take: 500 }])) : undefined;
+    const include = lists.length ? Object.fromEntries(lists.map((l) => [l, { take: model === "CallCampaign" ? 20000 : 500 }])) : undefined;
     const rows = await repo.findMany({ where: args.where, take: MAX_ROWS, ...(include ? { include } : {}) });
     if (!rows.length) return;
     const who = await whoIsDeleting();
