@@ -13,8 +13,17 @@ const FOR = [
 ] as const;
 
 /** Log a site visit: for my lead, for a colleague's client, or for a client who isn't in AMS. */
-export function VisitForm({ leads, colleagues, projects }: { leads: Opt[]; colleagues: Opt[]; projects: string[] }) {
+export function VisitForm({ leads, colleagues, projects, me }: { leads: Opt[]; colleagues: Opt[]; projects: string[]; me: string }) {
   const [forWho, setFor] = useState<(typeof FOR)[number][0]>("lead");
+  const [pin, setPin] = useState<{ lat: number; lng: number; acc: number } | null>(null);
+  const [pinMsg, setPinMsg] = useState("");
+  const usePhoneLocation = () => {
+    if (!navigator.geolocation) { setPinMsg("This browser can't share its location — paste a Google Maps link instead."); return; }
+    setPinMsg("Finding you…");
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setPin({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }); setPinMsg(`Pinned, accurate to ~${Math.round(p.coords.accuracy)} m.`); },
+      () => setPinMsg("Location not allowed — paste a Google Maps link instead."), { enableHighAccuracy: true, timeout: 15000 });
+  };
   const [when, setWhen] = useState<"now" | "later">("now");
   const [q, setQ] = useState("");
   const shown = q.trim() ? leads.filter((l) => `${l.name} ${l.sub ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())) : leads;
@@ -60,15 +69,38 @@ export function VisitForm({ leads, colleagues, projects }: { leads: Opt[]; colle
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block"><span className="mb-1 block text-sm font-medium">Client name{forWho === "colleague" && <span className="font-normal text-muted"> (optional)</span>}</span><input name="clientName" className="input" placeholder="e.g. Ahmed Siddiqui" /></label>
           <label className="block"><span className="mb-1 block text-sm font-medium">Client phone{forWho === "colleague" && <span className="font-normal text-muted"> (optional)</span>}</span><input name="clientPhone" inputMode="tel" className="input" placeholder="0300 1234567" /></label>
+          <label className="block"><span className="mb-1 block text-sm font-medium">Email <span className="font-normal text-muted">(optional)</span></span><input name="clientEmail" type="email" className="input" placeholder="client@email.com" /></label>
+          <label className="block sm:col-span-2"><span className="mb-1 block text-sm font-medium">About the client <span className="font-normal text-muted">(optional)</span></span><textarea name="clientNote" rows={2} className="input resize-y" placeholder="Budget, size, family, when they want to buy…" /></label>
           <p className="text-xs text-muted sm:col-span-2">If this phone is already a lead, the visit goes on that lead automatically.</p>
         </div>
       )}
+
+      <label className="block">
+        <span className="mb-1 block text-sm font-medium">Who will do the visit?</span>
+        <select name="agentId" defaultValue={me} className="input">
+          <option value={me}>Me</option>
+          {colleagues.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <span className="mt-1 block text-xs text-muted">Booking it for another agent puts it in their site visits and sends them a notification.</span>
+      </label>
 
       <label className="block">
         <span className="mb-1 block text-sm font-medium">Project or location</span>
         <input name="place" list="visit-projects" className="input" placeholder="e.g. Emaar Oceanfront, DHA Phase 8" />
         <datalist id="visit-projects">{projects.map((p) => <option key={p} value={p} />)}</datalist>
       </label>
+
+      <fieldset className="rounded-xl border border-line p-3">
+        <legend className="px-1 text-sm font-medium">Meeting point <span className="font-normal text-muted">(shared with the client)</span></legend>
+        <input name="meetPlace" className="input mb-2" placeholder="Address or landmark, e.g. DHA Phase 8 gate, near McDonald's" />
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={usePhoneLocation} className="inline-flex h-9 items-center rounded-lg border border-line px-3 text-sm hover:bg-canvas">📍 Use my current location</button>
+          <span className="text-xs text-muted">or</span>
+          <input name="meetLink" className="input h-9 min-w-0 flex-1" placeholder="Paste a Google Maps link" />
+        </div>
+        {pin && <><input type="hidden" name="meetLat" value={pin.lat} /><input type="hidden" name="meetLng" value={pin.lng} /></>}
+        {pinMsg && <p className="mt-1 text-xs text-muted">{pinMsg}</p>}
+      </fieldset>
 
       <div>
         <span className="mb-1 block text-sm font-medium">When</span>

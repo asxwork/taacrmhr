@@ -23,6 +23,23 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
   let leadId: string | null = null, onBehalfOfId: string | null = null;
   let clientName = s("clientName").slice(0, 120) || null, clientPhone = s("clientPhone").slice(0, 30) || null;
   let note = "";
+  // Who goes: me, or another agent I'm booking it for (they get it in their visits and a notification).
+  let goer = { id: user.id, name: user.name, branchId: user.branchId ?? null };
+  if (s("agentId") && s("agentId") !== user.id) {
+    const a = await db.user.findFirst({ where: { id: s("agentId"), active: true }, select: { id: true, name: true, branchId: true } });
+    if (!a) return { error: "Pick the agent who will do the visit." };
+    goer = a;
+  }
+  // Where to meet: an address / landmark and (optional) a map pin — from "Use my location" or a pasted Google Maps link.
+  const meetPlace = s("meetPlace").slice(0, 200) || null;
+  let meetLat = Number(s("meetLat")), meetLng = Number(s("meetLng"));
+  const link = s("meetLink");
+  if (link && !(meetLat && meetLng)) {
+    const m = link.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) ?? link.match(/[?&](?:q|ll|query|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/) ?? link.match(/^(-?\d+\.\d+),\s*(-?\d+\.\d+)$/);
+    if (m) { meetLat = Number(m[1]); meetLng = Number(m[2]); }
+  }
+  const pinOk = Number.isFinite(meetLat) && Number.isFinite(meetLng) && meetLat !== 0 && Math.abs(meetLat) <= 90 && Math.abs(meetLng) <= 180;
+  const clientEmail = s("clientEmail").slice(0, 120) || null, clientNote = s("clientNote").slice(0, 2000) || null;
 
   if (forWho === "lead") {
     const id = s("leadId");
@@ -51,13 +68,15 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
   const who = clientName ?? (leadId ? (await db.lead.findUnique({ where: { id: leadId }, select: { name: true } }))?.name : null) ?? "client";
   await db.activity.create({ data: {
     type: "visit", subject: `Site visit${place ? ` · ${place}` : ""}${who ? ` with ${who}` : ""}`.slice(0, 190), body: notes || null,
-    dueAt: due, doneAt: done ? due : null, leadId, onBehalfOfId, clientName, clientPhone,
-    ownerId: user.id, createdById: user.id, branchId: user.branchId ?? null,
+    dueAt: due, doneAt: done ? due : null, leadId, onBehalfOfId, clientName, clientPhone, clientEmail, clientNote,
+    meetPlace: meetPlace ?? (pinOk ? "Pinned location" : null), meetLat: pinOk ? meetLat : null, meetLng: pinOk ? meetLng : null,
+    ownerId: goer.id, createdById: user.id, branchId: goer.branchId,
   } });
   if (leadId && done) await db.lead.update({ where: { id: leadId }, data: { lastActivityAt: new Date() } });
-  if (onBehalfOfId) await notify(onBehalfOfId, `${user.name} ${done ? "did" : "will do"} a site visit for you`, { body: `${who}${place ? ` · ${place}` : ""}`, link: leadId ? `/crm/leads/${leadId}` : "/crm/visits", watch: true });
+  if (goer.id !== user.id) await notify(goer.id, `${user.name} booked a site visit for you`, { body: `${who}${place ? ` · ${place}` : ""}${due ? ` · ${due.toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}${meetPlace ? ` · meet at ${meetPlace}` : ""}`, link: "/crm/visits", watch: true });
+  if (onBehalfOfId && onBehalfOfId !== goer.id) await notify(onBehalfOfId, `${user.name} ${done ? "did" : "will do"} a site visit for you`, { body: `${who}${place ? ` · ${place}` : ""}`, link: leadId ? `/crm/leads/${leadId}` : "/crm/visits", watch: true });
   revalidatePath("/crm/visits");
-  return { ok: true, message: `Visit saved.${note}${!leadId && forWho === "client" ? " Not in AMS yet — use “Add as lead” on the visit." : ""}`};
+  return { ok: true, message: `Visit saved${goer.id !== user.id ? ` for ${goer.name} (they've been told)` : ""}.${note}${!leadId && forWho === "client" ? " Not in AMS yet — use “Add as lead” on the visit." : ""}`};
 }
 
 /** Agent at the site: saves the phone's location on the visit and marks it done. */

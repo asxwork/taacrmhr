@@ -33,6 +33,18 @@ export const RELEASES: Release[] = [
     title: "Stronger backups: undo, safety copies, alarms and a second copy",
     items: [
       {
+        id: "visits-v2", who: "Sales agents", title: "Site visits: meeting point, client details, book for another agent",
+        body: "When you log or plan a site visit you can add the meeting point (address, “Use my current location” or a Google Maps link), the client's email and what they're after, and choose who will do it — you or another agent (they get notified). Each visit has Directions and “Send to client on WhatsApp” with the time, the location and the agent's number. Upcoming visits for the next 30 days are listed too.",
+        href: "/crm/visits?log=1", show: m("crm.visits", "create"),
+        check: ["Site visits → Log a visit → Client not in AMS → fill name, phone, meeting point, pick another agent, Plan for later → Save: it shows under Upcoming with “Booked by”.", "Press “Send to client on WhatsApp”: the message has the time, the map link and the agent's number."],
+      },
+      {
+        id: "project-gallery", who: "Everyone in Inventory", title: "Project photos: arrows and a full-screen viewer",
+        body: "On a project's page, flip through photos with the arrows, or press View all for a full-screen viewer with thumbnails, keyboard arrows and swipe on phones.",
+        href: "/inventory?tab=projects", show: m("inventory"),
+        check: ["Open a project with photos → arrows change the photo → View all → ← → keys and thumbnails move through every photo; Esc closes."],
+      },
+      {
         id: "menu-buttons", who: "Everyone", title: "Messenger, notifications and help moved into the menu",
         body: "The round buttons on the right are gone: Messenger, notifications and help are now at the bottom of the left menu, so nothing covers the page. Help opens the guide for the page you're on. The leads list is also taller.",
         href: "/crm/leads", show: () => true,

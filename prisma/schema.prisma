@@ -484,6 +484,13 @@ model Activity {
   /// Site visit with a client who isn't a lead in AMS (or not yet): their name and phone.
   clientName  String?
   clientPhone String?
+  /// Site visits: the client's email and what they're after (budget, size, timing…), for clients not in AMS.
+  clientEmail String?
+  clientNote  String?   @db.Text // @text
+  /// Site visits: where to meet — an address / landmark and a map pin (shared with the client on WhatsApp).
+  meetPlace   String?
+  meetLat     Float?
+  meetLng     Float?
   createdAt   DateTime  @default(now())
 
   @@index([leadId])
