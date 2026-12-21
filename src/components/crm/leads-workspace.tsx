@@ -5,6 +5,7 @@ import Link from "@/components/link";
 import { saveLeadNav } from "./lead-nav";
 import { useFitHeight } from "@/components/use-fit-height";
 import { EdgeScroll } from "@/components/edge-scroll";
+import { ScrollRow } from "@/components/scroll-row";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { format } from "date-fns";
 import {
@@ -397,7 +398,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
           />
         ) : (<>
           {/* Stage pills: how many leads in each stage under this filter; click one to show only those. */}
-          <div className="mb-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
+          <div className="mb-3"><ScrollRow className="flex gap-2 pb-1">
             {(() => { const picked = (filters.stage ?? "").split(",").filter(Boolean); const all = Object.values(data.stageCounts ?? {}).reduce((a, n) => a + n, 0); return [
               <button key="all" type="button" onClick={() => applyFilters({ ...filters, stage: undefined })} className={cn("flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm shadow-xs transition", !picked.length ? "border-navy-900 bg-navy-900 text-white" : "border-line bg-surface hover:border-navy-900/30")}>
                 All stages <span className={cn("rounded-md px-1.5 text-xs font-semibold tabular-nums", !picked.length ? "bg-white/20" : "bg-canvas text-muted")}>{all.toLocaleString()}</span>
@@ -411,7 +412,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                   </button>
                 );
               })]; })()}
-          </div>
+          </ScrollRow></div>
           <div className="card overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
             {data.rows.length === 0 ? (
               <div className="px-6 py-16 text-center">

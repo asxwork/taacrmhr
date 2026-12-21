@@ -45,12 +45,15 @@ export function SectionTabs({ sections, app }: { sections: Section[]; app?: stri
   }, [path, tabs.length, measure]);
   const slide = (dir: number) => nav.current?.scrollBy({ left: dir * Math.max(200, (nav.current.clientWidth ?? 400) * 0.6), behavior: "smooth" });
   if (tabs.length < 2) return null;
-  const arrow = "absolute top-1/2 z-10 grid size-8 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface text-ink/70 shadow-md transition hover:text-ink";
+  // Small arrows inside the bar over a soft fade (no half-circle over the tabs); the page-wide edge helper is off here.
+  const arrow = "absolute top-1/2 z-10 grid size-7 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface/95 text-ink/70 shadow-sm transition hover:bg-surface hover:text-ink";
   return (
     <div className="section-tabs-wrap relative max-lg:sticky max-lg:top-14 max-lg:z-20">
-    {edges.left && <button type="button" onClick={() => slide(-1)} aria-label="Scroll tabs left" className={cn(arrow, "-left-1 sm:-left-3")}><ChevronLeft className="size-4" /></button>}
-    {edges.right && <button type="button" onClick={() => slide(1)} aria-label="Scroll tabs right" className={cn(arrow, "-right-1 sm:-right-3")}><ChevronRight className="size-4" /></button>}
-    <nav aria-label="Section" ref={nav} onScroll={measure} className="section-tabs -mx-3 mb-3 overflow-x-auto bg-canvas/95 px-3 backdrop-blur [scrollbar-width:none] sm:-mx-1 sm:mb-5 sm:px-1 lg:bg-transparent lg:backdrop-blur-none [&::-webkit-scrollbar]:hidden">
+    {edges.left && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 z-[5] w-14 bg-gradient-to-r from-[var(--color-canvas)] to-transparent max-lg:hidden" />}
+    {edges.right && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 z-[5] w-14 bg-gradient-to-l from-[var(--color-canvas)] to-transparent max-lg:hidden" />}
+    {edges.left && <button type="button" data-edge-btn onClick={() => slide(-1)} aria-label="Scroll tabs left" className={cn(arrow, "left-0")}><ChevronLeft className="size-4" /></button>}
+    {edges.right && <button type="button" data-edge-btn onClick={() => slide(1)} aria-label="Scroll tabs right" className={cn(arrow, "right-0")}><ChevronRight className="size-4" /></button>}
+    <nav aria-label="Section" ref={nav} onScroll={measure} data-edge-own="1" className="section-tabs scroll-smooth -mx-3 mb-3 overflow-x-auto bg-canvas/95 px-3 backdrop-blur [scrollbar-width:none] sm:-mx-1 sm:mb-5 sm:px-1 lg:bg-transparent lg:backdrop-blur-none [&::-webkit-scrollbar]:hidden">
       <div className="flex min-w-max gap-1 py-0.5">
         {tabs.map((t) => {
           const on = active?.href === t.href;
