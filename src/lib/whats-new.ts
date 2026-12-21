@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Stronger backups: undo, safety copies, alarms and a second copy",
     items: [
       {
+        id: "projects-ai", who: "Super Admin", title: "Projects AI mode", feature: "inv-projects-ai",
+        body: "Inventory → Projects → AI mode: drop in the brochure and payment plans. AMS reads them and fills the whole project (details, prices, payment plan, amenities, nearby, description) and pulls the pictures out of the brochure. Check, untick what you don't want, press Create project. Only Super Admins see it.",
+        href: "/inventory/projects/ai", show: sa,
+        check: ["Projects tab → AI mode → choose a brochure PDF and a payment plan → Read with AI: the details are filled and the brochure's pictures are shown ticked.", "Create project: the project opens with the photos in its gallery and both files attached."],
+      },
+      {
         id: "visits-v2", who: "Sales agents", title: "Site visits: meeting point, client details, book for another agent",
         body: "When you log or plan a site visit you can add the meeting point (address, “Use my current location” or a Google Maps link), the client's email and what they're after, and choose who will do it — you or another agent (they get notified). Each visit has Directions and “Send to client on WhatsApp” with the time, the location and the agent's number. Upcoming visits for the next 30 days are listed too.",
         href: "/crm/visits?log=1", show: m("crm.visits", "create"),

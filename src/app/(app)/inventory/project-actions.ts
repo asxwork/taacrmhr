@@ -109,6 +109,16 @@ export async function replaceProjectFilePages(_: FormState, fd: FormData): Promi
 }
 
 /** New project form: read the chosen brochure / payment plan (not saved yet) and send back the details to fill in. */
+/** Projects → AI mode (Super Admins only): reads every uploaded brochure / payment plan into the project's facts. */
+export async function aiReadProject(fd: FormData): Promise<{ facts: import("@/lib/project-summary").ProjectFacts; by: "ai" | "text" } | { error: string }> {
+  const user = await requirePermission("inventory.projects", "create");
+  if (!user.isSuperAdmin) return { error: "AI mode is for Super Admins only." };
+  const files = filesOf(fd, "file");
+  if (!files.length) return { error: "Choose the brochure and payment plan files first." };
+  const r = await factsFromUploads(files, 8).catch((e) => { console.error("AI mode: reading the files failed:", e); return null; });
+  return r ?? { error: "Couldn't read these files. Check they're PDFs or pictures, or fill the project by hand." };
+}
+
 export async function readProjectDocs(fd: FormData): Promise<{ facts: import("@/lib/project-summary").ProjectFacts; by: "ai" | "text" } | { error: string }> {
   await requirePermission("inventory.projects", "create");
   const files = filesOf(fd, "file");

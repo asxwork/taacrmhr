@@ -52,6 +52,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   if (sp.new) redirect(hrefWith("/inventory/new", { tab: sp.tab }, {})); // old links
   const canProjects = can(user, "inventory.projects");
   const demoOn = user.isSuperAdmin ? await demoProjectsLoaded() : false;
+  const off = user.isSuperAdmin ? await (await import("@/lib/features")).disabledFeatures() : new Set<string>();
   // Who may see which units, and the project / developer / area lists, in one round.
   const [visible, projects, developers, areas, kinds] = await Promise.all([
     unitWhere(user, "view"),
@@ -127,6 +128,9 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             )}
             {tab === "listings" && allowedTypes.some((t) => t !== "project") && (
               <LinkButton href="/inventory/import" variant="secondary"><Upload className="size-4" /> Import</LinkButton>
+            )}
+            {tab === "projects" && user.isSuperAdmin && !off.has("inv-projects-ai") && (
+              <LinkButton href="/inventory/projects/ai" variant="secondary"><Sparkles className="size-4" /> AI mode</LinkButton>
             )}
             {(tab === "projects" || tab === "developers" || tab === "units" ? can(user, "inventory.projects", "create") : tab === "listings" ? allowedTypes.some((t) => t !== "project") : false) && (
               <LinkButton href={hrefWith("/inventory/new", { tab: tab === "developers" ? "projects" : tab === "listings" ? undefined : tab }, {})} prefetch>

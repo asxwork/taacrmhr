@@ -55,7 +55,9 @@ export async function saveProject(_: FormState, fd: FormData): Promise<FormState
   const project = id ? await db.project.update({ where: { id }, data }) : await db.project.create({ data });
   if (!id) {
     if (photoFiles(fd, "photos").length) {
-      await addPhotos(photoFiles(fd, "photos").slice(0, MAX_PHOTOS), `projects/${project.id}`, 0, (path, sortOrder) => db.projectImage.create({ data: { projectId: project.id, path, sortOrder } }));
+      // AI mode (Super Admin) brings many brochure pictures at once.
+      const maxPhotos = user.isSuperAdmin && fd.get("ai") === "1" ? 40 : MAX_PHOTOS;
+      await addPhotos(photoFiles(fd, "photos").slice(0, maxPhotos), `projects/${project.id}`, 0, (path, sortOrder) => db.projectImage.create({ data: { projectId: project.id, path, sortOrder } }), maxPhotos);
     }
     for (const [field, kind] of [["brochure", "brochure"], ["otherFiles", "other"]] as const) {
       let files = filesOf(fd, field);
@@ -210,9 +212,9 @@ const MAX_PHOTOS = 12;
 const photoFiles = (fd: FormData, field: string) => fd.getAll(field).filter((f): f is File => f instanceof File && f.size > 0);
 
 /** Saves uploaded photos after the existing ones (the first photo overall is the cover). */
-async function addPhotos(files: File[], dir: string, existing: number, create: (path: string, sortOrder: number) => Promise<unknown>): Promise<FormState> {
+async function addPhotos(files: File[], dir: string, existing: number, create: (path: string, sortOrder: number) => Promise<unknown>, max = MAX_PHOTOS): Promise<FormState> {
   if (!files.length) return { error: "Choose at least one photo." };
-  if (existing + files.length > MAX_PHOTOS) return { error: `Up to ${MAX_PHOTOS} photos; there's room for ${Math.max(0, MAX_PHOTOS - existing)} more.` };
+  if (existing + files.length > max) return { error: `Up to ${max} photos; there's room for ${Math.max(0, max - existing)} more.` };
   let order = existing;
   for (const file of files) {
     const res = await saveImage(file, dir, 20_000_000);

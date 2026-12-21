@@ -178,9 +178,9 @@ export function summaryText(name: string, f: ProjectFacts) {
 export const summaryAiOn = () => !!process.env.ANTHROPIC_API_KEY;
 
 /** Facts from files that are only being uploaded (the New project form fills its fields from them). */
-export async function factsFromUploads(files: File[]): Promise<{ facts: ProjectFacts; by: "ai" | "text" } | null> {
+export async function factsFromUploads(files: File[], max = 4): Promise<{ facts: ProjectFacts; by: "ai" | "text" } | null> {
   const items: { label: string; media: string; buf: Buffer }[] = [];
-  for (const f of files.slice(0, 4)) {
+  for (const f of files.slice(0, max)) {
     const media = mediaOf(f.name) ?? (f.type === "application/pdf" || (IMG as readonly string[]).includes(f.type) ? f.type : null);
     if (media && f.size <= 30_000_000) items.push({ label: f.name, media, buf: Buffer.from(await f.arrayBuffer()) });
   }
