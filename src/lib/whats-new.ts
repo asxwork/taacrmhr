@@ -41,7 +41,7 @@ export const RELEASES: Release[] = [
       {
         id: "project-gallery", who: "Everyone in Inventory", title: "Project photos: arrows and a full-screen viewer",
         body: "On a project's page, flip through photos with the arrows, or press View all for a full-screen viewer with thumbnails, keyboard arrows and swipe on phones.",
-        href: "/inventory?tab=projects", show: m("inventory"),
+        href: "/inventory?tab=projects", show: m("inventory.projects"),
         check: ["Open a project with photos → arrows change the photo → View all → ← → keys and thumbnails move through every photo; Esc closes."],
       },
       {
