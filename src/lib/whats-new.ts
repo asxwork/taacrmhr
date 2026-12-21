@@ -28,6 +28,31 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-21b",
+    date: "2026-12-21",
+    title: "Bill reading fixed, simpler reports, smoother tabs",
+    items: [
+      {
+        id: "ocr-fix", who: "Finance", title: "Bills are read from photos and PDFs again",
+        body: "Attach a bill photo or a PDF (even a scanned one) when adding an expense: AMS fills the amount, shop, date and invoice number. Small or blurry phone photos are enlarged and cleaned up first, so they read better.",
+        href: "/finance/entries?new=expense", show: m("finance", "create"),
+        check: ["Add expense → Choose files → a bill photo: amount, paid to, date and bill no. fill in.", "Same with a scanned PDF bill."],
+      },
+      {
+        id: "reports-simple", who: "Managers", title: "Daily, weekly and monthly reports are shorter",
+        body: "The WhatsApp text of the leads reports is now plain: leads, contacted, visits, converted, each agent on one line, who is still waiting for a call, and the sources in one line. No stage-change lists.",
+        href: "/reports/daily", show: m("reports"),
+        check: ["Reports → Daily → Copy text: no “Stage updates” or “Reassigned” lists."],
+      },
+      {
+        id: "tabs-smooth", who: "Everyone", title: "Smoother tab bars",
+        body: "When tabs or stage chips don't fit, they fade at the edge with a small arrow inside the bar — no big round button over the tabs.",
+        href: "/crm/leads", show: () => true,
+        check: ["All leads: the tabs and stage chips scroll smoothly with the small arrows."],
+      },
+    ],
+  },
+  {
     id: "2026-12-21",
     date: "2026-12-21",
     title: "Stronger backups: undo, safety copies, alarms and a second copy",

@@ -29,9 +29,10 @@ export function fillForm(form: HTMLFormElement | null, d: ReadResult) {
 /** AI reading when it's set up; otherwise the free reading on this device (printed bills, images only). */
 export async function readBill(file: File, onProgress?: (p: number) => void): Promise<ReadResult | { error: string } | null> {
   const ai = await readReceipt(file);
-  if (ai) return ai;
+  // AI read it: done. AI off, or it failed: read it here instead (free).
+  if (ai && !("error" in ai)) return ai;
   const { readBillOnDevice } = await import("@/lib/bill-ocr");
-  const r = await readBillOnDevice(file, onProgress).catch(() => null);
-  if (!r) return null;
+  const r = await readBillOnDevice(file, onProgress).catch((e) => { console.error("Bill reading on this device failed:", e); return null; });
+  if (!r) return ai && "error" in ai ? ai : null;
   return { ...r, description: null, categoryId: null };
 }

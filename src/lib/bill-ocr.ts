@@ -73,15 +73,72 @@ export async function pdfText(file: File): Promise<string> {
   return pages.join("\n");
 }
 
+/** A picture made ready for reading: 1,600–2,400 px wide (small phone shots are enlarged), grey, a little more contrast. */
+async function prepared(src: Blob | HTMLCanvasElement): Promise<Blob | HTMLCanvasElement> {
+  let w: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+  if (src instanceof HTMLCanvasElement) { w = src.width; h = src.height; draw = (ctx, cw, ch) => ctx.drawImage(src, 0, 0, cw, ch); }
+  else {
+    const bmp = await createImageBitmap(src).catch(() => null);
+    if (!bmp) return src; // a format the browser can't open: let the reader try it as it is
+    w = bmp.width; h = bmp.height; draw = (ctx, cw, ch) => ctx.drawImage(bmp, 0, 0, cw, ch);
+  }
+  const scale = w < 1600 ? 1600 / w : w > 2400 ? 2400 / w : 1;
+  const c = document.createElement("canvas");
+  c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.filter = "grayscale(1) contrast(1.35)";
+  draw(ctx, c.width, c.height);
+  return c;
+}
+
+/** The pages of a scanned (picture-only) PDF as canvases, for reading. */
+async function pdfPagesAsPictures(file: File, max = 2) {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = "/ocr/pdf.worker.min.mjs";
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const out: HTMLCanvasElement[] = [];
+  for (let i = 1; i <= Math.min(doc.numPages, max); i++) {
+    const page = await doc.getPage(i);
+    const vp1 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: Math.min(4, 2000 / vp1.width) });
+    const c = document.createElement("canvas");
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    await page.render({ canvasContext: c.getContext("2d")!, viewport: vp }).promise;
+    out.push(c);
+  }
+  await doc.destroy();
+  return out;
+}
+
+/**
+ * Reads a bill on this device, free: a PDF's own text, or — for photos and scanned PDFs — the picture with Tesseract
+ * after enlarging and cleaning it up. HEIC or other formats the browser can't open are tried as they are.
+ */
 export async function readBillOnDevice(file: File, onProgress?: (p: number) => void): Promise<BillRead | null> {
-  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) { onProgress?.(0.5); const r = parseBillText(await pdfText(file)); onProgress?.(1); return r; }
-  if (!/^image\//.test(file.type)) return null;
+  const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  let pictures: (Blob | HTMLCanvasElement)[] = [];
+  if (isPdf) {
+    onProgress?.(0.1);
+    const text = await pdfText(file).catch(() => "");
+    if (text.replace(/\s+/g, "").length > 15) { onProgress?.(1); return parseBillText(text); }
+    pictures = await pdfPagesAsPictures(file).catch(() => []); // scanned PDF: read its pages as pictures
+    if (!pictures.length) return null;
+  } else if (/^image\//.test(file.type) || /\.(jpe?g|png|webp|heic|heif|bmp)$/i.test(file.name)) pictures = [file];
+  else return null;
   const { createWorker } = await import("tesseract.js");
   // Everything is served by AMS itself (public/ocr, copied at build), so it works without outside websites.
-  const worker = await createWorker("eng", 1, { workerPath: "/ocr/worker.min.js", corePath: "/ocr", langPath: "/ocr", logger: (m: { status: string; progress: number }) => { if (m.status === "recognizing text") onProgress?.(m.progress); } });
+  let page = 0;
+  const worker = await createWorker("eng", 1, { workerPath: "/ocr/worker.min.js", corePath: "/ocr", langPath: "/ocr", logger: (m: { status: string; progress: number }) => { if (m.status === "recognizing text") onProgress?.((page + m.progress) / pictures.length); } });
   try {
-    const { data } = await worker.recognize(file);
-    return parseBillText(data.text ?? "");
+    // Bills are one column of lines of different sizes.
+    await worker.setParameters({ tessedit_pageseg_mode: "4" as never, preserve_interword_spaces: "1" });
+    const texts: string[] = [];
+    for (const p of pictures) {
+      const { data } = await worker.recognize(await prepared(p));
+      texts.push(data.text ?? "");
+      page++;
+    }
+    return parseBillText(texts.join("\n"));
   } finally {
     await worker.terminate();
   }
