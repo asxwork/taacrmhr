@@ -68,13 +68,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
   // ?w=64…1200: a smaller copy of a photo (made once with sharp, kept next to the uploads), much lighter on phones.
   const w = Number(new URL(req.url).searchParams.get("w"));
   if (w && type.startsWith("image/")) {
-    const width = [64, 160, 400, 800, 1200].find((x) => x >= w) ?? 1200;
+    // HD: photos shown 400 px and wider get about twice that many pixels, so they're sharp on HD / retina screens.
+    const want = w >= 400 ? w * 2 : w;
+    const width = [64, 160, 400, 800, 1200, 1600, 2400].find((x) => x >= want) ?? 2400;
     try {
-      const thumb = path.join(path.dirname(abs), ".thumbs", `${path.basename(abs)}.${width}.webp`);
+      const thumb = path.join(path.dirname(abs), ".thumbs", `${path.basename(abs)}.${width}.hd.webp`);
       let data = await readFile(thumb).catch(() => null);
       if (!data) {
         const sharp = (await import("sharp")).default;
-        data = await sharp(await readFile(abs)).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+        data = await sharp(await readFile(abs)).rotate().resize({ width, withoutEnlargement: true }).sharpen({ sigma: 0.6 }).webp({ quality: width >= 800 ? 84 : 80, smartSubsample: true }).toBuffer();
         await mkdir(path.dirname(thumb), { recursive: true }).catch(() => {});
         await writeFile(thumb, data).catch(() => {});
       }

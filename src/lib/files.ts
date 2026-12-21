@@ -32,8 +32,24 @@ const IMAGE_SIGNATURES: [string, number[]][] = [
 ];
 
 /** Images only (JPG/PNG/WebP). */
-export function saveImage(file: File, dir: string, maxBytes = 5_000_000) {
-  return saveUpload(file, dir, { maxBytes, allowPdf: false });
+export async function saveImage(file: File, dir: string, maxBytes = 5_000_000) {
+  const res = await saveUpload(file, dir, { maxBytes, allowPdf: false });
+  if (!("error" in res)) await optimizeImage(res).catch((e) => console.error("Photo compression skipped:", e));
+  return res;
+}
+
+/**
+ * A saved photo made web-ready once: turned upright, at most 2,560 px on its long side, re-saved as a good-quality
+ * JPEG (PNG / WebP keep their format). Only replaces the file when that makes it smaller. Big phone photos (5–10 MB)
+ * usually end up around 0.4–0.8 MB with no visible loss.
+ */
+async function optimizeImage(res: { path: string; size: number }) {
+  const abs = path.join(UPLOAD_ROOT, res.path);
+  const sharp = (await import("sharp")).default;
+  const img = sharp(await readFile(abs), { failOn: "none" }).rotate().resize({ width: 2560, height: 2560, fit: "inside", withoutEnlargement: true });
+  const ext = res.path.split(".").pop()!.toLowerCase();
+  const out = ext === "png" ? await img.png({ compressionLevel: 9, palette: false }).toBuffer() : ext === "webp" ? await img.webp({ quality: 86 }).toBuffer() : await img.jpeg({ quality: 86, mozjpeg: true }).toBuffer();
+  if (out.length < res.size) { await writeFile(abs, out); res.size = out.length; }
 }
 
 /** Validates by content (not just extension) and saves under `dir`. Returns the relative path or an error. */
