@@ -26,7 +26,7 @@ import { Timeline } from "@/components/crm/timeline";
 import { fieldAccess } from "@/lib/field-rules";
 import { maskEmail, maskPhone, shown } from "@/lib/field-defs";
 import { LeadForm } from "../lead-form";
-import { assignLeadOwner, convertLead, deleteLead, setLeadStatus } from "../actions";
+import { assignLeadOwner, convertLead, deleteLead, setLeadStatus, toggleBroker } from "../actions";
 import { DealStageFields } from "@/components/crm/deal-stage-fields";
 import { OwnerPicker } from "@/components/crm/owner-picker";
 import { CommissionFields } from "@/components/crm/commission-fields";
@@ -161,6 +161,16 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-[28px]">{lead.name}</h1>
               {lead.number && <span className="rounded-md bg-black/5 px-2 py-0.5 text-xs font-medium tabular-nums text-muted">#{lead.number}</span>}
               <span title={score.why.join("\n")} className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", score.score >= 60 ? "bg-red-50 text-red-700" : score.score >= 35 ? "bg-amber-50 text-amber-700" : "bg-canvas text-muted")}>{scoreLabel(score.score)} · {score.score}</span>
+              {/* Broker tick: one click marks / unmarks the lead as a broker. */}
+              {canEdit ? (
+                <form action={toggleBroker}>
+                  <input type="hidden" name="leadId" value={lead.id} /><input type="hidden" name="on" value={lead.isBroker ? "0" : "1"} />
+                  <button type="submit" title={lead.isBroker ? "Marked as a broker — click to unmark" : "Mark this lead as a broker / dealer"}
+                    className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset transition", lead.isBroker ? "bg-amber-100 text-amber-900 ring-amber-300" : "text-muted ring-line hover:bg-canvas hover:text-ink")}>
+                    <span className={cn("grid size-3.5 place-items-center rounded-sm border text-[9px] leading-none", lead.isBroker ? "border-amber-700 bg-amber-700 text-white" : "border-current")}>{lead.isBroker ? "✓" : ""}</span> Broker
+                  </button>
+                </form>
+              ) : lead.isBroker && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">✓ Broker</span>}
               {canEdit && !editing && <Link href={`${path}?edit=1`} scroll={false} className="rounded-md p-1.5 text-muted hover:bg-canvas hover:text-ink" title="Edit lead" aria-label="Edit lead"><Pencil className="size-4" /></Link>}
               <LeadNav id={lead.id} />
             </div>

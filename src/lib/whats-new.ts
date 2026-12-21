@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Bill reading fixed, simpler reports, smoother tabs",
     items: [
       {
+        id: "lead-broker", who: "Sales", title: "Broker tick on leads",
+        body: "On a lead, click the Broker box next to the name to mark it as a broker / dealer (click again to unmark). Brokers show a ✓ Broker tag in the leads list, and the filter has Brokers: only / hide.",
+        href: "/crm/leads", show: m("crm.leads"),
+        check: ["Open a lead → click Broker: it turns gold with a tick.", "Leads → filter → Brokers: Brokers only → just the ticked leads."],
+      },
+      {
         id: "photos-hd", who: "Everyone in Inventory", title: "Sharper photos, lighter uploads",
         body: "Listing and project photos now show in HD on sharp screens, and new photos are compressed once when uploaded (big phone photos become about half a megabyte with no visible loss), so pages load faster.",
         href: "/inventory", show: m("inventory.projects"),

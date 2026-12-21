@@ -183,6 +183,11 @@ export function LeadFilterBar({ filters, view, presets, options, onApply, busy }
               <F label="Activities">
                 <select value={draft.activity ?? ""} onChange={(e) => set({ activity: e.target.value })} className="input">{ACTIVITY_FILTERS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}</select>
               </F>
+              <F label="Brokers">
+                <select value={draft.broker ?? ""} onChange={(e) => set({ broker: e.target.value })} className="input">
+                  <option value="">Everyone</option><option value="only">Brokers only</option><option value="hide">Hide brokers</option>
+                </select>
+              </F>
               <F label="Not contacted for">
                 <select value={draft.stale ?? ""} onChange={(e) => set({ stale: e.target.value })} className="input">
                   <option value="">Any</option>

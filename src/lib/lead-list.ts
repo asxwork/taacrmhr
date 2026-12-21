@@ -41,6 +41,8 @@ export type LeadRow = {
   reshuffleCount: number | null;
   /** Super Admin only: ids of other leads with the same phone (duplicates show in the main list, not a tab). */
   dupIds?: string[];
+  /** Ticked as a broker / dealer. */
+  isBroker?: boolean;
   editable: boolean;
   next: NextActivity | null;
   /** Lead score 0–100 (lib/lead-score.ts) and why. */
@@ -177,6 +179,7 @@ export async function loadLeadList(user: SessionUser, filters: LeadFilters, view
       created: format(l.createdAt, "d MMM yyyy"),
       reshuffleCount: l.reshuffledAt ? l.reshuffleCount : null,
       ...(dups.has(l.id) && { dupIds: dups.get(l.id) }),
+      ...(l.isBroker && { isBroker: true }),
       editable: canEditRow({ ...l, ownerActive: l.owner?.active ?? null }),
       next: next.get(l.id) ?? null,
       email: shown(l.email, fields["lead.email"], maskEmail),

@@ -71,6 +71,7 @@ export async function leadWhere(user: SessionUser, f: LeadFilters, statuses: { i
     and.push({ OR: [{ lastActivityAt: { lt: cutoff } }, { lastActivityAt: null, createdAt: { lt: cutoff } }] });
   }
   if (f.reshuffled) and.push({ reshuffledAt: { not: null } });
+  if (f.broker === "only") and.push({ isBroker: true }); else if (f.broker === "hide") and.push({ isBroker: false });
   const created = dateRange(f.created, f.cfrom, f.cto);
   if (created) and.push({ createdAt: created });
   const modified = dateRange(f.modified, f.mfrom, f.mto);

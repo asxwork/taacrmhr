@@ -420,6 +420,18 @@ export async function importLeadsFull(_: FormState, fd: FormData): Promise<FormS
 }
 
 /** Change the responsible person straight from the lead page (no Edit needed). */
+/** The Broker tick on a lead: on / off. */
+export async function toggleBroker(fd: FormData) {
+  const user = await requirePermission("crm.leads", "edit");
+  const lead = await editableLead(user, str(fd, "leadId"));
+  if (!lead) return;
+  const on = str(fd, "on") === "1";
+  await db.lead.update({ where: { id: lead.id }, data: { isBroker: on } });
+  await logSystem({ leadId: lead.id }, on ? "Marked as a broker" : "No longer marked as a broker", user.id);
+  revalidatePath(`/crm/leads/${lead.id}`);
+  revalidatePath("/crm/leads");
+}
+
 export async function assignLeadOwner(fd: FormData) {
   const user = await requirePermission("crm.leads", "edit");
   const lead = await editableLead(user, str(fd, "leadId"));

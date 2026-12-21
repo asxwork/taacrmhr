@@ -1,6 +1,6 @@
 // Lead list filters live in the URL so every filter (and saved preset) is a link.
 // Multi-value params are comma-separated ids. "me" in owner means the signed-in user.
-export const LEAD_FILTER_KEYS = ["q", "name", "project", "pname", "group", "stage", "phone", "owner", "source", "activity", "created", "cfrom", "cto", "modified", "mfrom", "mto", "stale", "reshuffled", "branch", "sort",
+export const LEAD_FILTER_KEYS = ["q", "name", "project", "pname", "group", "stage", "phone", "owner", "source", "activity", "created", "cfrom", "cto", "modified", "mfrom", "mto", "stale", "reshuffled", "branch", "sort", "broker",
   // Extra fields added with "+ Add field": source information, campaign, e-mail, location, interest, property type,
   // budget from / to, created by, and the company's own lead fields (cf = "fieldId~value;fieldId~value").
   "sinfo", "campaign", "csr", "email", "location", "interest", "ptype", "bmin", "bmax", "cby", "cf"] as const;

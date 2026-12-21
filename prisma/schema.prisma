@@ -275,6 +275,8 @@ model Lead {
   emails          String? @db.Text // @text
   /// Set by the Reshuffle automation (fresh start with a new agent).
   reshuffledAt    DateTime?
+  /// Ticked when the lead is a broker / dealer (not a direct buyer): a Broker tag, and a filter to show or hide them.
+  isBroker        Boolean   @default(false)
   reshuffleCount  Int         @default(0)
   interest        String? // buy | rent | invest | sell
   propertyType    String?
