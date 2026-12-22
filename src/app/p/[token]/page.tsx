@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { PropertyArt } from "@/components/inventory/property-art";
 import { notFound } from "next/navigation";
-import { BedDouble, Bath, MapPin, MessageCircle, Phone, Ruler } from "lucide-react";
+import { BedDouble, Bath, MapPin, Ruler } from "lucide-react";
+import { PublicGallery } from "@/components/public-gallery";
+import { PublicShell } from "@/components/public-shell";
 import { db } from "@/lib/db";
 import { disabledFeatures } from "@/lib/features";
-import { fmtPKR, telHref, waHref } from "@/lib/crm-shared";
+import { fmtPKR } from "@/lib/crm-shared";
 import { sizeLabel } from "@/lib/inventory-shared";
 import { pricePerSqft } from "@/lib/unit-public";
 import { APP_URL } from "@/lib/notify";
@@ -40,45 +42,32 @@ export default async function PublicListing({ params, searchParams }: P) {
   const gone = !["available", "hold"].includes(u.status);
   const title = titleOf(u);
   const msg = `Hi, I'm interested in ${title} (${fmtPKR(u.price)}) — ${APP_URL()}/p/${token}`;
+  const facts = [
+    u.size && { icon: <Ruler className="size-5" />, k: "Size", v: sizeLabel(u.size, u.sizeUnit) },
+    u.bedrooms && { icon: <BedDouble className="size-5" />, k: "Bedrooms", v: String(u.bedrooms) },
+    u.bathrooms && { icon: <Bath className="size-5" />, k: "Bathrooms", v: String(u.bathrooms) },
+    ppsf && u.purpose !== "rent" && { icon: <Ruler className="size-5" />, k: "Per sq ft", v: fmtPKR(ppsf) },
+  ].filter(Boolean) as { icon: React.ReactNode; k: string; v: string }[];
+  const extras = [u.floor && `Floor ${u.floor}`, u.facing && `${u.facing} facing`, u.corner && "Corner", u.parkFacing && "Park facing", u.mainRoad && "Main road", u.project?.developer && `By ${u.project.developer}`].filter(Boolean) as string[];
   return (
-    <main className="min-h-dvh bg-canvas px-4 py-6 sm:py-10">
-      <div className="mx-auto max-w-3xl space-y-4">
-        <p className="text-center text-sm font-semibold tracking-wide text-navy-900">THE ADVISOR ASSOCIATES</p>
-        {gone && <p className="rounded-lg bg-amber-50 px-4 py-2 text-center text-sm text-amber-800">This property is no longer available. Contact us for similar options.</p>}
-        {u.images.length > 0 && (
-          <div className="flex snap-x snap-mandatory gap-2 overflow-x-auto rounded-xl">
-            {u.images.map((img, i) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={img.id} src={`/p/${token}/photo/${i}`} alt={`${title} photo ${i + 1}`} className="aspect-[4/3] w-[85%] shrink-0 snap-center rounded-xl object-cover sm:w-[70%]" loading={i ? "lazy" : "eager"} />
-            ))}
-          </div>
+    <PublicShell phone={phone} agentName={agent?.name ?? null} message={msg}>
+      {gone && <p className="rounded-xl bg-amber-50 px-4 py-3 text-center text-sm text-amber-800">This property is no longer available. Contact us for similar options.</p>}
+      {u.images.length > 0 ? <PublicGallery srcs={u.images.map((_, i) => `/p/${token}/photo/${i}`)} title={title} /> : <div className="relative aspect-[16/9] overflow-hidden rounded-2xl"><PropertyArt type={u.type} /></div>}
+      <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/5 sm:p-7">
+        <p className="inline-flex rounded-full bg-navy-900 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white">{u.purpose === "rent" ? "For rent" : u.listingType === "project" ? "Off-plan" : "For sale"}</p>
+        <h1 className="mt-3 font-display text-3xl font-semibold leading-tight">{title}</h1>
+        {where && <p className="mt-1.5 flex items-center gap-1.5 text-muted"><MapPin className="size-4" /> {where}</p>}
+        <p className="mt-4 text-4xl font-bold tracking-tight text-navy-900">{fmtPKR(u.price)}{u.purpose === "rent" && <span className="text-lg font-normal text-muted"> / month</span>}</p>
+        {facts.length > 0 && (
+          <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {facts.map((f) => <div key={f.k} className="rounded-xl bg-[#f5f6f8] p-3"><dt className="flex items-center gap-1.5 text-xs text-muted">{f.icon}{f.k}</dt><dd className="mt-1 text-lg font-semibold">{f.v}</dd></div>)}
+          </dl>
         )}
-        {u.images.length === 0 && <div className="relative aspect-[16/9] overflow-hidden rounded-xl"><PropertyArt type={u.type} /></div>}
-        <div className="rounded-xl bg-white p-5 shadow-sm sm:p-7">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted">{u.purpose === "rent" ? "For rent" : u.listingType === "project" ? "Off-plan" : "For sale"}</p>
-          <h1 className="mt-1 font-display text-2xl font-semibold">{title}</h1>
-          {where && <p className="mt-1 flex items-center gap-1.5 text-sm text-muted"><MapPin className="size-4" /> {where}</p>}
-          <p className="mt-3 text-3xl font-semibold text-navy-900">{fmtPKR(u.price)}{u.purpose === "rent" && <span className="text-base font-normal text-muted"> / month</span>}</p>
-          {ppsf && u.purpose !== "rent" && <p className="text-sm text-muted">{fmtPKR(ppsf)} per sq ft</p>}
-          <div className="mt-4 flex flex-wrap gap-4 text-sm">
-            {u.size && <span className="flex items-center gap-1.5"><Ruler className="size-4 text-muted" /> {sizeLabel(u.size, u.sizeUnit)}</span>}
-            {u.bedrooms && <span className="flex items-center gap-1.5"><BedDouble className="size-4 text-muted" /> {u.bedrooms} bedrooms</span>}
-            {u.bathrooms && <span className="flex items-center gap-1.5"><Bath className="size-4 text-muted" /> {u.bathrooms} bathrooms</span>}
-          </div>
-          {[u.floor && `Floor ${u.floor}`, u.facing && `${u.facing} facing`, u.corner && "Corner", u.parkFacing && "Park facing", u.mainRoad && "Main road", u.project?.developer && `Developer: ${u.project.developer}`].filter(Boolean).length > 0 && (
-            <p className="mt-3 text-sm text-muted">{[u.floor && `Floor ${u.floor}`, u.facing && `${u.facing} facing`, u.corner && "Corner", u.parkFacing && "Park facing", u.mainRoad && "Main road", u.project?.developer && `Developer: ${u.project.developer}`].filter(Boolean).join(" · ")}</p>
-          )}
-        </div>
-        {phone && (
-          <div className="rounded-xl bg-white p-5 shadow-sm">
-            <p className="text-sm text-muted">Contact {agent ? agent.name : "us"}</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <a href={`${waHref(phone)}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer" className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 font-medium text-white"><MessageCircle className="size-5" /> WhatsApp</a>
-              <a href={telHref(phone)} className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-line px-4 font-medium"><Phone className="size-5" /> Call</a>
-            </div>
-          </div>
-        )}
-      </div>
-    </main>
+        {extras.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{extras.map((x) => <span key={x} className="rounded-full bg-[#f5f6f8] px-3 py-1 text-sm">{x}</span>)}</div>}
+      </section>
+      {u.lat && u.lng && (
+        <a href={`https://www.google.com/maps?q=${u.lat},${u.lng}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/5 hover:bg-canvas"><MapPin className="size-6 text-red-500" /><span><b>See the location on Google Maps</b><span className="block text-sm text-muted">{where}</span></span></a>
+      )}
+    </PublicShell>
   );
 }

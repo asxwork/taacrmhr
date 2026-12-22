@@ -553,10 +553,13 @@ model Project {
   amenities         String?        @db.Text
   nearby            String?        @db.Text
   mapUrl            String?
+  /// Public page shared with clients (/pp/<token>, no login); made the first time it is shared.
+  publicToken  String?
   videoUrl          String?
   launchDate        String?
   constructionStart String?
   handover          String?
+  @@index([publicToken])
 }
 
 /// A file on a project. Brochures and payment plans are read (text kept) to make the project summary.

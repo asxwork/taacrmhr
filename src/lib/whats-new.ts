@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "client-pages", who: "Sales agents", title: "Better client pages for listings and projects",
+        body: "The page clients open from your WhatsApp link is new: a big photo gallery (tap for full screen), price and key facts, and WhatsApp / Call buttons that stay at the bottom on phones. Projects now have their own client page too — price range, payment plan, amenities and location — with you as the contact. Find it on a project: Copy client page link, or it's added to Share on WhatsApp.",
+        href: "/inventory?tab=projects", show: m("inventory.projects"),
+        check: ["Open a project → Client page: gallery, payment plan bar, amenities; on a phone, WhatsApp / Call stay at the bottom."],
+      },
+      {
         id: "shift-edit-panel", who: "HR", title: "Edit a shift: settings and everyone on it in one place",
         body: "Shifts → Edit opens a panel with the shift's settings and its people: tick people to move them to another shift, or search and tick others to add them. The panel stays open so you can keep going. Ticking several shifts in the list still moves or removes them in bulk.",
         href: "/hr/attendance/shifts", show: m("hr.attendance"),

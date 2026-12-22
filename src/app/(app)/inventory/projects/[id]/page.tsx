@@ -115,7 +115,10 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const nearby = lines(project.nearby);
   const timeline = ([["Project announced", project.launchDate], ["Construction started", project.constructionStart], ["Expected delivery", project.possession], ["Handover", project.handover]] as const).filter(([, v]) => v);
   const card: ProjectCardData = { id, name: project.name, location: project.location, city: project.city, developer: project.developer, status: project.status, possession: project.possession, launchPrice: fromPrice, cover: project.images[0]?.path ?? null, logo: dev?.logo ?? null, plans: planFiles.length || (planLabel ? 1 : 0) };
-  const share = projectShareText(card, project.summary);
+  // The client page (no login), with this agent as the contact: shared in the WhatsApp text and copyable on its own.
+  const pubToken = (await disabledFeatures()).has("inv-share") ? null : await (await import("@/lib/unit-public")).projectToken(project.id);
+  const clientLink = pubToken ? `${(await import("@/lib/notify")).APP_URL()}/pp/${pubToken}?a=${user.id}` : null;
+  const share = `${projectShareText(card, project.summary)}${clientLink ? `\n\nPhotos, prices and payment plan: ${clientLink}` : ""}`;
   const info: [string, React.ReactNode][] = ([
     ["Delivery date", project.possession], ["Location", [project.location, project.city].filter(Boolean).join(", ")], ["Payment plan", planLabel],
     ["Property types", project.propertyTypes], ["Number of units", project.totalUnits], ["Buildings / towers", project.buildings],
@@ -300,6 +303,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             <a href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noreferrer" className="mt-3 flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-semibold text-white hover:bg-emerald-700"><MessageCircle className="size-4" /> Share on WhatsApp</a>
             <div className="mt-2 flex flex-wrap gap-2">
               <CopyButton text={share} label="Copy details" />
+              {clientLink && <CopyButton text={clientLink} label="Copy client page link" />}
+              {clientLink && <a href={clientLink} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm hover:bg-canvas">Client page</a>}
               {brochure && <a href={fileUrl(brochure.path)} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm hover:bg-canvas"><Download className="size-4" /> Brochure</a>}
               {canEdit && <LinkButton href={`${path}/edit`} variant="secondary"><Pencil className="size-4" /> Edit project</LinkButton>}
             </div>

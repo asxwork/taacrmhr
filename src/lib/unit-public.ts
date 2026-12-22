@@ -18,6 +18,16 @@ export async function unitToken(unitId: string, kind: "public" | "owner") {
   return t;
 }
 
+/** The project's public page token (/pp/<token>), made the first time it's shared. */
+export async function projectToken(projectId: string) {
+  const p = await db.project.findUnique({ where: { id: projectId }, select: { publicToken: true } });
+  if (!p) return null;
+  if (p.publicToken) return p.publicToken;
+  const t = newToken();
+  await db.project.update({ where: { id: projectId }, data: { publicToken: t } });
+  return t;
+}
+
 /** Size in square feet (1 marla = 225 sq ft as used by DHA / most Karachi societies, 1 kanal = 20 marla, 1 sq yd = 9 sq ft). */
 export const sqftOf = (size: number | null, unit: string) => (!size ? null : unit === "sqyd" ? size * 9 : unit === "marla" ? size * 225 : unit === "kanal" ? size * 4500 : size);
 export const pricePerSqft = (price: number | null, size: number | null, unit: string) => { const s = sqftOf(size, unit); return price && s ? Math.round(price / s) : null; };
