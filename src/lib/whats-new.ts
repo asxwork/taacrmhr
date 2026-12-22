@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "payslip-why", who: "Everyone", title: "Payslips explain every deduction",
+        body: "Each deduction on a payslip now says why: the dates absent or late, the days short and by how much, and the rate used. Adjustments need a reason, shown on the payslip. Payroll settings can also show one Basic salary line and switch income tax off.",
+        href: "/my/payslips", show: () => true,
+        check: ["HR → Payroll → open a month → click a person: each deduction has a “Why” line; the printable payslip lists “Deductions explained”."],
+      },
+      {
         id: "visit-together", who: "Sales agents", title: "Site visits together",
         body: "Log a visit → Who → Also going: add the colleagues going with you. They get a notification and tap I'm going or Not me on the visit; the card shows who confirmed. Whose client it is now comes from the phone number when it's already someone's lead.",
         href: "/crm/visits", show: m("crm.visits", "create"),

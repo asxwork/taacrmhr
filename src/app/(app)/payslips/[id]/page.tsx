@@ -96,7 +96,12 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
               <div className="flex items-center justify-between border-l-[3px] border-[#B8913A] bg-[#F1F3F6] px-2 py-3"><dt className="text-[13px] font-bold">NET PAY</dt><dd className="text-[19px] font-bold tabular-nums">{n2(d.net)}</dd></div>
             </dl>
           </div>
-          {d.deductions.length > 0 && <p className="mt-2 text-right text-[11px] text-[#6B7280]">Deductions: {d.deductions.map((x) => `${x.label} ${n2(x.amount)}`).join(" · ")}</p>}
+          {d.deductions.length > 0 && (
+            <div className="mt-3 space-y-1 text-[11px] text-[#6B7280]">
+              <p className="font-semibold uppercase tracking-wide">Deductions explained</p>
+              {d.deductions.map((x, i) => <p key={i}><span className="font-medium text-[#111827]">{x.label} — {n2(x.amount)}</span>{x.note ? `: ${x.note}` : ""}</p>)}
+            </div>
+          )}
 
           <section className="mt-8">
             <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#B8913A]">Payment Detail</p>

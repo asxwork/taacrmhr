@@ -140,6 +140,9 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
               </Field>
               <Field label="First payslip number" hint="e.g. 598 → PS-000598 (used once)"><input name="payslipStart" type="number" min={1} defaultValue={slipSettings.payslipStart} className="input" /></Field>
             </div>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="splitSalary" defaultChecked={settings.splitSalary} className="accent-navy-900" /> Split salary into the components above (off = one “Basic salary” line, like ResourceInn)</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="incomeTax" defaultChecked={settings.incomeTax} className="accent-navy-900" /> Deduct income tax in payroll</label>
+            <p className="-mt-2 text-xs text-muted">No EOBI: set “EOBI employee” to 0.</p>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="commission" defaultChecked={settings.commission} className="accent-navy-900" /> Pay deal commissions through payroll automatically</label>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Commission paid" hint="When the agent earns it"><select name="commissionBasis" defaultValue={settings.commissionBasis} className="input"><option value="won">When the deal is won (on deal value)</option><option value="received">When the client pays (on money received)</option></select></Field>

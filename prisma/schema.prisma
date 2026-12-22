@@ -1765,6 +1765,8 @@ model PayslipLine {
   amount    Float
   source    String
   refId     String?
+  /// Why this amount: the days / hours / dates behind it (shown under the line on the payslip and register).
+  note      String? @db.Text // @text
   sortOrder Int     @default(0)
 }
 
@@ -1777,6 +1779,8 @@ model PayrollAdjustment {
   label       String
   amount      Float
   taxable     Boolean    @default(true)
+  /// Why it was added (e.g. "Overtime Nov as ResourceInn", "Short hours waived: client meeting") — required in the form.
+  note        String?    @db.Text // @text
   createdById String?
   createdAt   DateTime   @default(now())
 }

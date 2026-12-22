@@ -94,7 +94,9 @@ export async function addAdjustment(_: FormState, fd: FormData): Promise<FormSta
   const label = str(fd, "label");
   const amount = parseFloat(str(fd, "amount").replace(/,/g, ""));
   if (!label || !Number.isFinite(amount) || amount === 0) return { error: "Enter a label and a non-zero amount (negative to deduct)." };
-  await db.payrollAdjustment.create({ data: { runId: run.id, employeeId, label, amount, taxable: fd.get("taxable") === "on", createdById: user.id } });
+  const note = str(fd, "note").slice(0, 500);
+  if (note.length < 5) return { error: "Give a reason (it's shown on the payslip and kept in the history)." };
+  await db.payrollAdjustment.create({ data: { runId: run.id, employeeId, label, amount, taxable: fd.get("taxable") === "on", note: `${note} — by ${user.name}`, createdById: user.id } });
   await generateRun(run.id, employeeId);
   await audit(user.id, "update", "payrollRun", run.id, `Adjustment “${label}” ${amount} for employee ${employeeId}`);
   revalidatePath(`/hr/payroll/${run.month}`);
@@ -139,6 +141,8 @@ export async function savePayrollSettings(_: FormState, fd: FormData): Promise<F
     await set(k, String(v));
   }
   await set("commission", fd.get("commission") === "on" ? "on" : "off");
+  await set("splitSalary", fd.get("splitSalary") === "on" ? "on" : "off");
+  await set("incomeTax", fd.get("incomeTax") === "on" ? "on" : "off");
   const cd = parseFloat(str(fd, "commissionDefault") || "0");
   if (!(cd >= 0 && cd <= 100)) return { error: "Default commission must be 0–100%." };
   await set("commissionDefault", String(cd));

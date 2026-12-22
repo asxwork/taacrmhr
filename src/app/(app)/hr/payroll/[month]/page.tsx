@@ -145,7 +145,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                 {adjustments.map((a) => (
                   <form key={a.id} action={removeAdjustment} className="mb-1.5 flex items-center justify-between text-sm">
                     <input type="hidden" name="id" value={a.id} />
-                    <span>{a.label} <span className="text-xs text-muted">{a.taxable ? "taxable" : "tax-free"}</span></span>
+                    <span>{a.label} <span className="text-xs text-muted">{a.taxable ? "taxable" : "tax-free"}</span>{a.note && <span className="block text-xs text-muted">Why: {a.note}</span>}</span>
                     <span className="flex items-center gap-2 tabular-nums">{a.amount > 0 ? "+" : ""}{n(a.amount)}<button aria-label={`Remove ${a.label}`} title="Remove" className="rounded p-1 text-muted hover:text-red-600"><X className="size-3.5" /></button></span>
                   </form>
                 ))}
@@ -154,6 +154,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                   <input type="hidden" name="employeeId" value={open.employeeId} />
                   <Field label="Label"><input name="label" required placeholder="e.g. Performance bonus" className="input" /></Field>
                   <Field label="Amount" hint="Minus to deduct"><input name="amount" required inputMode="decimal" className="input" /></Field>
+                  <div className="col-span-2"><Field label="Reason" hint="Shown on the payslip — e.g. “Short hours waived: client site visit 17 Nov”"><input name="note" required minLength={5} className="input" /></Field></div>
                   <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" name="taxable" defaultChecked className="accent-navy-900" /> Taxable</label>
                   <div className="col-span-2"><SubmitButton variant="secondary">Add &amp; recalculate</SubmitButton></div>
                 </ActionForm>
@@ -167,13 +168,18 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
   );
 }
 
-function SlipLines({ lines, net }: { lines: { id: string; kind: string; label: string; amount: number }[]; net: number }) {
+function SlipLines({ lines, net }: { lines: { id: string; kind: string; label: string; amount: number; note?: string | null }[]; net: number }) {
   const earn = lines.filter((l) => l.kind === "earning");
   const ded = lines.filter((l) => l.kind === "deduction");
   const block = (title: string, rows: typeof lines) => (
     <div>
       <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">{title}</p>
-      {rows.map((l) => <div key={l.id} className="flex justify-between py-1 text-sm"><span>{l.label}</span><span className="tabular-nums">{n(l.amount)}</span></div>)}
+      {rows.map((l) => (
+        <div key={l.id} className="py-1 text-sm">
+          <div className="flex justify-between gap-3"><span>{l.label}</span><span className="tabular-nums">{n(l.amount)}</span></div>
+          {l.note && <p className="mt-0.5 text-xs leading-relaxed text-muted">Why: {l.note}</p>}
+        </div>
+      ))}
       <div className="flex justify-between border-t border-line pt-1 text-sm font-medium"><span>Total</span><span className="tabular-nums">{n(rows.reduce((s, l) => s + l.amount, 0))}</span></div>
     </div>
   );

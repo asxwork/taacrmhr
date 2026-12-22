@@ -61,7 +61,7 @@ export async function payslipDoc(id: string) {
     label: l.label, hours: i === 0 && l.source === "component" ? hours : null, rate: i === 0 && l.source === "component" ? rate : null,
     amount: l.amount, ytd: ytd("earning", l.label), type: TYPE[l.source] ?? "Other",
   }));
-  const deductions = slip.lines.filter((l) => l.kind === "deduction").map((l) => ({ label: l.label, amount: l.amount, ytd: ytd("deduction", l.label), type: TYPE[l.source] ?? "Deduction" }));
+  const deductions = slip.lines.filter((l) => l.kind === "deduction").map((l) => ({ label: l.label, amount: l.amount, note: l.note ?? null, ytd: ytd("deduction", l.label), type: TYPE[l.source] ?? "Deduction" }));
   const bank = slip.employee.banks[0];
   // The company payslip has three fixed lines: Base Hourly (salary), Allowances / Bonus, Overtime.
   const sum = (pred: (src: string) => boolean, rows: { amount: number; ytd: number; src: string }[]) => ({ amount: rows.filter((r) => pred(r.src)).reduce((t, r) => t + r.amount, 0), ytd: rows.filter((r) => pred(r.src)).reduce((t, r) => t + r.ytd, 0) });

@@ -24,10 +24,11 @@ export async function GET(req: Request) {
   } else {
     const labels = [...new Set(slips.flatMap((p) => p.lines.map((l) => `${l.kind === "earning" ? "+" : "-"} ${l.label.replace(/ \(.*\)$/, "")}`)))];
     rows = [
-      ["Employee code", "Name", "Designation", "Days", "Absent", "Late", ...labels, "Earnings", "Deductions", "Tax", "Net"],
+      ["Employee code", "Name", "Designation", "Days", "Absent", "Late", ...labels, "Earnings", "Deductions", "Tax", "Net", "Why (deductions)"],
       ...slips.map((p) => {
         const by = (label: string) => p.lines.filter((l) => `${l.kind === "earning" ? "+" : "-"} ${l.label.replace(/ \(.*\)$/, "")}` === label).reduce((s, l) => s + l.amount, 0);
-        return [p.employee.code, p.employee.fullName, p.designation, p.employedDays, p.absentDays, p.lateCount, ...labels.map((l) => Math.round(by(l)) || ""), Math.round(p.earnings), Math.round(p.deductions), Math.round(p.tax), Math.round(p.net)];
+        return [p.employee.code, p.employee.fullName, p.designation, p.employedDays, p.absentDays, p.lateCount, ...labels.map((l) => Math.round(by(l)) || ""), Math.round(p.earnings), Math.round(p.deductions), Math.round(p.tax), Math.round(p.net),
+          p.lines.filter((l) => l.kind === "deduction" && l.note).map((l) => `${l.label}: ${l.note}`).join(" | ")];
       }),
     ];
   }

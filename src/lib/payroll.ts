@@ -42,6 +42,10 @@ export async function payrollSettings() {
     /** Flexible-shift pay: "hours" = no absent / late / half-day rules, only the hours short of the month are deducted
      *  (hourly rate = gross ÷ (working days in the month × hours a day)); "days" = the same day rules as fixed shifts. */
     flexPay: get("flexPay", "days") === "hours" ? "hours" as const : "days" as const,
+    /** off = one "Basic salary" line (like ResourceInn); on = split into the salary components (house rent, medical…). */
+    splitSalary: get("splitSalary", "on") === "on",
+    /** off = no income tax deducted in payroll. */
+    incomeTax: get("incomeTax", "on") === "on",
   };
 }
 
@@ -50,13 +54,15 @@ export async function payrollEmployeeWhere(user: SessionUser, action: Action = "
   return scopeWhere(user, "hr.payroll", action, { owner: "userId", branch: "branchId" }) as Promise<Prisma.EmployeeWhereInput | null>;
 }
 
-type Line = { kind: "earning" | "deduction"; label: string; amount: number; source: string; refId?: string };
+type Line = { kind: "earning" | "deduction"; label: string; amount: number; source: string; refId?: string; note?: string };
+const dd = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Karachi" });
+const hm = (m: number) => `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`;
 
 /** Builds one payslip (not saved). Expenses picked up are returned so the caller can attach them to the run. */
 export async function computePayslip(employeeId: string, month: string, runId: string) {
   const start = startOfMonth(monthDate(month));
   const end = endOfMonth(start);
-  const [emp, components, slabs, settings] = await Promise.all([
+  const [emp, components0, slabs0, settings] = await Promise.all([
     db.employee.findUniqueOrThrow({ where: { id: employeeId }, include: { salary: true, designation: true, department: true, shift: { select: { mode: true, latesPerDay: true, needMin: true, start: true, end: true, workDays: true } } } }),
     db.payComponent.findMany({ orderBy: { sortOrder: "asc" } }),
     db.taxSlab.findMany({ where: { fiscalYear: fiscalYearOf(month) } }),
@@ -74,6 +80,9 @@ export async function computePayslip(employeeId: string, month: string, runId: s
   const perDay = gross / 30;
   const earned = (gross * employedDays) / daysInMonth; // pro-rated for joiners/leavers
   const lines: Line[] = [];
+  // Payroll settings can turn off the salary split (one Basic salary line) and income tax.
+  const components = settings.splitSalary ? components0 : [];
+  const slabs = settings.incomeTax ? slabs0 : [];
 
   // Earnings: components split the (pro-rated) gross.
   const basicPct = components.find((c) => c.isBasic)?.pctOfGross ?? 100;
@@ -87,7 +96,7 @@ export async function computePayslip(employeeId: string, month: string, runId: s
     if (amount) lines.push({ kind: "earning", label: c.name, amount, source: "component", refId: c.id });
     if (c.exemptPctOfBasic) exempt += Math.min(amount, (basic * c.exemptPctOfBasic) / 100);
   }
-  if (!components.length) lines.push({ kind: "earning", label: "Salary", amount: r0(earned), source: "component" });
+  if (!components.length) lines.push({ kind: "earning", label: "Basic salary", amount: r0(earned), source: "component", ...(earned < gross - 0.5 ? { note: `Paid for ${employedDays} of ${daysInMonth} days in the month (joined or left mid-month).` } : {}) });
 
   // Attendance-based deductions and overtime.
   const att = (await loadAttendance([emp.id], from, to)).get(emp.id) ?? [];
@@ -114,20 +123,37 @@ export async function computePayslip(employeeId: string, month: string, runId: s
     const due = att.filter((x) => !["weekend", "holiday", "leave", "upcoming"].includes(x.status) && !x.exempt && !!x.checkIn && !!x.checkOut && (x.date < today0 || !!x.checkOut));
     const shortMin = Math.max(0, due.length * needMin - due.reduce((sum, x) => sum + x.workedMin, 0));
     absentDays = Math.round((shortMin / needMin) * 10) / 10;
-    if (shortMin >= 1) lines.push({ kind: "deduction", label: `Short hours (${Math.floor(shortMin / 60)}h ${shortMin % 60}m short over ${due.length} day${due.length === 1 ? "" : "s"} worked · rate from ${monthDays} working days × ${needMin / 60}h)`, amount: r0((shortMin / 60) * hourly), source: "absence" });
+    if (shortMin >= 1) {
+      const worked = due.reduce((sum, x) => sum + x.workedMin, 0);
+      const shortDays = due.filter((x) => x.workedMin < needMin).sort((x, y) => x.workedMin - y.workedMin);
+      const longDays = due.filter((x) => x.workedMin > needMin);
+      const note = `Needed ${hm(due.length * needMin)} (${due.length} days worked × ${hm(needMin)}), worked ${hm(worked)} → ${hm(shortMin)} short × PKR ${Math.round(hourly).toLocaleString("en-PK")}/hour (salary ÷ ${monthDays} working days ÷ ${hm(needMin)}). `
+        + `Short on ${shortDays.length} day${shortDays.length === 1 ? "" : "s"}: ${shortDays.slice(0, 12).map((x) => `${dd(x.date)} ${hm(x.workedMin)}`).join(", ")}${shortDays.length > 12 ? "…" : ""}.`
+        + (longDays.length ? ` Extra hours on ${longDays.length} day${longDays.length === 1 ? "" : "s"} already counted against it.` : "");
+      lines.push({ kind: "deduction", label: `Short hours (${hm(shortMin)})`, amount: r0((shortMin / 60) * hourly), source: "absence", note });
+    }
   } else {
     absentDays = s.absent + s.half * 0.5;
-    if (absentDays) lines.push({ kind: "deduction", label: `Absent (${absentDays} day${absentDays === 1 ? "" : "s"})`, amount: r0(absentDays * perDay), source: "absence" });
+    if (absentDays) {
+      const ab = att.filter((x) => x.status === "absent"), half = att.filter((x) => x.status === "half");
+      const note = `${ab.length ? `Absent: ${ab.map((x) => dd(x.date)).join(", ")}. ` : ""}${half.length ? `Half day: ${half.map((x) => `${dd(x.date)}${x.lateMin ? ` (${hm(x.lateMin)} late)` : x.earlyMin ? ` (left ${hm(x.earlyMin)} early)` : ""}`).join(", ")}. ` : ""}Each day = salary ÷ 30 = PKR ${Math.round(perDay).toLocaleString("en-PK")}.`;
+      lines.push({ kind: "deduction", label: `Absent (${absentDays} day${absentDays === 1 ? "" : "s"})`, amount: r0(absentDays * perDay), source: "absence", note });
+    }
   }
   // The person's shift can set its own "N lates = 1 day" (flexible shifts have no lates at all).
   const perDayLates = emp.shift?.mode === "flexible" ? 0 : emp.shift?.latesPerDay ?? settings.latesPerDay;
   const lateDays = perDayLates ? Math.floor(s.late / perDayLates) : 0;
-  if (lateDays) lines.push({ kind: "deduction", label: `Late arrivals (${s.late} → ${lateDays} day${lateDays === 1 ? "" : "s"})`, amount: r0(lateDays * perDay), source: "late" });
+  if (lateDays) {
+    const lt = att.filter((x) => x.status === "late");
+    lines.push({ kind: "deduction", label: `Late arrivals (${s.late} → ${lateDays} day${lateDays === 1 ? "" : "s"})`, amount: r0(lateDays * perDay), source: "late",
+      note: `Every ${perDayLates} lates = 1 day's salary. Late on ${lt.map((x) => `${dd(x.date)} (${hm(x.lateMin)})`).join(", ")}.` });
+  }
 
   const unpaidReqs = await db.leaveRequest.findMany({ where: { employeeId: emp.id, status: "approved", type: { paid: false }, from: { lte: to }, to: { gte: from } } });
   let unpaidLeave = 0;
   for (const l of unpaidReqs) unpaidLeave += await countLeaveDays(emp.id, maxDate([l.from, from]), minDate([l.to, to]), l.halfDay);
-  if (unpaidLeave) lines.push({ kind: "deduction", label: `Unpaid leave (${unpaidLeave} day${unpaidLeave === 1 ? "" : "s"})`, amount: r0(unpaidLeave * perDay), source: "unpaid" });
+  if (unpaidLeave) lines.push({ kind: "deduction", label: `Unpaid leave (${unpaidLeave} day${unpaidLeave === 1 ? "" : "s"})`, amount: r0(unpaidLeave * perDay), source: "unpaid",
+    note: unpaidReqs.map((l) => `${dd(l.from)}${+l.to !== +l.from ? `–${dd(l.to)}` : ""}${l.halfDay ? " (half day)" : ""}`).join(", ") });
 
   // Overtime: with "overtime needs HR's OK" on, only accepted overtime requests are paid; otherwise what attendance shows.
   const { attendancePolicy } = await import("./attendance-policy");
@@ -162,7 +188,7 @@ export async function computePayslip(employeeId: string, month: string, runId: s
   // One-off adjustments for this run.
   const adjustments = await db.payrollAdjustment.findMany({ where: { runId, employeeId: emp.id } });
   for (const a of adjustments) {
-    lines.push({ kind: a.amount >= 0 ? "earning" : "deduction", label: a.label, amount: r0(Math.abs(a.amount)), source: a.taxable ? "adjustment" : "adjustment-nontax", refId: a.id });
+    lines.push({ kind: a.amount >= 0 ? "earning" : "deduction", label: a.label, amount: r0(Math.abs(a.amount)), source: a.taxable ? "adjustment" : "adjustment-nontax", refId: a.id, ...(a.note ? { note: a.note } : {}) });
   }
 
   // Custom pay items for the month: rewards, late sittings, manual commission.
@@ -245,7 +271,7 @@ export async function generateRun(runId: string, onlyEmployeeId?: string) {
     if (!e.salary) { missing.push(e.fullName); continue; }
     const slip = await computePayslip(e.id, run.month, runId);
     if (!slip) continue;
-    await db.payslip.create({ data: { ...slip.data, lines: { create: slip.lines.map((l, i) => ({ kind: l.kind, label: l.label, amount: l.amount, source: l.source, refId: l.refId ?? null, sortOrder: i })) } } });
+    await db.payslip.create({ data: { ...slip.data, lines: { create: slip.lines.map((l, i) => ({ kind: l.kind, label: l.label, amount: l.amount, source: l.source, refId: l.refId ?? null, note: l.note ?? null, sortOrder: i })) } } });
     if (slip.expenseIds.length) await db.expense.updateMany({ where: { id: { in: slip.expenseIds } }, data: { runId } });
     if (slip.encashmentIds.length) await db.leaveEncashment.updateMany({ where: { id: { in: slip.encashmentIds } }, data: { runId } });
   }
