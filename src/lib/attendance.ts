@@ -117,8 +117,9 @@ export function evaluateDay(input: {
     const extra = workedMin - need;
     const overtimeMin = extra > (input.policy?.overtimeAfterMin ?? OVERTIME_AFTER_MIN) ? extra : 0;
     if (input.policy?.absentUnderMin && workedMin < input.policy.absentUnderMin && !input.leave) return { ...base, status: "absent", note: base.note ?? "Too short to count (attendance policy)" };
-    const half = workedMin < shift.halfDayMin || input.leave?.halfDay;
-    // Never late or early-left; hours short of the day show in the note and in Short time on the summary.
+    // Never late, early-left or a half day (owner, Dec 2026 — like ResourceInn): a short day is present, and the
+    // hours short show in the note and in Short time on the summary. Only a half-day leave makes it a half day.
+    const half = !!input.leave?.halfDay;
     return { ...base, overtimeMin, status: half ? "half" : "present", note: base.note ?? (workedMin < need ? `Flexible: ${Math.round(((need - workedMin) / 60) * 10) / 10}h short` : null) };
   }
 

@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "flex-no-half", who: "HR", title: "Flexible timing: no half days",
+        body: "People on a flexible shift are never marked half day, late or early-left. A short day counts as present and the missing hours show as Short time. Fixed shifts keep the half-day rule.",
+        href: "/hr/attendance?view=month", show: m("hr.attendance"),
+        check: ["Monthly register: a sales person's short day shows Present, not Half day; their Short time shows the missing hours."],
+      },
+      {
         id: "lead-dupe-popup", who: "Sales agents", title: "Duplicate number? Decide right away, nothing typed is lost",
         body: "On a new lead, as soon as you type a phone or e-mail that is already in AMS a pop-up shows whose lead it is, with Add to the existing lead or Create a new lead anyway. Adding to the existing lead fills in what it was missing and puts everything you typed on it as a note. Forms also no longer empty themselves after a warning.",
         href: "/crm/leads/new", show: m("crm.leads", "create"),
