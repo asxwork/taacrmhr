@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "shift-edit-panel", who: "HR", title: "Edit a shift: settings and everyone on it in one place",
+        body: "Shifts → Edit opens a panel with the shift's settings and its people: tick people to move them to another shift, or search and tick others to add them. The panel stays open so you can keep going. Ticking several shifts in the list still moves or removes them in bulk.",
+        href: "/hr/attendance/shifts", show: m("hr.attendance"),
+        check: ["Shifts → ⋮ → Edit: the panel shows Settings, On this shift (with Move) and Add people."],
+      },
+      {
         id: "hr-menu-simple", who: "HR", title: "A simpler HR menu",
         body: "HR now has 8 sections: Dashboard, People, Attendance, Payroll, Requests, Performance, Reports and Settings. Each shows the everyday pages; the rest are under More. Every rule you can change is under Settings (Attendance & pay rules, Leave types & holidays, Approval chains, Payroll & tax).",
         href: "/hr", show: m("hr.employees"),

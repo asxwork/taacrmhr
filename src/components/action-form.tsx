@@ -51,6 +51,7 @@ export function ActionForm({
   onSuccess,
   successHref,
   review,
+  stayOpen,
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   children: React.ReactNode;
@@ -62,6 +63,8 @@ export function ActionForm({
   successHref?: string;
   /** Show a "Review before saving" step listing what was filled in. Default: on for HR / My Space create forms. */
   review?: boolean;
+  /** Inside a drawer: keep it open after saving and just refresh the page under it (e.g. moving people one batch at a time). */
+  stayOpen?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -70,7 +73,7 @@ export function ActionForm({
   const [reviewing, setReviewing] = useState<[string, string][] | null>(null);
   // Inside a drawer: close it after a save that worked (unless this form says where to go itself).
   const drawerClose = useContext(AfterSaveContext);
-  const goTo = successHref ?? drawerClose ?? undefined;
+  const goTo = successHref ?? (stayOpen ? undefined : drawerClose) ?? undefined;
   const [state, formAction] = useActionState(async (prev: FormState, fd: FormData): Promise<FormState> => {
     const t0 = Date.now();
     try {
@@ -113,6 +116,7 @@ export function ActionForm({
   useEffect(() => {
     if (!state?.ok) return;
     onSuccess?.();
+    if (stayOpen && !successHref) router.refresh();
     if (goTo) {
       const text = state.message ?? successMessage;
       if (text) flash(text);

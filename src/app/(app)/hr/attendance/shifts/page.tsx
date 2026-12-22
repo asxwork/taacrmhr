@@ -6,7 +6,8 @@ import { WEEKDAYS } from "@/lib/attendance-shared";
 import { cn } from "@/lib/utils";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { payrollSettings } from "@/lib/payroll";
-import { Badge, Card, EmptyState, Field, PageHeader } from "@/components/ui";
+import { Badge, Card, Drawer, EmptyState, Field, PageHeader } from "@/components/ui";
+import { ShiftPeople } from "./shift-people";
 import { PersonAvatar } from "@/components/person-avatar";
 import { saveShift } from "@/app/(app)/settings/hr/actions";
 import { bulkShifts, assignShift, deleteShift, saveCustomSchedule } from "./actions";
@@ -32,7 +33,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   const admin = user.isSuperAdmin || scopeFor(user, "hr.employees", "edit") === "all";
   const [shifts, staff] = await Promise.all([
     db.shift.findMany({ include: { employees: { where: { status: { not: "left" } }, select: { id: true, fullName: true, photo: true }, orderBy: { fullName: "asc" } } }, orderBy: [{ isDefault: "desc" }, { name: "asc" }] }),
-    db.employee.findMany({ where: { status: { not: "left" } }, select: { id: true, fullName: true, code: true, shiftId: true }, orderBy: { fullName: "asc" } }),
+    db.employee.findMany({ where: { status: { not: "left" } }, select: { id: true, fullName: true, code: true, shiftId: true, shift: { select: { name: true } } }, orderBy: { fullName: "asc" } }),
   ]);
   const regular = shifts.filter((s) => !s.name.startsWith("Custom · "));
   const custom = shifts.filter((s) => s.name.startsWith("Custom · "));
@@ -103,7 +104,21 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
       <PageHeader title="Shifts" description={`${regular.length} shift(s) · ${custom.length} custom schedule(s)${noShift ? ` · ${noShift} people on the default shift` : ""}`}
         actions={admin && <Link href="/hr/attendance/shifts?edit=new" scroll={false} className="rounded-lg bg-navy-900 px-4 py-2 text-sm font-medium text-white hover:bg-navy-800">+ Add shift</Link>} />
 
-      {admin && editing !== undefined && <Card className="mb-6 border-navy-900/20 p-5"><p className="mb-3 font-medium">{editing ? `Edit ${editing.name.replace("Custom · ", "")}` : "New shift"}</p>{shiftForm(editing)}</Card>}
+      {admin && editing === null && <Card className="mb-6 border-navy-900/20 p-5"><p className="mb-3 font-medium">New shift</p>{shiftForm(null)}</Card>}
+      {/* Edit: the shift's settings and everyone on it in one panel. */}
+      {admin && editing && (
+        <Drawer title={`Edit ${editing.name.replace("Custom · ", "")}`} closeHref="/hr/attendance/shifts" width="max-w-2xl">
+          <div className="space-y-6">
+            <section><p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">Settings</p>{shiftForm(editing)}</section>
+            <section><p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">People</p>
+              <ShiftPeople shiftId={editing.id}
+                members={staff.filter((e) => e.shiftId === editing.id || (!e.shiftId && editing.isDefault)).map((e) => ({ id: e.id, name: e.fullName, code: e.code }))}
+                others={staff.filter((e) => e.shiftId !== editing.id && !(!e.shiftId && editing.isDefault)).map((e) => ({ id: e.id, name: e.fullName, code: e.code, shift: e.shift?.name ?? null }))}
+                shifts={regular.map((x) => ({ id: x.id, name: `${x.name} (${x.start}–${x.end})` }))} />
+            </section>
+          </div>
+        </Drawer>
+      )}
 
       <div className="mb-3 flex items-center gap-1 border-b border-line">
         {([["slots", "Time slots"], ["rest", "Rest days"]] as const).map(([k, l]) => (
