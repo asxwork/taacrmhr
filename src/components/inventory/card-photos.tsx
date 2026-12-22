@@ -20,7 +20,7 @@ export function CardPhotos({ paths, total }: { paths: string[]; total: number })
   };
   return (
     <div className="relative size-full">
-      <div ref={box} onScroll={(e) => setI(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))} className="flex size-full snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div ref={box} data-edge-own="1" onScroll={(e) => setI(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))} className="flex size-full snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {paths.map((p, k) => (
           <SafeImg key={p} src={`/api/files/${p}?w=800`} alt="" loading={k ? "lazy" : undefined} className="size-full shrink-0 snap-center object-cover" />
         ))}

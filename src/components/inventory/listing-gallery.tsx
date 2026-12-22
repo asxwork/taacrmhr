@@ -43,7 +43,7 @@ export function ListingGallery({ photos, title, badges, emptyText, type }: { pho
     <>
       {/* Phones: swipe through. */}
       <div className="relative sm:hidden">
-        <div ref={strip} onScroll={(e) => setSlide(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))} className="flex snap-x snap-mandatory overflow-x-auto rounded-2xl [scrollbar-width:none]">
+        <div ref={strip} data-edge-own="1" onScroll={(e) => setSlide(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))} className="flex snap-x snap-mandatory overflow-x-auto rounded-2xl [scrollbar-width:none]">
           {photos.map((p, i) => (
             <button key={p.id} type="button" onClick={() => setOpen(i)} className="w-full shrink-0 snap-center">
               <span className="relative block"><PropertyArt type={type} className="absolute inset-0" /><SafeImg src={src(p.path, 900)} alt="" className="relative aspect-[4/3] w-full object-cover" loading={i ? "lazy" : "eager"} /></span>

@@ -37,7 +37,7 @@ export async function applyRiFile(f: RiFile, o: RiOptions, byId: string) {
     const id = byCode.get(e.code.toUpperCase()) ?? byName.get(norm(e.name));
     if (id) who.set(e.code, id); else unmatched.push(`${e.name} (${e.code})`);
   }
-  const out = { punches: 0, punchKinds: 0, shiftsMade: 0, moved: 0, sundays: 0, holidays: 0, leaves: 0, roster: 0, joined: 0, exempt: 0, unmatched };
+  const out = { punches: 0, punchKinds: 0, shiftsMade: 0, moved: 0, sundays: 0, holidays: 0, leaves: 0, roster: 0, joined: 0, exempt: 0, cleared: 0, unmatched };
   // Joining date: AMS leaves days before joining blank, so someone whose AMS joining date is later than ResourceInn's
   // lost those days. Move it back only as far as the file's first day, so months AMS has no data for don't turn absent.
   for (const e of f.employees) {
@@ -66,6 +66,14 @@ export async function applyRiFile(f: RiFile, o: RiOptions, byId: string) {
       // (people with no shift of their own are on the default shift; "not this shift" alone would skip them)
       const r = await db.employee.updateMany({ where: { id, OR: [{ shiftId: null }, { NOT: { shiftId: sid } }] }, data: { shiftId: sid } });
       out.moved += r.count;
+    }
+    // Scheduling days that put someone on a different shift than ResourceInn (e.g. everyone given the sales shift
+    // day by day) win over their own shift, so they're cleared from the file's first day on. Days off, work from home
+    // and ResourceInn's own scheduled days stay.
+    for (const e of f.employees) {
+      const id = who.get(e.code), sid = e.shift ? shiftId.get(e.shift) : null;
+      if (!id || !sid) continue;
+      out.cleared += (await db.rosterDay.deleteMany({ where: { employeeId: id, date: { gte: day(f.from) }, off: false, shiftId: { not: null }, NOT: [{ shiftId: sid }, { note: "Work from home" }, { note: "From ResourceInn" }] } })).count;
     }
     // People ResourceInn doesn't schedule at all (owner, managers) aren't marked absent there: attendance exempt here too.
     for (const e of f.employees) {
