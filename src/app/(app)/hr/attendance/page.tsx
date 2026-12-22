@@ -103,6 +103,9 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     // One card per person for the month: attendance score, worked vs expected time, and the day counts.
     const shiftMin = (e: (typeof employees)[number]) => {
       const sh = e.shift ?? { start: "09:00", end: "18:00" };
+      // Flexible hours: the hours a day the shift asks for (9h), not the whole window it can be worked in (10 am–3 am).
+      const flex = sh as { mode?: string | null; needMin?: number | null };
+      if (flex.mode === "flexible" && flex.needMin) return flex.needMin;
       const [a, b] = sh.start.split(":").map(Number); const [c, d] = sh.end.split(":").map(Number);
       const m = c! * 60 + d! - (a! * 60 + b!); return m > 0 ? m : m + 1440;
     };
@@ -112,12 +115,17 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           {registerRows.map((e) => {
             const days = (att.get(e.id) ?? []) as DayResult[];
             const sum = summarize(days);
+            const exempt = days.some((d) => d.exempt);
             const due = days.filter((d) => !["weekend", "holiday", "leave", "upcoming"].includes(d.status)).length;
-            const expected = due * shiftMin(e);
-            const short = Math.max(0, expected - sum.workedMin);
+            // Attendance-exempt people aren't tracked (like ResourceInn): nothing expected of them.
+            const expected = exempt ? 0 : due * shiftMin(e);
+            // Worked = time in the office between check-in and check-out, like ResourceInn (fixed shifts' "inside the shift" hours
+            // are what the day status uses; the summary shows the real time).
+            const worked = days.reduce((a, d) => a + (d.stayMin ?? d.workedMin), 0);
+            const short = Math.max(0, expected - worked);
             // Same as ResourceInn: the share of expected time actually worked.
-            const score = expected ? Math.min(100, Math.round((sum.workedMin / expected) * 100)) : 0;
-            const workedPct = expected ? Math.min(100, (sum.workedMin / expected) * 100) : 0;
+            const score = expected ? Math.min(100, Math.round((worked / expected) * 100)) : 0;
+            const workedPct = expected ? Math.min(100, (worked / expected) * 100) : 0;
             const ring = score >= 85 ? "text-emerald-500" : score >= 60 ? "text-amber-500" : "text-red-500";
             return (
               <Card key={e.id} className="flex flex-wrap items-center gap-4 p-4 transition hover:shadow-md">
@@ -133,17 +141,18 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                     {(() => {
                       // The shift behind "Expected" and late/early: a shift over 13 hours is almost always an AM/PM slip (7:00 saved instead of 19:00).
                       const sh = e.shift ?? { start: "09:00", end: "18:00", name: "Default" };
-                      const long = shiftMin(e) > 13 * 60;
+                      const long = shiftMin(e) > 13 * 60 && (sh as { mode?: string | null }).mode !== "flexible";
                       return <Link href="/hr/attendance/shifts" className={cn("hover:underline", long && "rounded bg-amber-100 px-1.5 font-medium text-amber-800")} title={long ? "This shift is longer than 13 hours. Check the end time (AM/PM) in Shifts." : "Shift used for expected time, late and early"}>Shift <b className={long ? "" : "text-ink"}>{sh.start}–{sh.end}</b>{long ? ` · ${Math.round(shiftMin(e) / 60)}h, check AM/PM` : ""}</Link>;
                     })()}
-                    <span>Expected <b className="text-ink">{fmtMinutes(expected)}</b></span>
-                    <span><span className="mr-1 inline-block size-2 rounded-full bg-emerald-500" />Worked <b className="text-ink">{fmtMinutes(sum.workedMin)}</b></span>
+                    {exempt ? <span className="rounded bg-amber-50 px-1.5 font-medium text-amber-800">Attendance exempt</span> : <span>Expected <b className="text-ink">{fmtMinutes(expected)}</b></span>}
+                    <span><span className="mr-1 inline-block size-2 rounded-full bg-emerald-500" />Worked <b className="text-ink">{fmtMinutes(worked)}</b></span>
                     <span><span className="mr-1 inline-block size-2 rounded-full bg-amber-400" />Short <b className="text-ink">{fmtMinutes(short)}</b></span>
                     <span><span className="mr-1 inline-block size-2 rounded-full bg-sky-500" />Overtime <b className="text-ink">{fmtMinutes(sum.overtimeMin)}</b></span>
                   </p>
                 </div>
-                <div className="grid grid-cols-5 gap-1.5 text-center">
-                  {([["Present", sum.present, "bg-emerald-50 text-emerald-700"], ["Absent", sum.absent, "bg-red-50 text-red-700"], ["Leave", sum.leave, "bg-sky-50 text-sky-700"], ["Late", sum.late, "bg-amber-50 text-amber-700"], ["Half day", sum.half, "bg-violet-50 text-violet-700"]] as const).map(([k, v, c]) => (
+                <div className="grid grid-cols-3 gap-1.5 text-center sm:grid-cols-6">
+                  {/* Like ResourceInn: a day with a missing check-in / check-out still counts as present, and is also shown on its own. */}
+                  {([["Present", sum.present + sum.missing, "bg-emerald-50 text-emerald-700"], ["Missing punch", sum.missing, "bg-orange-50 text-orange-700"], ["Absent", sum.absent, "bg-red-50 text-red-700"], ["Leave", sum.leave, "bg-sky-50 text-sky-700"], ["Late", sum.late, "bg-amber-50 text-amber-700"], ["Half day", sum.half, "bg-violet-50 text-violet-700"]] as const).map(([k, v, c]) => (
                     <span key={k} className={cn("min-w-16 rounded-lg px-2 py-1.5", c)}><span className="block text-lg font-semibold tabular-nums leading-none">{v}</span><span className="mt-1 block text-[10px]">{k}</span></span>
                   ))}
                 </div>
