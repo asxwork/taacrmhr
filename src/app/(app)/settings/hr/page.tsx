@@ -32,7 +32,7 @@ export default async function HrSettingsPage({ searchParams }: { searchParams: P
   const user = await requireUser();
   if (!user.isSuperAdmin && scopeFor(user, "hr.employees", "edit") !== "all") redirect("/no-access");
 
-  const [departments, designations, employees, flows, users, prefix, probation, onboarding, offboarding] = await Promise.all([
+  const [departments, designations, employees, flows, users, prefix, probation, probationAuto, onboarding, offboarding] = await Promise.all([
     db.department.findMany({ include: { _count: { select: { employees: { where: { status: { not: "left" } } } } } }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     db.designation.findMany({ include: { _count: { select: { employees: { where: { status: { not: "left" } } } } } }, orderBy: { name: "asc" } }),
     db.employee.findMany({ where: { status: { not: "left" } }, select: { id: true, fullName: true }, orderBy: { fullName: "asc" } }),
@@ -40,6 +40,7 @@ export default async function HrSettingsPage({ searchParams }: { searchParams: P
     db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     getSetting("hr.codePrefix", "TAA-"),
     getSetting("hr.probationMonths", "3"),
+    getSetting("hr.probationAuto", "1"),
     getSetting("hr.onboarding"),
     getSetting("hr.offboarding"),
   ]);
@@ -134,7 +135,11 @@ export default async function HrSettingsPage({ searchParams }: { searchParams: P
             <ActionForm action={saveHrGeneral} className="space-y-4" successMessage="Saved.">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Employee code prefix" hint={user.isSuperAdmin ? `Next new employee gets ${nextCode}; numbers carry on from the highest code.` : `Super Admin only. Next new employee: ${nextCode}`}><input name="codePrefix" defaultValue={prefix} readOnly={!user.isSuperAdmin} className="input read-only:bg-canvas read-only:text-muted" /></Field>
-                <Field label="Probation (months)"><input name="probationMonths" type="number" min={0} max={24} defaultValue={probation} className="input" /></Field>
+                <Field label="Probation (months)" hint="New joiners' probation ends this many months after their joining date."><input name="probationMonths" type="number" min={0} max={24} defaultValue={probation} className="input" /></Field>
+              </div>
+              <div className="space-y-2 rounded-lg bg-canvas/60 p-3 text-sm">
+                <label className="flex items-start gap-2"><input type="checkbox" name="probationAuto" defaultChecked={probationAuto !== "0"} className="mt-0.5 accent-navy-900" /><span>End probation automatically on the end date <span className="block text-xs text-muted">The person becomes Active (confirmed) and gets a message; HR is told. Skipped if their manager recommended extending or ending — HR decides those.</span></span></label>
+                <label className="flex items-start gap-2"><input type="checkbox" name="probationApply" className="mt-0.5 accent-navy-900" /><span>Also re-date everyone on probation now <span className="block text-xs text-muted">When you change the months: their end date becomes joining date + the new months.</span></span></label>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Onboarding checklist"><textarea name="onboarding" rows={7} defaultValue={onboarding} className="input" /></Field>

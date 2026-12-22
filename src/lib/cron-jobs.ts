@@ -80,6 +80,9 @@ export async function runDaily(forceWeekly = false) {
     }
   }
 
+  // 1b. Probation ends by itself on its end date (Settings → HR → Probation).
+  await (await import("./hr-probation")).autoEndProbation().catch((e) => console.error("Probation auto-end failed:", e));
+
   // 2. HR heads-up: probations ending in 7 days, documents/CNICs expiring in 30 days.
   const inWeek = addDays(today, (await perfSettings()).probationReminderDays); // Assessment → Settings → Performance
   const probation = employees.filter((e) => e.status === "probation" && e.probationEnd && e.probationEnd >= today && e.probationEnd <= inWeek);

@@ -35,7 +35,7 @@ export default async function ProbationPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader title="Probation Evaluation" description="Line managers rate each probationer before their probation ends; HR then confirms, extends or ends their employment. Criteria are set in Assessment → Settings → Performance." />
+      <PageHeader title="Probation Evaluation" description="Line managers rate each probationer before their probation ends; HR then confirms, extends or ends their employment. Probation length and automatic confirmation on the end date: Settings → HR → General. Criteria are set in Assessment → Settings → Performance." />
       <Card className="overflow-x-auto">
         {people.length === 0 ? <EmptyState title="Nobody is on probation" /> : (
           <table className="w-full min-w-[820px] text-sm">

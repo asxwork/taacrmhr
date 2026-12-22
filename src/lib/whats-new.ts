@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "probation-auto", who: "HR", title: "Probation ends by itself",
+        body: "Settings → HR → General: set the probation length in months (default 3). Everyone on probation gets an end date (joining date + those months), and on that date AMS confirms them automatically — status Active, “Confirmed” on their timeline, and a message to them and to HR. If their manager recommended extending or ending, HR decides instead.",
+        href: "/settings/hr?tab=general", show: m("hr.employees", "edit"),
+        check: ["Settings → HR → General: Probation (months) and “End probation automatically” are there.", "An employee whose probation end date has passed becomes Active the next morning, with “Confirmed after probation” on their timeline."],
+      },
+      {
         id: "visits-v3", who: "Sales agents", title: "New Site visits page",
         body: "Site visits has a new layout: today / upcoming / done tabs with counts, stats at the top, and each visit as a card with its date, client, project, meeting point and buttons (Check in, Directions, WhatsApp client). Done visits are grouped by day, with Mine / Everyone and search.",
         href: "/crm/visits", show: m("crm.visits"),

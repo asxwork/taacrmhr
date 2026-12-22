@@ -64,7 +64,16 @@ export async function saveHrGeneral(_: FormState, fd: FormData): Promise<FormSta
   if (!(months >= 0 && months <= 24)) return { error: "Probation must be 0–24 months." };
   const set = (key: string, value: string) => db.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
   await set("hr.codePrefix", prefix);
+  const prevMonths = Number(await getSetting("hr.probationMonths", "3")) || 0;
   await set("hr.probationMonths", String(months));
+  await set("hr.probationAuto", fd.get("probationAuto") === "on" ? "1" : "0");
+  // Changed the length: people on probation whose end date was the old default follow the new one.
+  if (months !== prevMonths && fd.get("probationApply") === "on") {
+    const { addMonths } = await import("date-fns");
+    for (const e of await db.employee.findMany({ where: { status: "probation" }, select: { id: true, joiningDate: true } }))
+      await db.employee.update({ where: { id: e.id }, data: { probationEnd: months ? addMonths(e.joiningDate, months) : e.joiningDate } });
+  }
+  await (await import("@/lib/hr-probation")).autoEndProbation().catch(() => null);
   for (const kind of ["onboarding", "offboarding"]) {
     const lines = str(fd, kind).split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 40);
     await set(`hr.${kind}`, lines.join("\n"));
