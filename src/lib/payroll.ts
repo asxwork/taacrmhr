@@ -107,7 +107,9 @@ export async function computePayslip(employeeId: string, month: string, runId: s
     let monthDays = 0;
     for (let i = 0; i < daysInMonth; i++) { const day = new Date(start.getFullYear(), start.getMonth(), i + 1); if (workDays.includes(((day.getDay() + 6) % 7) + 1)) monthDays++; }
     const hourly = gross / Math.max(1, monthDays * (needMin / 60));
-    const due = att.filter((x) => !["weekend", "holiday", "leave", "upcoming"].includes(x.status) && !x.exempt);
+    // Today counts only once checked out (a payroll run mid-day mustn't call the rest of today "short").
+    const today0 = startOfDay(new Date());
+    const due = att.filter((x) => !["weekend", "holiday", "leave", "upcoming"].includes(x.status) && !x.exempt && (x.date < today0 || !!x.checkOut));
     const shortMin = Math.max(0, due.length * needMin - due.reduce((sum, x) => sum + x.workedMin, 0));
     absentDays = Math.round((shortMin / needMin) * 10) / 10;
     if (shortMin >= 1) lines.push({ kind: "deduction", label: `Short hours (${Math.floor(shortMin / 60)}h ${shortMin % 60}m of ${Math.round((due.length * needMin) / 60)}h due · ${monthDays} working days × ${needMin / 60}h)`, amount: r0((shortMin / 60) * hourly), source: "absence" });
