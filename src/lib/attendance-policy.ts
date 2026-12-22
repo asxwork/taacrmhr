@@ -10,9 +10,15 @@ export type AttendancePolicy = {
   absentUnderMin: number;
   /** Minutes past the shift end before overtime starts counting. */
   overtimeAfterMin: number;
+  /** Fixed shifts: arriving this many minutes late (or more) makes the day a half day (0 = off). */
+  halfLateMin: number;
+  /** Fixed shifts: leaving this many minutes early (or more) makes the day a half day (0 = off). */
+  halfEarlyMin: number;
+  /** Overtime becomes an overtime request for HR to accept (and payroll pays only accepted ones). */
+  overtimeRequests: boolean;
 };
 
-export const POLICY_KEYS = { missingAs: "attendance.missingAs", absentUnderMin: "attendance.absentUnderMin", overtimeAfterMin: "attendance.overtimeAfterMin" } as const;
+export const POLICY_KEYS = { missingAs: "attendance.missingAs", absentUnderMin: "attendance.absentUnderMin", overtimeAfterMin: "attendance.overtimeAfterMin", halfLateMin: "attendance.halfLateMin", halfEarlyMin: "attendance.halfEarlyMin", overtimeRequests: "attendance.overtimeRequests" } as const;
 
 export function attendancePolicy(): Promise<AttendancePolicy> {
   return memo("setting:attendancePolicy", 60_000, async () => {
@@ -23,6 +29,9 @@ export function attendancePolicy(): Promise<AttendancePolicy> {
       missingAs: missing === "half" || missing === "absent" ? missing : "present",
       absentUnderMin: Math.max(0, Number(get(POLICY_KEYS.absentUnderMin)) || 0),
       overtimeAfterMin: Math.max(0, Number(get(POLICY_KEYS.overtimeAfterMin) ?? 30) || 0),
+      halfLateMin: Math.max(0, Number(get(POLICY_KEYS.halfLateMin)) || 0),
+      halfEarlyMin: Math.max(0, Number(get(POLICY_KEYS.halfEarlyMin)) || 0),
+      overtimeRequests: get(POLICY_KEYS.overtimeRequests) === "on",
     };
   });
 }

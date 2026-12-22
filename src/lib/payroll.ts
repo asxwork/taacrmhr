@@ -39,6 +39,9 @@ export async function payrollSettings() {
     commissionBasis: get("commissionBasis", "won") === "received" ? "received" as const : "won" as const,
     /** PKR per late sitting (Custom Payitems → No. Of Late Sittings). */
     lateSittingRate: Number(get("lateSittingRate", "1000")) || 0,
+    /** Flexible-shift pay: "hours" = no absent / late / half-day rules, only the hours short of the month are deducted
+     *  (hourly rate = gross ÷ (working days in the month × hours a day)); "days" = the same day rules as fixed shifts. */
+    flexPay: get("flexPay", "days") === "hours" ? "hours" as const : "days" as const,
   };
 }
 
@@ -54,7 +57,7 @@ export async function computePayslip(employeeId: string, month: string, runId: s
   const start = startOfMonth(monthDate(month));
   const end = endOfMonth(start);
   const [emp, components, slabs, settings] = await Promise.all([
-    db.employee.findUniqueOrThrow({ where: { id: employeeId }, include: { salary: true, designation: true, department: true, shift: { select: { mode: true, latesPerDay: true } } } }),
+    db.employee.findUniqueOrThrow({ where: { id: employeeId }, include: { salary: true, designation: true, department: true, shift: { select: { mode: true, latesPerDay: true, needMin: true, start: true, end: true, workDays: true } } } }),
     db.payComponent.findMany({ orderBy: { sortOrder: "asc" } }),
     db.taxSlab.findMany({ where: { fiscalYear: fiscalYearOf(month) } }),
     payrollSettings(),
@@ -89,8 +92,29 @@ export async function computePayslip(employeeId: string, month: string, runId: s
   // Attendance-based deductions and overtime.
   const att = (await loadAttendance([emp.id], from, to)).get(emp.id) ?? [];
   const s = summarize(att);
-  const absentDays = s.absent + s.half * 0.5;
-  if (absentDays) lines.push({ kind: "deduction", label: `Absent (${absentDays} day${absentDays === 1 ? "" : "s"})`, amount: r0(absentDays * perDay), source: "absence" });
+  const byHours = emp.shift?.mode === "flexible" && settings.flexPay === "hours";
+  // Payslip "absent days": for by-hours staff the short hours as days, so registers still read sensibly.
+  let absentDays = 0;
+  if (byHours) {
+    // Flexible staff (Policy Planner → Flexible pay = by hours): no absent, late or half-day rules. The month's working
+    // days × hours a day set the hourly rate (31 days − 5 Sundays = 26 × 9h); only the hours short of what was due are
+    // deducted. Leave, holidays, days off and days still to come aren't due.
+    const sh = emp.shift!;
+    const [a, b] = sh.start.split(":").map(Number), [c, d] = sh.end.split(":").map(Number);
+    const span = ((c! * 60 + d!) - (a! * 60 + b!) + 1440) % 1440 || 1440;
+    const needMin = sh.needMin || span;
+    const workDays = sh.workDays.split(",").map(Number);
+    let monthDays = 0;
+    for (let i = 0; i < daysInMonth; i++) { const day = new Date(start.getFullYear(), start.getMonth(), i + 1); if (workDays.includes(((day.getDay() + 6) % 7) + 1)) monthDays++; }
+    const hourly = gross / Math.max(1, monthDays * (needMin / 60));
+    const due = att.filter((x) => !["weekend", "holiday", "leave", "upcoming"].includes(x.status) && !x.exempt);
+    const shortMin = Math.max(0, due.length * needMin - due.reduce((sum, x) => sum + x.workedMin, 0));
+    absentDays = Math.round((shortMin / needMin) * 10) / 10;
+    if (shortMin >= 1) lines.push({ kind: "deduction", label: `Short hours (${Math.floor(shortMin / 60)}h ${shortMin % 60}m of ${Math.round((due.length * needMin) / 60)}h due · ${monthDays} working days × ${needMin / 60}h)`, amount: r0((shortMin / 60) * hourly), source: "absence" });
+  } else {
+    absentDays = s.absent + s.half * 0.5;
+    if (absentDays) lines.push({ kind: "deduction", label: `Absent (${absentDays} day${absentDays === 1 ? "" : "s"})`, amount: r0(absentDays * perDay), source: "absence" });
+  }
   // The person's shift can set its own "N lates = 1 day" (flexible shifts have no lates at all).
   const perDayLates = emp.shift?.mode === "flexible" ? 0 : emp.shift?.latesPerDay ?? settings.latesPerDay;
   const lateDays = perDayLates ? Math.floor(s.late / perDayLates) : 0;
@@ -101,9 +125,17 @@ export async function computePayslip(employeeId: string, month: string, runId: s
   for (const l of unpaidReqs) unpaidLeave += await countLeaveDays(emp.id, maxDate([l.from, from]), minDate([l.to, to]), l.halfDay);
   if (unpaidLeave) lines.push({ kind: "deduction", label: `Unpaid leave (${unpaidLeave} day${unpaidLeave === 1 ? "" : "s"})`, amount: r0(unpaidLeave * perDay), source: "unpaid" });
 
-  if (settings.overtimeRate > 0 && s.overtimeMin >= 60) {
+  // Overtime: with "overtime needs HR's OK" on, only accepted overtime requests are paid; otherwise what attendance shows.
+  const { attendancePolicy } = await import("./attendance-policy");
+  let otMin = s.overtimeMin;
+  if ((await attendancePolicy()).overtimeRequests) {
+    const ok = await db.approvalRequest.findMany({ where: { employeeId: emp.id, type: "overtime", status: "approved" }, select: { payload: true } });
+    otMin = 0;
+    for (const r of ok) { try { const p = JSON.parse(r.payload) as { date?: string; hours?: string }; if (p.date?.startsWith(month)) otMin += Math.round(Number(p.hours) * 60) || 0; } catch {} }
+  }
+  if (settings.overtimeRate > 0 && otMin >= 15) {
     const hourly = gross / 30 / 8;
-    lines.push({ kind: "earning", label: `Overtime (${Math.floor(s.overtimeMin / 60)}h)`, amount: r0(hourly * settings.overtimeRate * (s.overtimeMin / 60)), source: "overtime" });
+    lines.push({ kind: "earning", label: `Overtime (${Math.floor(otMin / 60)}h ${otMin % 60}m)`, amount: r0(hourly * settings.overtimeRate * (otMin / 60)), source: "overtime" });
   }
 
   if (settings.commission && emp.userId) {
@@ -159,7 +191,7 @@ export async function computePayslip(employeeId: string, month: string, runId: s
   return {
     data: {
       runId, employeeId: emp.id, gross, earnings, deductions, tax, net: earnings - deductions, daysInMonth, employedDays,
-      absentDays, unpaidLeave, lateCount: s.late, overtimeMin: s.overtimeMin,
+      absentDays, unpaidLeave, lateCount: byHours ? 0 : s.late, overtimeMin: otMin,
       designation: emp.designation?.name ?? null, department: emp.department?.name ?? null,
       bankName: emp.bankName, accountTitle: emp.accountTitle, accountNumber: emp.accountNumber,
     },

@@ -25,6 +25,9 @@ export async function runDaily(forceWeekly = false) {
   await (async () => { const { purgeRecycle } = await import("./recycle"); await purgeRecycle(db); })().catch(() => {});
   await (async () => { const { purgeChangeLog } = await import("./change-log"); await purgeChangeLog(db); })().catch(() => {});
 
+  // HR: yesterday's overtime becomes requests for HR to accept (Policy Planner → Overtime needs HR's OK).
+  await (await import("./overtime-auto")).createOvertimeRequests(yesterday).catch((e) => console.error("Overtime requests failed:", e));
+
   // CRM: yesterday's daily leads report, to Super Admins and company-wide report viewers (a short line + the link).
   await (async () => {
     if ((await (await import("./features")).disabledFeatures()).has("crm-dailyreport")) return;

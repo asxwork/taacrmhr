@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "pay-policy-dec", who: "HR", title: "New payroll rules, all in Policy Planner",
+        body: "Flexible staff can be paid by hours: no absent, late or half-day rules, only hours short of the month are deducted (salary ÷ working days × hours a day). Fixed timing: every Nth late = 1 day, and coming N hours late or leaving N hours early = half day. Peon overtime counts only past the minutes you set and becomes an overtime request for HR to accept; payroll pays only accepted ones. Every number is changeable in HR → Policies → Policy Planner.",
+        href: "/hr/policies/planner", show: m("hr.employees"),
+        check: ["Policy Planner shows Flexible timing pay, half-day hours and Overtime needs HR's OK.", "Recalculate a draft payroll: flexible staff show one Short hours line instead of absent / late lines."],
+      },
+      {
         id: "flex-no-half", who: "HR", title: "Flexible timing: no half days",
         body: "People on a flexible shift are never marked half day, late or early-left. A short day counts as present and the missing hours show as Short time. Fixed shifts keep the half-day rule.",
         href: "/hr/attendance?view=month", show: m("hr.attendance"),

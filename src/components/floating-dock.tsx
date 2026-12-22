@@ -23,28 +23,28 @@ export function FloatingDock({ unread: unread0, urgent: urgent0, chat: chat0 = -
     window.addEventListener("keydown", esc);
     return () => { window.removeEventListener("ams:counts", on); window.removeEventListener("keydown", esc); };
   }, []);
-  const round = "relative flex size-9 items-center justify-center rounded-full bg-surface text-navy-900 shadow-md ring-1 ring-black/5 transition hover:scale-105 hover:shadow-lg";
+  const round = "relative flex size-12 items-center justify-center rounded-full bg-surface text-navy-900 shadow-lg ring-1 ring-black/5 transition hover:scale-105 hover:shadow-xl";
   const toggle = (p: NonNullable<Panel>) => setPanel((cur) => (cur?.src === p.src ? null : p));
   return (
     <>
-      <div data-dock className="fixed bottom-4 right-4 z-40 hidden flex-col items-center gap-2 lg:flex print:hidden">
+      <div data-dock className="fixed bottom-4 right-4 z-40 hidden flex-col items-center gap-2.5 lg:flex print:hidden">
         {c.chat >= 0 && (
           <button type="button" onClick={() => toggle({ title: "Messenger", src: "/chat" })} className={cn(round, panel?.src === "/chat" && "ring-2 ring-navy-900")} title="Messenger" aria-label={`Messenger${c.chat ? ` (${c.chat} unread)` : ""}`}>
-            <MessagesSquare className="size-4" />
+            <MessagesSquare className="size-[22px]" />
             {c.chat > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-semibold text-white">{c.chat > 99 ? "99+" : c.chat}</span>}
           </button>
         )}
-        <NotificationBell unread={c.unread} urgent={c.urgent} className={round} iconClass="size-4" badgeClass="-right-1 -top-1 h-4 min-w-4 text-[10px]" />
+        <NotificationBell unread={c.unread} urgent={c.urgent} className={round} iconClass="size-[22px]" badgeClass="-right-1 -top-1 h-5 min-w-5 text-[11px]" />
         <button type="button" onClick={() => {
           // The guide for exactly this page when there is one (opens as a pop-up); otherwise all tutorials in the panel.
           if (document.documentElement.dataset.pageHelp) { setPanel(null); window.dispatchEvent(new Event("ams:help")); }
           else toggle({ title: "Tutorials", src: "/help" });
         }} className={cn(round, panel?.src === "/help" && "ring-2 ring-navy-900")} title="Tutorial for this page" aria-label="Tutorials">
-          <GraduationCap className="size-4" />
+          <GraduationCap className="size-[22px]" />
         </button>
       </div>
       {panel && (
-        <div role="dialog" aria-label={panel.title} className="fixed bottom-4 right-16 z-50 hidden h-[min(640px,calc(100vh-2rem))] w-[min(440px,calc(100vw-6rem))] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl lg:flex print:hidden">
+        <div role="dialog" aria-label={panel.title} className="fixed bottom-4 right-20 z-50 hidden h-[min(640px,calc(100vh-2rem))] w-[min(440px,calc(100vw-6rem))] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl lg:flex print:hidden">
           <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
             <p className="text-sm font-semibold">{panel.title}</p>
             <div className="flex items-center gap-1">

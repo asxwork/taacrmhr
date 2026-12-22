@@ -48,7 +48,7 @@ export function evaluateDay(input: {
   date: Date; shift: ShiftLike | null; punches: PunchLike[]; holiday?: string | null; leave?: { halfDay: boolean; type: string } | null;
   override?: { status: string; note: string | null; checkIn?: Date | null; checkOut?: Date | null; workedMin?: number; lateMin?: number; earlyMin?: number; overtimeMin?: number; corrected?: boolean } | null; now?: Date;
   /** Policy Planner rules (lib/attendance-policy.ts); defaults when left out. */
-  policy?: { absentUnderMin: number; overtimeAfterMin: number };
+  policy?: { absentUnderMin: number; overtimeAfterMin: number; halfLateMin?: number; halfEarlyMin?: number };
   /** Minutes on break that day. */
   breakMin?: number;
 }): DayResult {
@@ -137,7 +137,10 @@ export function evaluateDay(input: {
   const overtimeMin = shift.fixedOvertime && after > (input.policy?.overtimeAfterMin ?? OVERTIME_AFTER_MIN) ? after : 0;
   const counted = { workedMin: inside, stayMin: workedMin };
   if (input.policy?.absentUnderMin && inside < input.policy.absentUnderMin && !input.leave) return { ...base, ...counted, lateMin, earlyMin, status: "absent", note: base.note ?? "Too short to count (attendance policy)" };
-  const half = inside < shift.halfDayMin || input.leave?.halfDay;
+  // Policy Planner: coming in N hours late or leaving N hours early makes it a half day (instead of a late).
+  const bigLate = !!input.policy?.halfLateMin && lateMin >= input.policy.halfLateMin;
+  const bigEarly = !!input.policy?.halfEarlyMin && earlyMin >= input.policy.halfEarlyMin;
+  const half = inside < shift.halfDayMin || input.leave?.halfDay || bigLate || bigEarly;
   return { ...base, ...counted, lateMin, earlyMin, overtimeMin, status: half ? "half" : lateMin ? "late" : "present" };
 }
 

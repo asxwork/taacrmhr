@@ -34,20 +34,38 @@ export default async function PolicyPlanner() {
             </select>
           </Field>
         </Section>
-        <Section icon={<Hourglass className="size-5 text-amber-500" />} title="Short Duration Policy" text="Late arrivals beyond the shift's grace time, and days shorter than the shift's half-day limit.">
-          <Field label="Late arrivals that make one day's deduction" hint="0 = never deduct for lateness.">
-            <input name="latesPerDay" type="number" min={0} max={31} defaultValue={pay.latesPerDay} disabled={!canEdit} className="input w-32" />
-          </Field>
+        <Section icon={<Hourglass className="size-5 text-amber-500" />} title="Late & half day (fixed timing)" text="Late = after the shift start plus its grace minutes (set on each shift). Half days for very late or very early days.">
+          <div className="flex flex-wrap gap-4">
+            <Field label="Every Nth late = 1 day's pay" hint="e.g. 4: the 4th, 8th… late takes a day. 0 = never.">
+              <input name="latesPerDay" type="number" min={0} max={31} defaultValue={pay.latesPerDay} disabled={!canEdit} className="input w-32" />
+            </Field>
+            <Field label="Half day if this late (hours)" hint="e.g. 3. 0 = off.">
+              <input name="halfLateHours" type="number" step="0.25" min={0} max={12} defaultValue={policy.halfLateMin / 60} disabled={!canEdit} className="input w-32" />
+            </Field>
+            <Field label="Half day if left this early (hours)" hint="e.g. 3. 0 = off.">
+              <input name="halfEarlyHours" type="number" step="0.25" min={0} max={12} defaultValue={policy.halfEarlyMin / 60} disabled={!canEdit} className="input w-32" />
+            </Field>
+          </div>
           <ul className="mt-3 space-y-1 text-xs text-muted">
             {shifts.map((s) => <li key={s.id}>{s.name}: late after {s.graceMin} min · half day under {Math.round(s.halfDayMin / 6) / 10} h</li>)}
           </ul>
           <Link href="/settings/hr?tab=shifts" className="mt-1 inline-block text-xs text-navy-700 hover:underline">Edit shifts</Link>
         </Section>
-        <Section icon={<AlarmClock className="size-5 text-emerald-600" />} title="Overtime Policy" text="Time after the shift end, and all hours on off days and holidays.">
+        <Section icon={<AlarmClock className="size-5 text-emerald-600" />} title="Overtime Policy" text="Only for shifts with “Pays overtime” ticked (e.g. peons). Staying longer than the minutes below past the shift end counts — the whole time after the end; staying less doesn't count at all.">
           <div className="flex flex-wrap gap-4">
-            <Field label="Starts after (minutes past shift end)"><input name="overtimeAfterMin" type="number" min={0} max={600} defaultValue={policy.overtimeAfterMin} disabled={!canEdit} className="input w-32" /></Field>
+            <Field label="Counts when more than (minutes past shift end)" hint="e.g. 15: a 7:30 pm shift counts only after 7:45 pm."><input name="overtimeAfterMin" type="number" min={0} max={600} defaultValue={policy.overtimeAfterMin} disabled={!canEdit} className="input w-32" /></Field>
             <Field label="Paid at (× hourly rate)" hint="0 = not paid"><input name="overtimeRate" type="number" step="0.25" min={0} max={5} defaultValue={pay.overtimeRate} disabled={!canEdit} className="input w-32" /></Field>
           </div>
+          <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" name="overtimeRequests" defaultChecked={policy.overtimeRequests} disabled={!canEdit} className="mt-0.5 accent-navy-900" /><span><b>Overtime needs HR&apos;s OK</b><span className="block text-xs text-muted">Every morning, yesterday&apos;s overtime becomes an overtime request (Approvals). Payroll pays only the accepted ones.</span></span></label>
+        </Section>
+        <Section icon={<TimerReset className="size-5 text-sky-600" />} title="Flexible timing pay" text="For people on a flexible shift (e.g. sales: 9 hours any time between 10 am and 3 am).">
+          <Field label="How their pay is worked out">
+            <select name="flexPay" defaultValue={pay.flexPay} disabled={!canEdit} className="input w-full max-w-xl">
+              <option value="hours">By hours: no absent, late or half-day rules — only hours short are deducted</option>
+              <option value="days">By days: absent and half days like fixed timing</option>
+            </select>
+          </Field>
+          <p className="mt-2 text-xs text-muted">By hours: hourly rate = monthly salary ÷ (working days in the month × hours a day), e.g. 31 days − 5 Sundays = 26 × 9 h = 234 h. Hours short = hours due (working days so far, not leave or holidays) − hours worked.</p>
         </Section>
         {canEdit && <div className="lg:col-span-2"><SubmitButton>Save policies</SubmitButton></div>}
       </ActionForm>
