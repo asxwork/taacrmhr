@@ -22,7 +22,7 @@ type V = {
   id: string; subject: string; dueAt: Date | null; checkInAt: Date | null; checkInLat: number | null; checkInLng: number | null; checkInAcc: number | null;
   ownerId: string | null; clientName: string | null; clientPhone: string | null; clientEmail: string | null; clientNote: string | null;
   meetPlace: string | null; meetLat: number | null; meetLng: number | null; createdById: string | null; body: string | null; leadId: string | null; archivedAt: Date | null;
-  companions: { userId: string; status: string; user: { name: string } }[];
+  companions: { userId: string; status: string }[];
   owner: { name: string; phone: string | null } | null; createdBy: { name: string } | null; onBehalfOf: { id: string; name: string } | null; lead: { id: string; name: string; phone: string | null; project: { name: string } | null } | null;
 };
 
@@ -44,12 +44,15 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
   const today = startOfDay(new Date());
   const canCheckIn = can(user, "crm.visits", "create");
   const select = { id: true, subject: true, dueAt: true, checkInAt: true, checkInLat: true, checkInLng: true, checkInAcc: true, ownerId: true, clientName: true, clientPhone: true, clientEmail: true, clientNote: true, meetPlace: true, meetLat: true, meetLng: true, createdById: true, body: true, leadId: true, archivedAt: true,
-    companions: { select: { userId: true, status: true, user: { select: { name: true } } } },
+    companions: { select: { userId: true, status: true } },
     owner: { select: { name: true, phone: true } }, createdBy: { select: { name: true } }, onBehalfOf: { select: { id: true, name: true } }, lead: { select: { id: true, name: true, phone: true, project: { select: { name: true } } } } } as const;
   const [planned, done] = await Promise.all([
     db.activity.findMany({ where: { AND: [mine], type: "visit", ...(archivedView ? {} : { doneAt: null, dueAt: { lt: addDays(today, 31) } }) }, select, orderBy: { dueAt: archivedView ? "desc" : "asc" }, take: 120 }),
     db.activity.findMany({ where: { AND: [mine, { OR: [{ doneAt: { not: null } }, { checkInAt: { not: null } }] }], type: "visit" }, select, orderBy: { doneAt: "desc" }, take: 80 }),
   ]);
+  // Names of colleagues marked "also going" on these visits.
+  const goerIds = [...new Set([...planned, ...done].flatMap((v) => v.companions.map((c) => c.userId)))];
+  const nameOf = new Map((goerIds.length ? await db.user.findMany({ where: { id: { in: goerIds } }, select: { id: true, name: true } }) : []).map((u) => [u.id, u.name]));
   const [doneMonth, gpsMonth] = await Promise.all([
     db.activity.count({ where: { AND: [mine, { doneAt: { gte: startOfMonth(today) } }], type: "visit" } }),
     db.activity.count({ where: { AND: [mine, { checkInAt: { gte: startOfMonth(today) } }], type: "visit" } }),
@@ -114,7 +117,7 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
           <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-canvas py-0.5 pl-0.5 pr-2.5"><span className="grid size-5 place-items-center rounded-full bg-navy-900 text-[9px] font-semibold text-white">{initials(v.owner?.name)}</span>{v.owner?.name ?? "—"}</span>
             {v.createdById && v.createdById !== v.ownerId && v.createdBy && <span>booked by {v.createdBy.name}</span>}
-            {v.companions.map((c) => <span key={c.userId} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5", c.status === "confirmed" ? "bg-emerald-50 text-emerald-800" : c.status === "declined" ? "bg-red-50 text-red-700 line-through" : "bg-amber-50 text-amber-800")} title={c.status === "confirmed" ? "Going (confirmed)" : c.status === "declined" ? "Not going" : "Asked — not answered yet"}>+ {c.user.name}{c.status === "confirmed" ? " ✓" : c.status === "pending" ? " ?" : ""}</span>)}
+            {v.companions.map((c) => <span key={c.userId} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5", c.status === "confirmed" ? "bg-emerald-50 text-emerald-800" : c.status === "declined" ? "bg-red-50 text-red-700 line-through" : "bg-amber-50 text-amber-800")} title={c.status === "confirmed" ? "Going (confirmed)" : c.status === "declined" ? "Not going" : "Asked — not answered yet"}>+ {nameOf.get(c.userId) ?? "Colleague"}{c.status === "confirmed" ? " ✓" : c.status === "pending" ? " ?" : ""}</span>)}
             {kind === "done" && (v.checkInAt ? <span className="inline-flex items-center gap-1 text-emerald-700"><Crosshair className="size-3" />GPS{v.checkInAcc ? ` ~${Math.round(v.checkInAcc)} m` : ""}</span> : <span>no GPS check-in</span>)}
             {kind === "done" && v.checkInAcc && v.checkInAcc > 200 && <Badge tone="amber">Rough location</Badge>}
           </p>
