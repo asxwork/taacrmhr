@@ -70,7 +70,7 @@ export default async function HrDashboard({ searchParams }: { searchParams: Prom
     ...ATTENDANCE_DRILL.map((c) => ({ key: c.key, label: c.label, tone: c.tone, value: rows.filter((r) => c.test(r.d)).length, href: link(c.key) })),
   ];
   const earlyRisers = rows.filter((r) => r.d.checkIn).sort((a, b) => +a.d.checkIn! - +b.d.checkIn!).slice(0, 6);
-  const lateComers = rows.filter((r) => r.d.lateMin > 0).sort((a, b) => b.d.lateMin - a.d.lateMin).slice(0, 6);
+  const lateComers = rows.filter((r) => r.d.status === "late" && r.d.lateMin > 0).sort((a, b) => b.d.lateMin - a.d.lateMin).slice(0, 6);
   const k = company.kpis;
   // hidden: System Settings → Customization → Dashboard; layout: this person's own choice and order.
   const breaksOn = !offFeatures.has("breaks");

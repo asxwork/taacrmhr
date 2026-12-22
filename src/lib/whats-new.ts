@@ -33,10 +33,16 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
-        id: "sidebar-tutorials-bell", who: "Everyone", title: "Notifications and Tutorials are back in the menu",
-        body: "The menu now shows Notifications (with the unread count) and Tutorials as their own rows, just above your name. The ? button opens the guide for the page you are on.",
-        href: "/help", show: () => true,
-        check: ["Open the menu: Notifications and Tutorials rows are above your name; on the narrow menu they are icons."],
+        id: "lead-dupe-popup", who: "Sales agents", title: "Duplicate number? Decide right away, nothing typed is lost",
+        body: "On a new lead, as soon as you type a phone or e-mail that is already in AMS a pop-up shows whose lead it is, with Add to the existing lead or Create a new lead anyway. Adding to the existing lead fills in what it was missing and puts everything you typed on it as a note. Forms also no longer empty themselves after a warning.",
+        href: "/crm/leads/new", show: m("crm.leads", "create"),
+        check: ["New lead: type a number that is already a lead → the pop-up appears; pick Add to the existing lead and save → you land on the old lead with a New enquiry note."],
+      },
+      {
+        id: "dock-buttons", who: "Everyone", title: "Small round buttons at the bottom right",
+        body: "Messenger, Notifications and Tutorials are small round buttons at the bottom right again. They open as pop-ups; Tutorials opens the guide for the page you are on.",
+        href: "/home", show: () => true,
+        check: ["Bottom right: three small round buttons; Tutorials opens this page's guide."],
       },
       {
         id: "ri-import", who: "HR", title: "Attendance now matches ResourceInn",

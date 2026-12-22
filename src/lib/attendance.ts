@@ -208,11 +208,14 @@ export async function loadAttendance(employeeIds: string[], from: Date, to: Date
         const leave = myLeaves.find((l) => startOfDay(l.from) <= d && startOfDay(l.to) >= d);
         const holiday = holidaysBy.get(dk(d))?.find((h) => !h.branchId || h.branchId === e.branchId);
         const override = overrideBy.get(ek(e.id, d));
-        return evaluateDay({
-          date: d, shift: shiftOn(e.id, e.shift ?? defShift, d), now, punches: punchesBy.get(ek(e.id, d)) ?? [],
+        const dayShift = shiftOn(e.id, e.shift ?? defShift, d);
+        const r = evaluateDay({
+          date: d, shift: dayShift, now, punches: punchesBy.get(ek(e.id, d)) ?? [],
           holiday: holiday?.name ?? null, leave: leave ? { halfDay: leave.halfDay, type: leave.type.name } : null,
           override, policy, breakMin: breakBy.get(ek(e.id, d)),
         });
+        // Flexible hours have no start time: never late or early-left, even on a day imported from the old system.
+        return dayShift?.mode === "flexible" && (r.lateMin || r.earlyMin || r.status === "late") ? { ...r, lateMin: 0, earlyMin: 0, status: r.status === "late" ? "present" as const : r.status } : r;
       })
       // Policy Planner: a forgotten check-out can count as a half day or an absence instead of present.
       .map((r) => (r.status === "missing" && policy.missingAs !== "present" ? { ...r, status: policy.missingAs, note: r.note ?? "No check-out (attendance policy)" } : r))
@@ -239,7 +242,7 @@ export const ATTENDANCE_DRILL = [
   { key: "wfh", label: "WFH", tone: "violet", test: (d: DayResult) => !!d.note?.startsWith("Work from home") },
   { key: "early", label: "Early left", tone: "orange", test: (d: DayResult) => d.earlyMin > 0 },
   { key: "travel", label: "Travel", tone: "fuchsia", test: (d: DayResult) => !!d.note?.startsWith("Travel") || !!d.note?.startsWith("Official duty") },
-  { key: "late", label: "Late arrivals", tone: "amber", test: (d: DayResult) => d.lateMin > 0 },
+  { key: "late", label: "Late arrivals", tone: "amber", test: (d: DayResult) => d.status === "late" && d.lateMin > 0 },
   { key: "missing", label: "No check-out", tone: "orange", test: (d: DayResult) => d.status === "missing" },
   { key: "half", label: "Half day", tone: "fuchsia", test: (d: DayResult) => d.status === "half" },
 ] as const;

@@ -85,6 +85,27 @@ export function ActionForm({
     }
   }, undefined);
   const feedback = useRef<HTMLDivElement>(null);
+  // React empties a form after its action runs. When the save didn't go through (an error or a "save anyway?"
+  // question) everything typed is put back, so nobody has to fill the form in again.
+  const typed = useRef<{ el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement; value: string; checked: boolean }[]>([]);
+  useEffect(() => {
+    if (!(state?.error || state?.confirm)) return;
+    const restore = () => {
+      for (const t of typed.current) {
+        if (!t.el.isConnected) continue;
+        if (t.el instanceof HTMLInputElement && (t.el.type === "checkbox" || t.el.type === "radio")) {
+          if (t.el.checked !== t.checked) t.el.click();
+        } else if (t.el.value !== t.value) {
+          const proto = t.el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : t.el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+          Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(t.el, t.value);
+          t.el.dispatchEvent(new Event(t.el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+        }
+      }
+    };
+    restore();
+    const again = setTimeout(restore, 0); // after React's own reset, if it lands later
+    return () => clearTimeout(again);
+  }, [state]);
   // Long forms submit from the bottom: bring the message into view so it is never missed.
   useEffect(() => {
     if (state?.error || state?.confirm) feedback.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -100,7 +121,13 @@ export function ActionForm({
     }
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   const okMessage = state?.ok ? state.message ?? successMessage : undefined;
+  const remember = (form: HTMLFormElement) => {
+    typed.current = [...form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input, select, textarea")]
+      .filter((el) => !(el instanceof HTMLInputElement && ["file", "submit", "button", "password"].includes(el.type)) && el.name !== "confirm")
+      .map((el) => ({ el, value: el.value, checked: el instanceof HTMLInputElement ? el.checked : false }));
+  };
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    remember(e.currentTarget);
     if (confirmed.current) { confirmed.current = false; return; }
     const items = reviewItems(e.currentTarget);
     const auto = /^\/(hr|me)(\/|$)/.test(pathname) && !e.currentTarget.querySelector('input[type="hidden"][name="id"]') && items.length >= 3;

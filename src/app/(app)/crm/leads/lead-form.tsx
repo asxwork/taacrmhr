@@ -5,6 +5,7 @@ import { ProjectPicker } from "@/components/crm/project-picker";
 import { INTERESTS, PROPERTY_TYPES } from "@/lib/crm-shared";
 import { EmailList, PhoneList, UnitPicker, type UnitOption } from "@/components/crm/contact-lists";
 import { saveLead } from "./actions";
+import { DupeWatch } from "@/components/crm/dupe-watch";
 import { CustomFieldInputs, type CustomInput } from "@/components/crm/custom-field-inputs";
 
 type LeadValues = {
@@ -61,6 +62,7 @@ export function LeadForm({
     <ActionForm action={saveLead}>
       {lead && <input type="hidden" name="id" value={lead.id} />}
       {!lead && prefill?.visitId && <input type="hidden" name="visitId" value={prefill.visitId} />}
+      {!lead && <DupeWatch />}
       {canConfigure && (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-navy-900/25 bg-navy-900/[0.03] px-3 py-2 text-xs">
           <span className="text-muted">Need another field on leads?</span>

@@ -77,7 +77,7 @@ export async function saveLead(_: FormState, fd: FormData): Promise<FormState> {
   if ("error" in custom) return { error: custom.error };
 
   const key = phoneKey(phone);
-  if (fd.get("confirm") !== "on") {
+  if (fd.get("confirm") !== "on" && !(!id && str(fd, "mergeInto"))) {
     const dup = await findDuplicate(key, email, id || undefined);
     if (dup) return { confirm: `${dup} Tick to save anyway.` };
   }
@@ -123,6 +123,39 @@ export async function saveLead(_: FormState, fd: FormData): Promise<FormState> {
   };
 
   let leadId = id;
+  // New lead form, "Add to the existing lead": no second lead. The old one keeps its data, gets whatever it was
+  // missing from this form, a note with everything typed, and its owner is told about the new enquiry.
+  const mergeInto = !existing ? str(fd, "mergeInto") : "";
+  if (mergeInto) {
+    const old = await db.lead.findUnique({ where: { id: mergeInto } });
+    if (!old) return { error: "That lead no longer exists. Untick Add to the existing lead and save again." };
+    const fill: Record<string, unknown> = {};
+    for (const k of ["email", "sourceId", "campaign", "sourceInfo", "projectId", "projectName", "unitId", "interest", "propertyType", "developerName", "location", "sizeWanted", "budgetMin", "budgetMax"] as const) {
+      const v = (data as Record<string, unknown>)[k];
+      if (v != null && v !== "" && (old as Record<string, unknown>)[k] == null) fill[k] = v;
+    }
+    // Extra numbers / e-mails typed here join the lead's lists.
+    const join = (cur: string | null, add: { type: string; value: string }[] | null) => {
+      if (!add?.length) return undefined;
+      let list: { type: string; value: string }[] = [];
+      try { list = cur ? JSON.parse(cur) : []; } catch {}
+      const seen = new Set(list.map((x) => x.value.replace(/\D/g, "") || x.value.toLowerCase()));
+      const more = add.filter((x) => !seen.has(x.value.replace(/\D/g, "") || x.value.toLowerCase()));
+      return more.length ? JSON.stringify([...list, ...more].slice(0, 10)) : undefined;
+    };
+    const ph = join(old.phones ?? (old.phone ? JSON.stringify([{ type: "Mobile", value: old.phone }]) : null), phones);
+    const em = join(old.emails ?? (old.email ? JSON.stringify([{ type: "Work", value: old.email }]) : null), emails);
+    await db.lead.update({ where: { id: old.id }, data: { ...fill, ...(ph && { phones: ph }), ...(em && { emails: em }), ...(!old.phone && phone ? { phone, phoneKey: key } : {}), lastActivityAt: new Date() } });
+    const lines = [`New enquiry added by ${user.name} (same number / e-mail)`, name !== old.name ? `Name given: ${name}` : null, phone ? `Phone: ${phone}` : null, email ? `E-mail: ${email}` : null,
+      data.interest ? `Interest: ${data.interest}` : null, data.propertyType ? `Type: ${data.propertyType}` : null, data.location ? `Area: ${data.location}` : null,
+      budgetMin || budgetMax ? `Budget: ${[budgetMin, budgetMax].filter(Boolean).map((b) => fmtPKR(b)).join(" – ")}` : null, data.notes ? `Notes: ${data.notes}` : null].filter(Boolean).join("\n");
+    await db.activity.create({ data: { type: "system", subject: `New enquiry added by ${user.name}`.slice(0, 180), body: lines, doneAt: new Date(), leadId: old.id, createdById: user.id, ownerId: user.id } });
+    if (old.ownerId && old.ownerId !== user.id) await notify(old.ownerId, `New enquiry on your lead ${old.name}`, { body: `Added by ${user.name}`, link: `/crm/leads/${old.id}` }).catch(() => {});
+    await audit(user.id, "update", "lead", old.id, `Added a new enquiry to lead ${old.name} instead of a duplicate`);
+    revalidatePath("/crm/leads");
+    const visible = await (await import("@/lib/permissions")).scopeWhere(user, "crm.leads");
+    redirect(visible && (await db.lead.findFirst({ where: { id: old.id, ...visible }, select: { id: true } })) ? `/crm/leads/${old.id}` : "/crm/leads");
+  }
   if (existing) {
     await db.lead.update({ where: { id }, data });
     if (existing.ownerId !== ownerId) {

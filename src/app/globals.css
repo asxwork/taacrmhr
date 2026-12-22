@@ -257,6 +257,9 @@ html[data-report] .app-main h1 { font-size: 1.5rem; line-height: 2rem; }
   --sb-w: 15rem;
 }
 [data-sidebar="collapsed"] { --sb-w: 4.5rem; }
+/* Page shown inside a pop-up (round Messenger / Tutorials buttons): no menu, no round buttons, no width for the menu. */
+html[data-embed] aside, html[data-embed] [data-dock], html[data-embed] nav[aria-label="Quick navigation"] { display: none !important; }
+html[data-embed] [data-sidebar] { --sb-w: 0rem !important; }
 /* HR (ResourceInn-style): module rail with labels + panel of the module's pages. */
 [data-sidebar="modules"] { --sb-w: 19.5rem; }
 [data-sidebar="modules-collapsed"] { --sb-w: 5.5rem; }
