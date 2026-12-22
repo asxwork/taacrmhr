@@ -82,13 +82,22 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
   } else return { error: "Choose who the visit is for." };
 
   const who = clientName ?? (leadId ? (await db.lead.findUnique({ where: { id: leadId }, select: { name: true } }))?.name : null) ?? "client";
-  await db.activity.create({ data: {
+  const visit = await db.activity.create({ data: {
     type: "visit", subject: `Site visit${place ? ` · ${place}` : ""}${who ? ` with ${who}` : ""}`.slice(0, 190), body: notes || null,
     dueAt: due, doneAt: done ? due : null, leadId, onBehalfOfId, clientName, clientPhone, clientEmail, clientNote,
     meetPlace: meetPlace ?? (pinOk ? "Pinned location" : null), meetLat: pinOk ? meetLat : null, meetLng: pinOk ? meetLng : null,
     ownerId: goer.id, createdById: user.id, branchId: goer.branchId,
   } });
   if (leadId && done) await db.lead.update({ where: { id: leadId }, data: { lastActivityAt: new Date() } });
+  // Going together: each colleague is asked to confirm (they see it in Site visits and get a notification).
+  const companions = [...new Set(fd.getAll("companionIds").map(String))].filter((id) => id && id !== goer.id).slice(0, 10);
+  if (companions.length) {
+    const ok = await db.user.findMany({ where: { id: { in: companions }, active: true }, select: { id: true } });
+    for (const c of ok) {
+      await db.visitCompanion.create({ data: { activityId: visit.id, userId: c.id, status: c.id === user.id ? "confirmed" : "pending", respondedAt: c.id === user.id ? new Date() : null } });
+      if (c.id !== user.id) await notify(c.id, `${user.name} added you to a site visit — are you going?`, { body: `${who}${place ? ` · ${place}` : ""}${due ? ` · ${due.toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}. Open Site visits to confirm.`, link: "/crm/visits?confirm=1", watch: true });
+    }
+  }
   if (goer.id !== user.id) await notify(goer.id, `${user.name} booked a site visit for you`, { body: `${who}${place ? ` · ${place}` : ""}${due ? ` · ${due.toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}${meetPlace ? ` · meet at ${meetPlace}` : ""}`, link: "/crm/visits", watch: true });
   if (onBehalfOfId && onBehalfOfId !== goer.id) await notify(onBehalfOfId, `${user.name} ${done ? "did" : "will do"} a site visit for you`, { body: `${who}${place ? ` · ${place}` : ""}`, link: leadId ? `/crm/leads/${leadId}` : "/crm/visits", watch: true });
   revalidatePath("/crm/visits");
@@ -100,7 +109,8 @@ export async function checkInVisit(activityId: string, lat: number, lng: number,
   const user = await requirePermission("crm.visits", "create");
   if (![lat, lng].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return { error: "Couldn't read your location." };
   const a = await db.activity.findUnique({ where: { id: activityId }, select: { id: true, type: true, ownerId: true, branchId: true, leadId: true, checkInAt: true } });
-  if (!a || a.type !== "visit" || !(await scopeMatcher(user, "crm.visits", "create"))(a)) return { error: "You can't check in to this visit." };
+  const goingToo = a ? !!(await db.visitCompanion.findFirst({ where: { activityId: a.id, userId: user.id, status: "confirmed" }, select: { id: true } })) : false;
+  if (!a || a.type !== "visit" || !(goingToo || (await scopeMatcher(user, "crm.visits", "create"))(a))) return { error: "You can't check in to this visit." };
   if (a.checkInAt) return { error: "Already checked in." };
   const now = new Date();
   await db.activity.update({ where: { id: a.id }, data: { checkInAt: now, checkInLat: lat, checkInLng: lng, checkInAcc: acc, doneAt: now } });
@@ -160,5 +170,16 @@ export async function visitAdmin(fd: FormData) {
   if (op === "archive") await db.activity.update({ where: { id }, data: { archivedAt: new Date() } });
   else if (op === "restore") await db.activity.update({ where: { id }, data: { archivedAt: null } });
   else if (op === "delete") await db.activity.delete({ where: { id } });
+  revalidatePath("/crm/visits");
+}
+
+/** A colleague added to a visit: yes, I'm going / no, I'm not. */
+export async function answerVisitCompanion(fd: FormData) {
+  const user = await requirePermission("crm.visits");
+  const c = await db.visitCompanion.findFirst({ where: { activityId: String(fd.get("activityId") ?? ""), userId: user.id }, include: { activity: { select: { ownerId: true, subject: true } } } });
+  if (!c) return;
+  const yes = fd.get("answer") === "yes";
+  await db.visitCompanion.update({ where: { id: c.id }, data: { status: yes ? "confirmed" : "declined", respondedAt: new Date() } });
+  if (c.activity.ownerId && c.activity.ownerId !== user.id) await notify(c.activity.ownerId, `${user.name} ${yes ? "confirmed they're going" : "isn't going"} on your site visit`, { body: c.activity.subject, link: "/crm/visits" }).catch(() => {});
   revalidatePath("/crm/visits");
 }

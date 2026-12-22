@@ -23,6 +23,9 @@ export function VisitForm({ leads, colleagues, projects, me }: { leads: Opt[]; c
   const [open, setOpen] = useState(false);
   const [match, setMatch] = useState<Hit | null | "none">(null);
   const [colleague, setColleague] = useState(false);
+  const [goer, setGoer] = useState(me);
+  const [also, setAlso] = useState<string[]>([]);
+  const [alsoQ, setAlsoQ] = useState("");
   const [when, setWhen] = useState<"now" | "later">("now");
   const [due, setDue] = useState("");
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
@@ -98,14 +101,33 @@ export function VisitForm({ leads, colleagues, projects, me }: { leads: Opt[]; c
       <div className={section}>
         {head(<Users className="size-4" />, "Who")}
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">Who does the visit</span>
-            <select name="agentId" defaultValue={me} className="input"><option value={me}>Me</option>{colleagues.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-          {!picked && (
+          <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">Who leads the visit</span>
+            <select name="agentId" value={goer} onChange={(e) => { setGoer(e.target.value); setAlso((a) => a.filter((x) => x !== e.target.value)); }} className="input"><option value={me}>Me</option>{colleagues.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          {/* Whose client: from the number when it's already someone's lead, otherwise chosen here. */}
+          {picked ? null : match && match !== "none" ? (
+            <div><span className="mb-1 block text-xs font-medium text-ink/80">Whose client is it</span><p className="input flex items-center bg-canvas/60 text-sm">{match.owner}&apos;s client <span className="ml-1 text-xs text-muted">(from the number)</span></p></div>
+          ) : (
             <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">Whose client is it</span>
               <select name="colleagueId" defaultValue="" onChange={(e) => setColleague(!!e.target.value)} className="input"><option value="">Mine</option>{colleagues.map((c) => <option key={c.id} value={c.id}>{c.name}&apos;s client</option>)}</select></label>
           )}
         </div>
-        <p className="mt-2 text-xs text-muted">Booking for another agent puts it in their site visits and tells them. A colleague&apos;s client: they&apos;re told too.</p>
+        {/* Going together: each colleague ticked here is asked to confirm they're on this visit. */}
+        <div className="mt-3">
+          <span className="mb-1 block text-xs font-medium text-ink/80">Also going <span className="font-normal text-muted">(optional — they&apos;re asked to confirm)</span></span>
+          {also.map((id) => <input key={id} type="hidden" name="companionIds" value={id} />)}
+          <div className="flex flex-wrap gap-1.5">
+            {also.map((id) => { const c = colleagues.find((x) => x.id === id) ?? (id === me ? { id: me, name: "Me" } : null); return c ? <button key={id} type="button" onClick={() => setAlso((a) => a.filter((x) => x !== id))} className="inline-flex items-center gap-1 rounded-full bg-navy-900 px-3 py-1 text-xs font-medium text-white">{c.name} <X className="size-3" /></button> : null; })}
+            <input value={alsoQ} onChange={(e) => setAlsoQ(e.target.value)} placeholder="Add a colleague…" className="input h-8 w-44 text-sm" />
+          </div>
+          {alsoQ.trim() && (
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {[...(goer !== me ? [{ id: me, name: "Me" }] : []), ...colleagues].filter((c) => c.id !== goer && !also.includes(c.id) && c.name.toLowerCase().includes(alsoQ.trim().toLowerCase())).slice(0, 8).map((c) => (
+                <button key={c.id} type="button" onClick={() => { setAlso((a) => [...a, c.id]); setAlsoQ(""); }} className="rounded-full border border-line px-3 py-1 text-xs hover:bg-canvas">+ {c.name}</button>
+              ))}
+            </div>
+          )}
+        </div>
+        <p className="mt-2 text-xs text-muted">Booking for another agent puts it in their site visits and tells them. Colleagues under “Also going” get a notification to confirm they&apos;re going together.</p>
       </div>
 
       <div className={section}>

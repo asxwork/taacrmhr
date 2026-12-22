@@ -505,6 +505,8 @@ model Activity {
   @@index([type, doneAt])
   @@index([ownerId, dueAt])
   @@index([ownerId, doneAt])
+  /// Colleagues going on this site visit too (each confirms or declines).
+  companions  VisitCompanion[]
 }
 
 // ─── Inventory ───────────────────────────────────────────────
@@ -3538,4 +3540,19 @@ model ProjectChange {
 
   @@index([projectId, createdAt])
   @@index([status])
+}
+
+/// A colleague going on a site visit with its agent. They're notified and confirm (or say they're not going).
+model VisitCompanion {
+  id          String    @id @default(cuid())
+  activityId  String
+  activity    Activity  @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  userId      String
+  /// pending | confirmed | declined
+  status      String    @default("pending")
+  respondedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([activityId])
+  @@index([userId, status])
 }

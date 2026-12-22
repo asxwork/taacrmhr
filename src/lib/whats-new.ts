@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "visit-together", who: "Sales agents", title: "Site visits together",
+        body: "Log a visit → Who → Also going: add the colleagues going with you. They get a notification and tap I'm going or Not me on the visit; the card shows who confirmed. Whose client it is now comes from the phone number when it's already someone's lead.",
+        href: "/crm/visits", show: m("crm.visits", "create"),
+        check: ["Log a visit, add a colleague under Also going → they see the visit with I'm going / Not me; after confirming the card shows + Name ✓."],
+      },
+      {
         id: "project-approvals", who: "Everyone", title: "Project edits need a Super Admin's approval, with full history",
         body: "When anyone except a Super Admin edits a project, the change waits for approval: Super Admins get a notification and see each field old → new on the project, with Approve / Reject. Every change (applied, approved or rejected) stays in the project's Changes history.",
         href: "/inventory?tab=projects", show: m("inventory.projects"),

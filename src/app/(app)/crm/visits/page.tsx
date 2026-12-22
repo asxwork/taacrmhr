@@ -5,7 +5,7 @@ import { CopyLink } from "@/components/copy-link";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { pkStart, pkToday, visitsReport, visitsText } from "@/lib/visit-report";
-import { updateVisit, visitAdmin } from "./actions";
+import { answerVisitCompanion, updateVisit, visitAdmin } from "./actions";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { cn } from "@/lib/utils";
 import { db } from "@/lib/db";
@@ -22,6 +22,7 @@ type V = {
   id: string; subject: string; dueAt: Date | null; checkInAt: Date | null; checkInLat: number | null; checkInLng: number | null; checkInAcc: number | null;
   ownerId: string | null; clientName: string | null; clientPhone: string | null; clientEmail: string | null; clientNote: string | null;
   meetPlace: string | null; meetLat: number | null; meetLng: number | null; createdById: string | null; body: string | null; leadId: string | null; archivedAt: Date | null;
+  companions: { userId: string; status: string; user: { name: string } }[];
   owner: { name: string; phone: string | null } | null; createdBy: { name: string } | null; onBehalfOf: { id: string; name: string } | null; lead: { id: string; name: string; phone: string | null; project: { name: string } | null } | null;
 };
 
@@ -32,16 +33,18 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
   const scope = (await scopeWhere(user, "crm.visits"))!;
   // Visits colleagues did for me show here too.
   // …and visits I booked for another agent.
-  const mine0 = Object.keys(scope).length ? { OR: [scope, { onBehalfOfId: user.id }, { createdById: user.id }] } : {};
+  // …and visits I was added to as "also going".
+  const mine0 = Object.keys(scope).length ? { OR: [scope, { onBehalfOfId: user.id }, { createdById: user.id }, { companions: { some: { userId: user.id, status: { not: "declined" } } } }] } : {};
   // "Mine" narrows a manager's view to their own visits; the search looks at the client, project and place.
   const q = sp.q?.trim();
   const archivedView = sp.tab === "archived" && user.isSuperAdmin;
-  const mine = { AND: [mine0, { archivedAt: archivedView ? { not: null } : null }, ...(sp.who === "me" ? [{ OR: [{ ownerId: user.id }, { onBehalfOfId: user.id }, { createdById: user.id }] }] : []),
+  const mine = { AND: [mine0, { archivedAt: archivedView ? { not: null } : null }, ...(sp.who === "me" ? [{ OR: [{ ownerId: user.id }, { onBehalfOfId: user.id }, { createdById: user.id }, { companions: { some: { userId: user.id } } }] }] : []),
     ...(q ? [{ OR: [{ subject: { contains: q } }, { clientName: { contains: q } }, { clientPhone: { contains: q } }, { meetPlace: { contains: q } }, { lead: { name: { contains: q } } }] }] : [])] };
   const seesTeam = Object.keys(scope).length === 0 || !("ownerId" in scope);
   const today = startOfDay(new Date());
   const canCheckIn = can(user, "crm.visits", "create");
   const select = { id: true, subject: true, dueAt: true, checkInAt: true, checkInLat: true, checkInLng: true, checkInAcc: true, ownerId: true, clientName: true, clientPhone: true, clientEmail: true, clientNote: true, meetPlace: true, meetLat: true, meetLng: true, createdById: true, body: true, leadId: true, archivedAt: true,
+    companions: { select: { userId: true, status: true, user: { select: { name: true } } } },
     owner: { select: { name: true, phone: true } }, createdBy: { select: { name: true } }, onBehalfOf: { select: { id: true, name: true } }, lead: { select: { id: true, name: true, phone: true, project: { select: { name: true } } } } } as const;
   const [planned, done] = await Promise.all([
     db.activity.findMany({ where: { AND: [mine], type: "visit", ...(archivedView ? {} : { doneAt: null, dueAt: { lt: addDays(today, 31) } }) }, select, orderBy: { dueAt: archivedView ? "desc" : "asc" }, take: 120 }),
@@ -111,12 +114,17 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
           <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-canvas py-0.5 pl-0.5 pr-2.5"><span className="grid size-5 place-items-center rounded-full bg-navy-900 text-[9px] font-semibold text-white">{initials(v.owner?.name)}</span>{v.owner?.name ?? "—"}</span>
             {v.createdById && v.createdById !== v.ownerId && v.createdBy && <span>booked by {v.createdBy.name}</span>}
+            {v.companions.map((c) => <span key={c.userId} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5", c.status === "confirmed" ? "bg-emerald-50 text-emerald-800" : c.status === "declined" ? "bg-red-50 text-red-700 line-through" : "bg-amber-50 text-amber-800")} title={c.status === "confirmed" ? "Going (confirmed)" : c.status === "declined" ? "Not going" : "Asked — not answered yet"}>+ {c.user.name}{c.status === "confirmed" ? " ✓" : c.status === "pending" ? " ?" : ""}</span>)}
             {kind === "done" && (v.checkInAt ? <span className="inline-flex items-center gap-1 text-emerald-700"><Crosshair className="size-3" />GPS{v.checkInAcc ? ` ~${Math.round(v.checkInAcc)} m` : ""}</span> : <span>no GPS check-in</span>)}
             {kind === "done" && v.checkInAcc && v.checkInAcc > 200 && <Badge tone="amber">Rough location</Badge>}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:max-w-[16rem] sm:justify-end">
-          {kind === "plan" && canCheckIn && v.ownerId === user.id && <CheckInButton id={v.id} />}
+          {v.companions.some((c) => c.userId === user.id && c.status === "pending") && <>
+            <form action={answerVisitCompanion}><input type="hidden" name="activityId" value={v.id} /><input type="hidden" name="answer" value="yes" /><button className={cn(btn, "border-emerald-300 bg-emerald-600 text-white hover:bg-emerald-700")}>I&apos;m going</button></form>
+            <form action={answerVisitCompanion}><input type="hidden" name="activityId" value={v.id} /><input type="hidden" name="answer" value="no" /><button className={btn}>Not me</button></form>
+          </>}
+          {kind === "plan" && canCheckIn && (v.ownerId === user.id || v.companions.some((c) => c.userId === user.id && c.status === "confirmed")) && <CheckInButton id={v.id} />}
           {meetUrl(v) && <a href={meetUrl(v)!} target="_blank" rel="noreferrer" className={btn}><Navigation className="size-3.5" />Directions</a>}
           {kind === "plan" && waLink(v) && <a href={waLink(v)!} target="_blank" rel="noreferrer" className={cn(btn, "border-[#25D366]/40 text-[#128C7E] hover:bg-[#25D366]/10")}><MessageCircle className="size-3.5" />WhatsApp client</a>}
           {kind === "done" && v.checkInLat != null && v.checkInLng != null && <a href={map(v.checkInLat, v.checkInLng)} target="_blank" rel="noreferrer" className={btn}><Crosshair className="size-3.5" />Check-in map</a>}
