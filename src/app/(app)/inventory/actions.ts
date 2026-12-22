@@ -52,7 +52,16 @@ export async function saveProject(_: FormState, fd: FormData): Promise<FormState
     mapUrl: link("mapUrl"), videoUrl: link("videoUrl"),
     launchDate: text("launchDate", 40), constructionStart: text("constructionStart", 40), handover: text("handover", 40),
   };
-  const project = id ? await db.project.update({ where: { id }, data }) : await db.project.create({ data });
+  // Edits: a Super Admin's apply now; anyone else's wait for a Super Admin's approval. Both are kept as history.
+  let pendingNote = "";
+  let project: { id: string };
+  if (id) {
+    const cur = await db.project.findUnique({ where: { id } });
+    if (!cur) return { error: "Project not found." };
+    const r = await (await import("@/lib/project-changes")).recordProjectEdit(id, cur.name, cur as unknown as Record<string, unknown>, data, user);
+    if (r.kind === "pending") pendingNote = `?pending=${r.n}`;
+    project = cur;
+  } else project = await db.project.create({ data });
   if (!id) {
     if (photoFiles(fd, "photos").length) {
       // AI mode (Super Admin) brings many brochure pictures at once.
@@ -72,7 +81,16 @@ export async function saveProject(_: FormState, fd: FormData): Promise<FormState
   await audit(user.id, id ? "update" : "create", "project", project.id, `${id ? "Updated" : "Created"} project ${name}`);
   revalidatePath("/inventory");
   revalidatePath(`/inventory/projects/${project.id}`);
-  redirect(`/inventory/projects/${project.id}`);
+  redirect(`/inventory/projects/${project.id}${pendingNote}`);
+}
+
+/** Super Admin: approve or reject someone's project change. */
+export async function decideProjectChange(fd: FormData) {
+  const user = await requirePermission("inventory.projects");
+  if (!user.isSuperAdmin) return;
+  const r = await (await import("@/lib/project-changes")).decideProjectChange(str(fd, "id"), str(fd, "op") === "approve", user, str(fd, "note").slice(0, 300));
+  if (r && "ok" in r) await audit(user.id, "update", "project", str(fd, "projectId"), `${str(fd, "op") === "approve" ? "Approved" : "Rejected"} a project change`);
+  revalidatePath(`/inventory/projects/${str(fd, "projectId")}`);
 }
 
 export async function saveBlock(_: FormState, fd: FormData): Promise<FormState> {

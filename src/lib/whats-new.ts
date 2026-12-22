@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "project-approvals", who: "Everyone", title: "Project edits need a Super Admin's approval, with full history",
+        body: "When anyone except a Super Admin edits a project, the change waits for approval: Super Admins get a notification and see each field old → new on the project, with Approve / Reject. Every change (applied, approved or rejected) stays in the project's Changes history.",
+        href: "/inventory?tab=projects", show: m("inventory.projects"),
+        check: ["Log in as a projects manager, edit a project's delivery date → it says it's waiting for approval; as Super Admin open the project → Approve → the new date shows and the history lists it."],
+      },
+      {
         id: "client-pages", who: "Sales agents", title: "Better client pages for listings and projects",
         body: "The page clients open from your WhatsApp link is new: a big photo gallery (tap for full screen), price and key facts, and WhatsApp / Call buttons that stay at the bottom on phones. Projects now have their own client page too — price range, payment plan, amenities and location — with you as the contact. Find it on a project: Copy client page link, or it's added to Share on WhatsApp.",
         href: "/inventory?tab=projects", show: m("inventory.projects"),

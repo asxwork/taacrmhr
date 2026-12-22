@@ -3516,3 +3516,26 @@ model WhatsNewSeen {
   @@unique([userId, releaseId])
   @@index([releaseId])
 }
+
+/// A change to a project: Super Admin edits apply straight away; anyone else's waits here until a Super Admin approves
+/// it. Every change stays as the project's history (who, when, field: old → new).
+model ProjectChange {
+  id          String    @id @default(cuid())
+  projectId   String
+  byId        String?
+  byName      String?
+  /// pending | approved | rejected | applied (Super Admin, no approval needed)
+  status      String    @default("pending")
+  /// [{ field, label, from, to }] as shown to people
+  changes     String    @db.Text // @text
+  /// The new values of the changed fields, applied on approval
+  data        String    @db.Text // @text
+  decidedById String?
+  decidedBy   String?
+  decidedAt   DateTime?
+  note        String?
+  createdAt   DateTime  @default(now())
+
+  @@index([projectId, createdAt])
+  @@index([status])
+}

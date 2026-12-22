@@ -28,11 +28,13 @@ import { BrandPagesFields } from "@/components/inventory/brand-pages-fields";
 import { PdfPreviewButton } from "@/components/inventory/pdf-preview-button";
 import { deleteProjectImage, setProjectCover, uploadProjectImages } from "../../actions";
 import { PhotoManager } from "@/components/photo-manager";
+import { decideProjectChange } from "../../actions";
+import { formatDistanceToNowStrict } from "date-fns";
 import { ProjectGallery } from "@/components/inventory/project-gallery";
 
 export const metadata = { title: "Project" };
 
-type SP = { photos?: string; edit?: string; blocks?: string; bulk?: string; add?: string; status?: string; photo?: string; summary?: string; pages?: string };
+type SP = { photos?: string; edit?: string; blocks?: string; bulk?: string; add?: string; status?: string; photo?: string; summary?: string; pages?: string; pending?: string };
 const fileInput = "block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-navy-900 file:px-3 file:py-1.5 file:text-white";
 
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
@@ -126,8 +128,14 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   ] as [string, React.ReactNode][]).filter(([, v]) => v != null && v !== "");
   const H2 = ({ children }: { children: React.ReactNode }) => <h2 className="mb-3 font-display text-lg font-semibold">{children}</h2>;
 
+  // Changes: pending ones (Super Admin decides) and the history of everything applied or decided.
+  const changes = (await db.projectChange.findMany({ where: { projectId: id }, orderBy: { createdAt: "desc" }, take: 40 }))
+    .map((c) => ({ ...c, list: JSON.parse(c.changes) as { field: string; label: string; from: string; to: string }[] }));
+  const pendingChanges = changes.filter((c) => c.status === "pending");
   return (
     <>
+      {sp.pending && <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Your {sp.pending} change{sp.pending === "1" ? "" : "s"} went to a Super Admin for approval. They show on the project once approved.</p>}
+      {user.isSuperAdmin && pendingChanges.length > 0 && <a href="#changes" className="mb-4 flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-amber-600">{pendingChanges.length} change{pendingChanges.length === 1 ? "" : "s"} waiting for your approval → review</a>}
       <ListLink href="/inventory?tab=projects" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
         <ArrowLeft className="size-4" /> Projects
       </ListLink>
@@ -271,6 +279,51 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             </section>
           )}
 
+          {/* Changes: approval and history */}
+          {changes.length > 0 && (
+            <section id="changes" className="scroll-mt-4">
+              <H2>Changes</H2>
+              <ul className="space-y-3">
+                {changes.map((c) => (
+                  <li key={c.id} className={cn("rounded-xl border bg-surface p-4", c.status === "pending" ? "border-amber-300 ring-1 ring-amber-200" : "border-line")}>
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <b>{c.byName ?? "Someone"}</b>
+                      <span className="text-muted">{c.status === "pending" ? "wants to change" : "changed"} {c.list.length} field{c.list.length === 1 ? "" : "s"} · {formatDistanceToNowStrict(c.createdAt, { addSuffix: true })}</span>
+                      <span className={cn("ml-auto rounded-full px-2 py-0.5 text-[11px] font-semibold", c.status === "pending" ? "bg-amber-100 text-amber-800" : c.status === "rejected" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700")}>
+                        {c.status === "pending" ? "Waiting for approval" : c.status === "rejected" ? `Rejected by ${c.decidedBy ?? "admin"}` : c.status === "approved" ? `Approved by ${c.decidedBy ?? "admin"}` : "Applied"}
+                      </span>
+                    </div>
+                    <table className="mt-2 w-full text-sm">
+                      <tbody>
+                        {c.list.map((d) => (
+                          <tr key={d.field} className="border-t border-line align-top">
+                            <td className="w-40 py-1.5 pr-3 text-muted">{d.label}</td>
+                            <td className="py-1.5 pr-3 text-red-700/80 line-through decoration-red-300">{d.from}</td>
+                            <td className="py-1.5 font-medium text-emerald-800">{d.to}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {c.note && <p className="mt-2 text-xs text-muted">Note: {c.note}</p>}
+                    {c.status === "pending" && user.isSuperAdmin && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <form action={decideProjectChange}>
+                          <input type="hidden" name="id" value={c.id} /><input type="hidden" name="projectId" value={id} /><input type="hidden" name="op" value="approve" />
+                          <button className="h-9 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700">Approve</button>
+                        </form>
+                        <form action={decideProjectChange} className="flex min-w-0 flex-1 gap-2">
+                          <input type="hidden" name="id" value={c.id} /><input type="hidden" name="projectId" value={id} /><input type="hidden" name="op" value="reject" />
+                          <input name="note" placeholder="Reason for rejecting (optional)" className="input h-9 min-w-0 flex-1 text-sm" />
+                          <button className="h-9 rounded-lg border border-line px-4 text-sm font-medium text-red-600 hover:bg-red-50">Reject</button>
+                        </form>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {/* Similar projects */}
           {similar.length > 0 && (
             <section>
@@ -311,14 +364,14 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           </Card>
 
           {sales.length > 0 && (
-            <div className="grid grid-cols-1 gap-2">
-              {sales.map(([label, n, sub]) => {
-                const inner = <><p className="text-xs text-muted">{label}</p><p className="text-lg font-semibold tabular-nums">{n}</p>{sub && <p className="truncate text-xs text-muted">{sub}</p>}</>;
+            <Card className="grid divide-x divide-line overflow-hidden" style={{ gridTemplateColumns: `repeat(${sales.length}, minmax(0, 1fr))` }}>
+              {sales.map(([label, n]) => {
+                const inner = <><p className="text-xl font-semibold tabular-nums">{n}</p><p className="text-[11px] leading-tight text-muted">{label}</p></>;
                 return label === "Interested leads"
-                  ? <Link key={label} href={`/crm/leads?project=${id}`} className="rounded-xl border border-line bg-surface p-3 shadow-xs hover:bg-canvas">{inner}</Link>
-                  : <div key={label} className="rounded-xl border border-line bg-surface p-3 shadow-xs">{inner}</div>;
+                  ? <Link key={label} href={`/crm/leads?project=${id}`} className="p-3 text-center hover:bg-canvas">{inner}</Link>
+                  : <div key={label} className="p-3 text-center">{inner}</div>;
               })}
-            </div>
+            </Card>
           )}
 
           {filesOn && (
@@ -362,7 +415,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 </ul>
               )}
               {canEdit && (
-                <ActionForm action={uploadProjectFile} className="space-y-2 border-t border-line p-4">
+                <details className="border-t border-line">
+                <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium text-navy-900 hover:bg-canvas [&::-webkit-details-marker]:hidden">+ Add a document</summary>
+                <ActionForm action={uploadProjectFile} className="space-y-2 px-4 pb-4">
                   <input type="hidden" name="projectId" value={id} />
                   <div className="grid grid-cols-2 gap-2">
                     <select name="kind" className="input" aria-label="File type">{PROJECT_FILE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}</select>
@@ -372,6 +427,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                   <BrandPagesFields fileInput="file" saved={{ first: saved.has(DESIGN_KEYS.first), last: saved.has(DESIGN_KEYS.last) }} />
                   <SubmitButton pendingText="Uploading…">Upload</SubmitButton>
                 </ActionForm>
+                </details>
               )}
             </Card>
           )}
