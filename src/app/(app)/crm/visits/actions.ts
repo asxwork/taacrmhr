@@ -48,13 +48,14 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
     if (!lead) return { error: "Pick one of your leads." };
     leadId = lead.id; clientName = clientPhone = null;
   } else if (forWho === "colleague" || forWho === "client") {
+    // Client name and phone are always needed (a new number becomes a lead below).
+    if (!clientName || !clientPhone || (phoneKey(clientPhone) ?? "").length < 7) return { error: "Enter the client's name and phone number." };
     if (forWho === "colleague") {
       const c = await db.user.findFirst({ where: { id: s("colleagueId"), active: true }, select: { id: true } });
       if (!c) return { error: "Pick the colleague you went for." };
       if (c.id === user.id) return { error: "That's you — choose “One of my leads” instead." };
       onBehalfOfId = c.id;
     }
-    if (forWho === "client" && !clientName && !clientPhone) return { error: "Enter the client's name or phone." };
     // Already a lead? Link the visit to it, and to its agent if it's someone else's client.
     const key = phoneKey(clientPhone);
     const match = key ? await db.lead.findFirst({ where: { phoneKey: key }, select: { id: true, name: true, ownerId: true, owner: { select: { name: true } } }, orderBy: { createdAt: "desc" } }) : null;
@@ -62,6 +63,21 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
       leadId = match.id;
       if (match.ownerId && match.ownerId !== user.id) onBehalfOfId = match.ownerId;
       note = ` This number is already a lead (${match.name}${match.owner && match.ownerId !== user.id ? `, ${match.owner.name}'s` : ""}) — the visit is on that lead.`;
+    } else {
+      // A new number: the client becomes a lead (owned by whose client it is), with this visit on it.
+      const owner = onBehalfOfId ?? user.id;
+      const status = await db.leadStatus.findFirst({ where: { kind: "open", active: true }, orderBy: { sortOrder: "asc" }, select: { id: true } });
+      const source = await db.leadSource.findFirst({ where: { active: true, name: { contains: "visit" } }, select: { id: true } });
+      const { nextNumber } = await import("@/lib/sequence");
+      const { ownerBranch, logSystem } = await import("@/lib/crm");
+      const lead = await db.lead.create({ data: {
+        name: clientName, phone: clientPhone, phoneKey: key, phones: JSON.stringify([{ type: "Mobile", value: clientPhone }]), email: clientEmail, notes: clientNote,
+        location: place || null, sourceId: source?.id ?? null, sourceInfo: "Site visit", ownerId: owner, branchId: await ownerBranch(owner),
+        statusId: status!.id, number: await nextNumber("lead"), createdById: user.id,
+      } });
+      await logSystem({ leadId: lead.id }, `Lead created from a site visit by ${user.name}`, user.id);
+      leadId = lead.id;
+      note = ` ${clientName} is now a lead too.`;
     }
   } else return { error: "Choose who the visit is for." };
 
@@ -76,7 +92,7 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
   if (goer.id !== user.id) await notify(goer.id, `${user.name} booked a site visit for you`, { body: `${who}${place ? ` · ${place}` : ""}${due ? ` · ${due.toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}${meetPlace ? ` · meet at ${meetPlace}` : ""}`, link: "/crm/visits", watch: true });
   if (onBehalfOfId && onBehalfOfId !== goer.id) await notify(onBehalfOfId, `${user.name} ${done ? "did" : "will do"} a site visit for you`, { body: `${who}${place ? ` · ${place}` : ""}`, link: leadId ? `/crm/leads/${leadId}` : "/crm/visits", watch: true });
   revalidatePath("/crm/visits");
-  return { ok: true, message: `Visit saved${goer.id !== user.id ? ` for ${goer.name} (they've been told)` : ""}.${note}${!leadId && forWho === "client" ? " Not in AMS yet — use “Add as lead” on the visit." : ""}`};
+  return { ok: true, message: `Visit saved${goer.id !== user.id ? ` for ${goer.name} (they've been told)` : ""}.${note}`};
 }
 
 /** Agent at the site: saves the phone's location on the visit and marks it done. */

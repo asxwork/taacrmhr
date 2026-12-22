@@ -1,117 +1,143 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarClock, Check, MapPin, NotebookPen, UserRound, Users, X } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { cn } from "@/lib/utils";
 import { logVisit } from "./actions";
 
-type Opt = { id: string; name: string; sub?: string | null };
-const FOR = [
-  ["lead", "One of my leads", "A client you already have in AMS"],
-  ["colleague", "For a colleague", "You went for someone else's client (e.g. covering for Saima)"],
-  ["client", "Client not in AMS", "Walk-in, referral, or a client we don't have as a lead"],
-] as const;
+type Opt = { id: string; name: string; sub?: string | null; phone?: string | null };
+type Hit = { id: string; name: string; stage: string; owner: string };
 
-/** Log a site visit: for my lead, for a colleague's client, or for a client who isn't in AMS. */
+const pad = (n: number) => String(n).padStart(2, "0");
+const local = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+/**
+ * Log or plan a site visit. One client box: pick one of your leads, or type a new client's name and phone (both
+ * required). A phone already in AMS puts the visit on that lead; a new number becomes a new lead with the visit on it.
+ */
 export function VisitForm({ leads, colleagues, projects, me }: { leads: Opt[]; colleagues: Opt[]; projects: string[]; me: string }) {
-  const [forWho, setFor] = useState<(typeof FOR)[number][0]>("lead");
-  const [pin, setPin] = useState<{ lat: number; lng: number; acc: number } | null>(null);
+  const [picked, setPicked] = useState<Opt | null>(null);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [open, setOpen] = useState(false);
+  const [match, setMatch] = useState<Hit | null | "none">(null);
+  const [colleague, setColleague] = useState(false);
+  const [when, setWhen] = useState<"now" | "later">("now");
+  const [due, setDue] = useState("");
+  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [pinMsg, setPinMsg] = useState("");
+  const suggestions = useMemo(() => {
+    const q = (name || phone).trim().toLowerCase();
+    if (!q || picked) return [];
+    const digits = q.replace(/\D/g, "");
+    return leads.filter((l) => l.name.toLowerCase().includes(q) || (digits.length >= 3 && (l.sub ?? "").replace(/\D/g, "").includes(digits))).slice(0, 6);
+  }, [name, phone, leads, picked]);
+
+  // A typed phone: is it already a lead (anyone's)? Shown right away; saving puts the visit on that lead.
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (picked) return;
+    if (timer.current) clearTimeout(timer.current);
+    if (phone.replace(/\D/g, "").length < 7) { setMatch(null); return; }
+    timer.current = setTimeout(() => {
+      void fetch(`/api/leads/dupe?phone=${encodeURIComponent(phone)}`).then((r) => r.json()).then((d: { lead: Hit | null }) => setMatch(d.lead ?? "none")).catch(() => {});
+    }, 500);
+  }, [phone, picked]);
+
   const usePhoneLocation = () => {
     if (!navigator.geolocation) { setPinMsg("This browser can't share its location — paste a Google Maps link instead."); return; }
     setPinMsg("Finding you…");
     navigator.geolocation.getCurrentPosition(
-      (p) => { setPin({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }); setPinMsg(`Pinned, accurate to ~${Math.round(p.coords.accuracy)} m.`); },
+      (p) => { setPin({ lat: p.coords.latitude, lng: p.coords.longitude }); setPinMsg(`Pinned, accurate to ~${Math.round(p.coords.accuracy)} m.`); },
       () => setPinMsg("Location not allowed — paste a Google Maps link instead."), { enableHighAccuracy: true, timeout: 15000 });
   };
-  const [when, setWhen] = useState<"now" | "later">("now");
-  const [q, setQ] = useState("");
-  const shown = q.trim() ? leads.filter((l) => `${l.name} ${l.sub ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())) : leads;
+  const quick = (dayOffset: number, h: number) => { const d = new Date(); d.setDate(d.getDate() + dayOffset); d.setHours(h, 0, 0, 0); setDue(local(d)); setWhen("later"); };
+
+  const section = "rounded-2xl border border-line bg-surface p-4";
+  const head = (icon: React.ReactNode, title: string, sub?: string) => (
+    <div className="mb-3 flex items-center gap-2.5"><span className="flex size-8 items-center justify-center rounded-lg bg-navy-900/[0.06] text-navy-900">{icon}</span><div><p className="text-sm font-semibold">{title}</p>{sub && <p className="text-xs text-muted">{sub}</p>}</div></div>
+  );
+
   return (
-    <ActionForm action={logVisit} className="space-y-5">
-      <input type="hidden" name="for" value={forWho} />
+    <ActionForm action={logVisit} className="space-y-4">
+      <input type="hidden" name="for" value={picked ? "lead" : colleague ? "colleague" : "client"} />
       <input type="hidden" name="when" value={when} />
-      <fieldset>
-        <legend className="mb-2 text-sm font-medium">Who is this visit for?</legend>
-        <div className="grid gap-2">
-          {FOR.map(([k, label, sub]) => (
-            <button key={k} type="button" onClick={() => setFor(k)} aria-pressed={forWho === k}
-              className={cn("rounded-xl border px-3 py-2.5 text-left", forWho === k ? "border-navy-900 bg-navy-900/[0.04] ring-1 ring-navy-900" : "border-line hover:bg-canvas")}>
-              <span className="block text-sm font-medium">{label}</span><span className="block text-xs text-muted">{sub}</span>
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      {picked && <input type="hidden" name="leadId" value={picked.id} />}
 
-      {forWho === "lead" && (
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium">Lead</span>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your leads by name or phone" className="input mb-2" />
-          <select name="leadId" required className="input" size={Math.min(6, Math.max(3, shown.length))}>
-            {shown.slice(0, 200).map((l) => <option key={l.id} value={l.id}>{l.name}{l.sub ? ` · ${l.sub}` : ""}</option>)}
-          </select>
-          {!leads.length && <span className="mt-1 block text-xs text-muted">You have no open leads — choose “Client not in AMS”.</span>}
-        </label>
-      )}
+      <div className={section}>
+        {head(<UserRound className="size-4" />, "Client", "Pick one of your leads, or type a new client")}
+        {picked ? (
+          <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+            <Check className="size-4 text-emerald-700" />
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{picked.name}</p><p className="truncate text-xs text-muted">{picked.sub}</p></div>
+            <button type="button" onClick={() => setPicked(null)} className="rounded-md p-1 text-muted hover:bg-white hover:text-ink" aria-label="Change client"><X className="size-4" /></button>
+          </div>
+        ) : (
+          <div className="relative grid gap-3 sm:grid-cols-2">
+            <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">Client name *</span>
+              <input name="clientName" required value={name} onChange={(e) => { setName(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} autoComplete="off" className="input" placeholder="e.g. Ahmed Siddiqui" /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">Phone *</span>
+              <input name="clientPhone" required value={phone} onChange={(e) => { setPhone(e.target.value); setOpen(true); }} inputMode="tel" autoComplete="off" className="input" placeholder="0300 1234567" /></label>
+            {open && suggestions.length > 0 && (
+              <ul className="absolute left-0 right-0 top-[4.4rem] z-20 overflow-hidden rounded-xl border border-line bg-surface shadow-lg sm:col-span-2">
+                <li className="border-b border-line bg-canvas/60 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">Your leads</li>
+                {suggestions.map((l) => (
+                  <li key={l.id}><button type="button" onClick={() => { setPicked(l); setOpen(false); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-canvas"><span className="font-medium">{l.name}</span><span className="truncate text-xs text-muted">{l.sub}</span></button></li>
+                ))}
+              </ul>
+            )}
+            {match && match !== "none" && <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900 sm:col-span-2">Already in AMS: <b>{match.name}</b> ({match.stage}, {match.owner}). The visit goes on that lead.</p>}
+            {match === "none" && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900 sm:col-span-2">New client — a lead is created for them with this visit.</p>}
+            <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">E-mail <span className="font-normal text-muted">(optional)</span></span><input name="clientEmail" type="email" className="input" placeholder="client@email.com" /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">About the client <span className="font-normal text-muted">(optional)</span></span><input name="clientNote" className="input" placeholder="Budget, size, when they want to buy…" /></label>
+          </div>
+        )}
+      </div>
 
-      {forWho === "colleague" && (
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium">Colleague you went for</span>
-          <select name="colleagueId" required defaultValue="" className="input">
-            <option value="" disabled>Choose…</option>
-            {colleagues.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <span className="mt-1 block text-xs text-muted">They get a notification, and the visit shows for both of you.</span>
-        </label>
-      )}
-
-      {forWho !== "lead" && (
+      <div className={section}>
+        {head(<Users className="size-4" />, "Who")}
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block"><span className="mb-1 block text-sm font-medium">Client name{forWho === "colleague" && <span className="font-normal text-muted"> (optional)</span>}</span><input name="clientName" className="input" placeholder="e.g. Ahmed Siddiqui" /></label>
-          <label className="block"><span className="mb-1 block text-sm font-medium">Client phone{forWho === "colleague" && <span className="font-normal text-muted"> (optional)</span>}</span><input name="clientPhone" inputMode="tel" className="input" placeholder="0300 1234567" /></label>
-          <label className="block"><span className="mb-1 block text-sm font-medium">Email <span className="font-normal text-muted">(optional)</span></span><input name="clientEmail" type="email" className="input" placeholder="client@email.com" /></label>
-          <label className="block sm:col-span-2"><span className="mb-1 block text-sm font-medium">About the client <span className="font-normal text-muted">(optional)</span></span><textarea name="clientNote" rows={2} className="input resize-y" placeholder="Budget, size, family, when they want to buy…" /></label>
-          <p className="text-xs text-muted sm:col-span-2">If this phone is already a lead, the visit goes on that lead automatically.</p>
+          <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">Who does the visit</span>
+            <select name="agentId" defaultValue={me} className="input"><option value={me}>Me</option>{colleagues.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          {!picked && (
+            <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">Whose client is it</span>
+              <select name="colleagueId" defaultValue="" onChange={(e) => setColleague(!!e.target.value)} className="input"><option value="">Mine</option>{colleagues.map((c) => <option key={c.id} value={c.id}>{c.name}&apos;s client</option>)}</select></label>
+          )}
         </div>
-      )}
+        <p className="mt-2 text-xs text-muted">Booking for another agent puts it in their site visits and tells them. A colleague&apos;s client: they&apos;re told too.</p>
+      </div>
 
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium">Who will do the visit?</span>
-        <select name="agentId" defaultValue={me} className="input">
-          <option value={me}>Me</option>
-          {colleagues.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <span className="mt-1 block text-xs text-muted">Booking it for another agent puts it in their site visits and sends them a notification.</span>
-      </label>
-
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium">Project or location</span>
-        <input name="place" list="visit-projects" className="input" placeholder="e.g. Emaar Oceanfront, DHA Phase 8" />
+      <div className={section}>
+        {head(<MapPin className="size-4" />, "Where", "Project and the meeting point shared with the client")}
+        <input name="place" list="visit-projects" className="input mb-2" placeholder="Project or area, e.g. Emaar Oceanfront, DHA Phase 8" />
         <datalist id="visit-projects">{projects.map((p) => <option key={p} value={p} />)}</datalist>
-      </label>
-
-      <fieldset className="rounded-xl border border-line p-3">
-        <legend className="px-1 text-sm font-medium">Meeting point <span className="font-normal text-muted">(shared with the client)</span></legend>
-        <input name="meetPlace" className="input mb-2" placeholder="Address or landmark, e.g. DHA Phase 8 gate, near McDonald's" />
+        <input name="meetPlace" className="input mb-2" placeholder="Meeting point, e.g. DHA Phase 8 gate, near McDonald's" />
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={usePhoneLocation} className="inline-flex h-9 items-center rounded-lg border border-line px-3 text-sm hover:bg-canvas">📍 Use my current location</button>
-          <span className="text-xs text-muted">or</span>
-          <input name="meetLink" className="input h-9 min-w-0 flex-1" placeholder="Paste a Google Maps link" />
+          <button type="button" onClick={usePhoneLocation} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm hover:bg-canvas"><MapPin className="size-4 text-red-500" /> My current location</button>
+          <input name="meetLink" className="input h-9 min-w-0 flex-1" placeholder="or paste a Google Maps link" />
         </div>
         {pin && <><input type="hidden" name="meetLat" value={pin.lat} /><input type="hidden" name="meetLng" value={pin.lng} /></>}
         {pinMsg && <p className="mt-1 text-xs text-muted">{pinMsg}</p>}
-      </fieldset>
+      </div>
 
-      <div>
-        <span className="mb-1 block text-sm font-medium">When</span>
-        <div className="flex rounded-lg border border-line bg-surface p-1 text-sm">
-          {(["now", "later"] as const).map((w) => <button key={w} type="button" onClick={() => setWhen(w)} className={cn("flex-1 rounded-md px-3 py-1.5", when === w ? "bg-navy-900 text-white" : "text-muted hover:text-ink")}>{w === "now" ? "Done now" : "Plan for later"}</button>)}
+      <div className={section}>
+        {head(<CalendarClock className="size-4" />, "When")}
+        <div className="flex flex-wrap gap-2 text-sm">
+          <button type="button" onClick={() => setWhen("now")} className={cn("rounded-full border px-3 py-1.5", when === "now" ? "border-navy-900 bg-navy-900 text-white" : "border-line hover:bg-canvas")}>Done just now</button>
+          {[["Today 4 pm", 0, 16], ["Today 7 pm", 0, 19], ["Tomorrow 12 pm", 1, 12], ["Tomorrow 4 pm", 1, 16]].map(([l, o, h]) => (
+            <button key={l as string} type="button" onClick={() => quick(o as number, h as number)} className={cn("rounded-full border px-3 py-1.5", when === "later" && due === (() => { const d = new Date(); d.setDate(d.getDate() + (o as number)); d.setHours(h as number, 0, 0, 0); return local(d); })() ? "border-navy-900 bg-navy-900 text-white" : "border-line hover:bg-canvas")}>{l as string}</button>
+          ))}
+          <button type="button" onClick={() => setWhen("later")} className={cn("rounded-full border px-3 py-1.5", when === "later" ? "border-navy-900/50" : "border-line hover:bg-canvas")}>Other time…</button>
         </div>
-        {when === "later" && <input type="datetime-local" name="dueAt" required className="input mt-2" />}
+        {when === "later" && <input type="datetime-local" name="dueAt" required value={due} onChange={(e) => setDue(e.target.value)} className="input mt-3" />}
         {when === "later" && <p className="mt-1 text-xs text-muted">On the day, open Site visits on your phone and tap “Check in here”.</p>}
       </div>
 
-      <label className="block"><span className="mb-1 block text-sm font-medium">Notes <span className="font-normal text-muted">(optional)</span></span><textarea name="notes" rows={3} className="input resize-y" placeholder="What the client liked, next step…" /></label>
+      <div className={section}>
+        {head(<NotebookPen className="size-4" />, "Notes", "Optional")}
+        <textarea name="notes" rows={3} className="input resize-y" placeholder="What the client liked, next step…" />
+      </div>
       <SubmitButton className="w-full">Save visit</SubmitButton>
     </ActionForm>
   );

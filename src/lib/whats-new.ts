@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "visit-form-v4", who: "Sales agents", title: "Simpler site visit form, new clients become leads",
+        body: "Log a visit now has one client box: type a name or phone and pick one of your leads, or enter a new client (name and phone are required). A number already in AMS puts the visit on that lead; a new number creates the lead with the visit on it. Quick times: Today 4 pm, Tomorrow 12 pm and more.",
+        href: "/crm/visits", show: m("crm.visits", "create"),
+        check: ["Site visits → Log a visit: type a new number → “New client — a lead is created”; save → the lead exists with the visit on its timeline."],
+      },
+      {
         id: "pay-policy-dec", who: "HR", title: "New payroll rules, all in Policy Planner",
         body: "Flexible staff can be paid by hours: no absent, late or half-day rules, only hours short of the month are deducted (salary ÷ working days × hours a day). Fixed timing: every Nth late = 1 day, and coming N hours late or leaving N hours early = half day. Peon overtime counts only past the minutes you set and becomes an overtime request for HR to accept; payroll pays only accepted ones. Every number is changeable in HR → Policies → Policy Planner.",
         href: "/hr/policies/planner", show: m("hr.employees"),
