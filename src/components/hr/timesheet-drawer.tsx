@@ -41,7 +41,7 @@ export async function TimesheetDrawer({ emp, days, monthLabel, closeHref, hrefFo
   const ring = score >= 85 ? "text-emerald-500" : score >= 60 ? "text-amber-500" : "text-red-500";
   const rows = [...days].filter((d) => d.status !== "upcoming").reverse();
   const viewDay = day ? days.find((d) => format(d.date, "yyyy-MM-dd") === day) : undefined;
-  const punches = viewDay ? await db.attendancePunch.findMany({ where: { employeeId: emp.id, at: { gte: viewDay.date, lt: new Date(+viewDay.date + 86_400_000 + 6 * 3_600_000) } }, orderBy: { at: "asc" }, select: { id: true, at: true, source: true, outside: true } }) : [];
+  const punches = viewDay ? await db.attendancePunch.findMany({ where: { employeeId: emp.id, at: { gte: viewDay.date, lt: new Date(+viewDay.date + 86_400_000 + 6 * 3_600_000) } }, orderBy: { at: "asc" }, select: { id: true, at: true, source: true, outside: true, kind: true } }) : [];
   const legend: [string, string, string][] = [["P", "Present", "green"], ["L", "Late", "amber"], ["S", "Short hours", "amber"], ["M", "No check-out", "amber"], ["A", "Absent", "red"], ["HD", "Half day", "violet"], ["LV", "Leave", "blue"], ["–", "Day off", "slate"], ["H", "Holiday", "slate"]];
 
   return (
@@ -94,7 +94,7 @@ export async function TimesheetDrawer({ emp, days, monthLabel, closeHref, hrefFo
                 </dl>
                 <p className="mb-1.5 mt-4 text-xs font-semibold uppercase tracking-wide text-muted">Punches ({punches.length})</p>
                 {punches.length ? (
-                  <ul className="flex flex-wrap gap-2">{punches.map((p) => <li key={p.id} className="rounded-lg bg-canvas px-2.5 py-1 text-sm tabular-nums">{format(p.at, "hh:mm:ss a")}<span className="ml-1.5 text-xs text-muted">{p.source}{p.outside ? " · outside" : ""}</span></li>)}</ul>
+                  <ul className="flex flex-wrap gap-2">{punches.map((p) => <li key={p.id} className="rounded-lg bg-canvas px-2.5 py-1 text-sm tabular-nums">{p.kind && <span className={p.kind === "in" ? "mr-1.5 text-xs font-semibold text-emerald-700" : "mr-1.5 text-xs font-semibold text-sky-700"}>{p.kind === "in" ? "In" : "Out"}</span>}{format(p.at, "hh:mm:ss a")}<span className="ml-1.5 text-xs text-muted">{p.source}{p.outside ? " · outside" : ""}</span></li>)}</ul>
                 ) : <p className="text-sm text-muted">No punches on this day.</p>}
               </div>
             )}

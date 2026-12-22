@@ -16,6 +16,11 @@ export * from "./attendance-shared";
 type ShiftLike = { start: string; end: string; graceMin: number; halfDayMin: number; workDays: string; mode?: string | null; fixedOvertime?: boolean | null; needMin?: number | null };
 const FALLBACK_SHIFT: ShiftLike = { start: "09:00", end: "18:00", graceMin: 15, halfDayMin: 240, workDays: "1,2,3,4,5,6" };
 const OVERTIME_AFTER_MIN = 30;
+/** A check-out up to this long after the shift's end still belongs to that day, even past midnight (ResourceInn's
+ *  punch window: a 3–9 pm shift checked out at 12:27 am is the day before's check-out, not a new day). */
+const AFTER_END_MIN = 300;
+/** A punch with the machine's In/Out button when known. */
+export type PunchLike = Date | { at: Date; kind?: string | null };
 
 const toMin = (hhmm: string) => {
   const [h, m] = hhmm.split(":").map(Number);
@@ -40,7 +45,7 @@ export type DayResult = {
 
 /** The single source of truth for what a day counts as. */
 export function evaluateDay(input: {
-  date: Date; shift: ShiftLike | null; punches: Date[]; holiday?: string | null; leave?: { halfDay: boolean; type: string } | null;
+  date: Date; shift: ShiftLike | null; punches: PunchLike[]; holiday?: string | null; leave?: { halfDay: boolean; type: string } | null;
   override?: { status: string; note: string | null; checkIn?: Date | null; checkOut?: Date | null; workedMin?: number; lateMin?: number; earlyMin?: number; overtimeMin?: number; corrected?: boolean } | null; now?: Date;
   /** Policy Planner rules (lib/attendance-policy.ts); defaults when left out. */
   policy?: { absentUnderMin: number; overtimeAfterMin: number };
@@ -50,17 +55,24 @@ export function evaluateDay(input: {
   const shift = input.shift ?? FALLBACK_SHIFT;
   const now = input.now ?? new Date();
   const day = startOfDay(input.date);
-  const punches = [...input.punches].sort((a, b) => +a - +b);
+  const raw = input.punches.map((p) => (p instanceof Date ? { at: p, kind: null as string | null } : { at: p.at, kind: p.kind ?? null })).sort((a, b) => +a.at - +b.at);
+  const punches = raw.map((p) => p.at);
+  // Punches with the machine's In/Out button are read like ResourceInn does: the first In is the check-in, the last
+  // Out after it the check-out. Only Outs = check-in missing; only Ins = check-out missing.
+  const typed = raw.some((p) => p.kind);
   // HR set the check-in and / or check-out (status left on Automatic): those times replace the first / last punch,
   // and the day is worked out from them like any other.
   const hr = input.override && input.override.status === "auto" && input.override.corrected !== false && (input.override.checkIn || input.override.checkOut) ? input.override : null;
   // One punch only, after the middle of the shift (e.g. 8:40 pm on 11–8): that's a check-out with the check-in
   // forgotten — not a very late check-in.
   const midShift = at(day, (toMin(shift.start) + toMin(shift.end) + (isOvernight(shift) ? 1440 : 0)) / 2);
-  const onlyOut = !hr?.checkIn && punches.length === 1 && +punches[0]! >= +midShift;
-  const checkIn = hr?.checkIn ?? (onlyOut ? null : punches[0] ?? null);
+  const onlyOut = !typed && !hr?.checkIn && punches.length === 1 && +punches[0]! >= +midShift;
+  const checkIn = hr?.checkIn ?? (typed ? raw.find((p) => p.kind !== "out")?.at ?? null : onlyOut ? null : punches[0] ?? null);
   const lastPunch = punches.length ? punches.at(-1)! : null;
-  const checkOut = hr?.checkOut ?? (onlyOut ? punches[0]! : lastPunch && checkIn && +lastPunch > +checkIn && (punches.length > 1 || hr?.checkIn) ? lastPunch : null);
+  const checkOut = hr?.checkOut ?? (typed
+    // (an Out within a minute of the In is a double tap, not a check-out)
+    ? [...raw].reverse().find((p) => p.kind !== "in" && (!checkIn || +p.at - +checkIn >= 60_000))?.at ?? null
+    : onlyOut ? punches[0]! : lastPunch && checkIn && +lastPunch > +checkIn && (punches.length > 1 || hr?.checkIn) ? lastPunch : null);
   const breakMin = input.breakMin ?? 0;
   const workedMin = checkIn && checkOut ? Math.max(0, differenceInMinutes(checkOut, checkIn) - breakMin) : 0;
   const base = { date: day, checkIn, checkOut, workedMin, lateMin: 0, earlyMin: 0, overtimeMin: 0, note: input.override?.note ?? null, overridden: false, ...(breakMin ? { breakMin } : {}) };
@@ -134,7 +146,7 @@ export async function loadAttendance(employeeIds: string[], from: Date, to: Date
   const endExcl = addDays(startOfDay(to), 1);
   const [emps, punches, leaves, holidays, overrides, defShift, roster, shifts, policy, breaks] = await Promise.all([
     db.employee.findMany({ where: { id: { in: employeeIds } }, select: { id: true, branchId: true, joiningDate: true, leftAt: true, shift: true, attendanceExempt: true } }),
-    db.attendancePunch.findMany({ where: { employeeId: { in: employeeIds }, at: { gte: start, lt: addDays(endExcl, 1) } }, select: { employeeId: true, at: true } }),
+    db.attendancePunch.findMany({ where: { employeeId: { in: employeeIds }, at: { gte: start, lt: addDays(endExcl, 1) } }, select: { employeeId: true, at: true, kind: true } }),
     db.leaveRequest.findMany({ where: { employeeId: { in: employeeIds }, status: "approved", from: { lt: endExcl }, to: { gte: start } }, include: { type: { select: { name: true } } } }),
     db.holiday.findMany({ where: { date: { gte: start, lt: endExcl } } }),
     db.attendanceDay.findMany({ where: { employeeId: { in: employeeIds }, date: { gte: start, lt: endExcl } } }),
@@ -167,16 +179,18 @@ export async function loadAttendance(employeeIds: string[], from: Date, to: Date
     if (r.start && r.end) return { ...base, start: r.start, end: r.end, workDays: "1,2,3,4,5,6,7" };
     return usual;
   };
-  // A punch in the small hours after an overnight shift belongs to the day that shift started.
+  // A punch in the small hours after an overnight shift belongs to the day that shift started; so does a check-out
+  // within AFTER_END_MIN of a day shift's end that falls past midnight (3–9 pm shift, out at 12:27 am).
   const usualShift = new Map(emps.map((e) => [e.id, e.shift ?? defShift]));
-  const punchesBy = new Map<string, Date[]>();
+  const punchesBy = new Map<string, { at: Date; kind: string | null }[]>();
   for (const p of punches) {
     const prev = addDays(startOfDay(p.at), -1);
     const s = shiftOn(p.employeeId, usualShift.get(p.employeeId) ?? null, prev);
     const minutes = p.at.getHours() * 60 + p.at.getMinutes();
-    const k = ek(p.employeeId, s && isOvernight(s) && minutes < (toMin(s.end) + toMin(s.start)) / 2 ? prev : p.at);
+    const toPrev = !!s && (isOvernight(s) ? minutes < (toMin(s.end) + toMin(s.start)) / 2 : p.kind !== "in" && minutes <= toMin(s.end) + AFTER_END_MIN - 1440);
+    const k = ek(p.employeeId, toPrev ? prev : p.at);
     const list = punchesBy.get(k);
-    if (list) list.push(p.at); else punchesBy.set(k, [p.at]);
+    if (list) list.push({ at: p.at, kind: p.kind }); else punchesBy.set(k, [{ at: p.at, kind: p.kind }]);
   }
   const now = new Date();
   // Break minutes per employee per day (a break still open counts up to now).
@@ -291,7 +305,7 @@ export async function geofenceMode(): Promise<"off" | "warn" | "enforce"> {
 
 // ─── ZKTeco import ───────────────────────────────────────────
 
-export type DevicePunch = { deviceUserId: string; at: Date };
+export type DevicePunch = { deviceUserId: string; at: Date; kind?: "in" | "out" | null };
 
 /**
  * Reads a ZKTeco K40 export:
@@ -314,9 +328,11 @@ export function parseDeviceLog(text: string): { rows: DevicePunch[]; skipped: nu
   const attlog = /^\s*\d+\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/;
   if (lines.some((l) => attlog.test(l))) {
     for (const l of lines) {
-      const m = l.match(/^\s*(\d+)\s+(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/);
+      const m = l.match(/^\s*(\d+)\s+(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\s+(\d+)\s+(\d+))?/);
       const dt = m ? parseStamp(m[2]!) : null;
-      if (m && dt) rows.push({ deviceUserId: m[1]!, at: dt });
+      // Columns after the time: verify mode, then the In/Out button (0 in, 1 out, 4/5 overtime in/out).
+      const st = m?.[4] != null ? Number(m[4]) : null;
+      if (m && dt) rows.push({ deviceUserId: m[1]!, at: dt, kind: st === 0 || st === 4 ? "in" : st === 1 || st === 5 ? "out" : null });
       else skipped++;
     }
     return { rows, skipped };
@@ -328,13 +344,15 @@ export function parseDeviceLog(text: string): { rows: DevicePunch[]; skipped: nu
   const idCol = find("ac-no", "ac no", "user id", "userid", "enroll", "emp no", "no.", "id");
   const dtCol = find("date time", "datetime", "check time", "checktime", "punch time", "time");
   const dateCol = header.findIndex((h) => h === "date");
+  const kindCol = header.findIndex((h) => /^(state|status|punch type|punch state|type|check type|in\/out)$/.test(h));
+  const kindIn = (v: string | undefined) => { const t = (v ?? "").toLowerCase(); return /out/.test(t) ? "out" as const : /in\b|^c\/in|check ?in|^i$|^0$/.test(t) ? "in" as const : t === "1" || t === "o" ? "out" as const : null; };
   const timeCol = header.findIndex((h) => h === "time");
   for (const l of lines.slice(1)) {
     const c = split(l);
     const id = c[idCol]?.replace(/\D/g, "");
     const stamp = dateCol >= 0 && timeCol >= 0 ? `${c[dateCol]} ${c[timeCol]}` : c[dtCol] ?? "";
     const dt = parseStamp(stamp);
-    if (idCol >= 0 && id && dt) rows.push({ deviceUserId: id, at: dt });
+    if (idCol >= 0 && id && dt) rows.push({ deviceUserId: id, at: dt, kind: kindCol >= 0 ? kindIn(c[kindCol]) : null });
     else skipped++;
   }
   return { rows, skipped };
@@ -362,13 +380,18 @@ export async function importDevicePunches(rows: DevicePunch[], byUserId: string 
   // A device clock running fast would create punches in the future — skip those.
   const latest = Date.now() + 5 * 60_000;
   const future = rows.filter((r) => map.has(r.deviceUserId) && r.at.getTime() > latest).length;
-  const known = rows.filter((r) => map.has(r.deviceUserId) && r.at.getTime() <= latest).map((r) => ({ employeeId: map.get(r.deviceUserId)!, at: r.at }));
+  const known = rows.filter((r) => map.has(r.deviceUserId) && r.at.getTime() <= latest).map((r) => ({ employeeId: map.get(r.deviceUserId)!, at: r.at, kind: r.kind ?? null }));
   if (!known.length) return { added: 0, duplicates: 0, future, unknown: [...unknown] };
 
   const min = new Date(Math.min(...known.map((k) => +k.at)));
   const max = new Date(Math.max(...known.map((k) => +k.at)));
-  const existing = await db.attendancePunch.findMany({ where: { employeeId: { in: [...new Set(known.map((k) => k.employeeId))] }, at: { gte: min, lte: max } }, select: { employeeId: true, at: true } });
+  const existing = await db.attendancePunch.findMany({ where: { employeeId: { in: [...new Set(known.map((k) => k.employeeId))] }, at: { gte: min, lte: max } }, select: { id: true, employeeId: true, at: true, kind: true, source: true } });
   const seen = new Set(existing.map((e) => `${e.employeeId}|${+e.at}`));
+  // Punches stored before AMS read the In/Out button get it now, the next time the machine is read.
+  const needKind = new Map(existing.filter((e) => !e.kind && e.source === "device").map((e) => [`${e.employeeId}|${+e.at}`, e.id]));
+  const fill = { in: [] as string[], out: [] as string[] };
+  for (const k of known) { const id = k.kind && needKind.get(`${k.employeeId}|${+k.at}`); if (id) { fill[k.kind!].push(id); needKind.delete(`${k.employeeId}|${+k.at}`); } }
+  for (const kind of ["in", "out"] as const) if (fill[kind].length) await db.attendancePunch.updateMany({ where: { id: { in: fill[kind] } }, data: { kind } });
   // Punches HR has edited: the device still sends the original time, which must not come back as a new punch.
   const edited = await db.punchOriginal.findMany({ where: { employeeId: { in: [...new Set(known.map((k) => k.employeeId))] }, at: { gte: min, lte: max } }, select: { employeeId: true, at: true } });
   for (const e of edited) seen.add(`${e.employeeId}|${+e.at}`);
@@ -398,13 +421,13 @@ export async function applyCorrection(employeeId: string, payload: { date: strin
   if (Number.isNaN(day.getTime())) return;
   const dayPunches = () => db.attendancePunch.findMany({ where: { employeeId, at: { gte: day, lt: addDays(day, 1) } }, orderBy: { at: "asc" }, select: { at: true, source: true } });
   const before = punchLines(await dayPunches());
-  for (const t of [payload.checkIn, payload.checkOut]) {
+  for (const [t, kind] of [[payload.checkIn, "in"], [payload.checkOut, "out"]] as const) {
     if (!t || !/^\d{2}:\d{2}$/.test(t)) continue;
     const when = at(day, toMin(t));
     await db.attendancePunch.upsert({
       where: { employeeId_at: { employeeId, at: when } },
-      update: {},
-      create: { employeeId, at: when, source: "manual", createdById: actorId },
+      update: { kind },
+      create: { employeeId, at: when, source: "manual", kind, createdById: actorId },
     });
   }
   await db.attendanceDay.upsert({

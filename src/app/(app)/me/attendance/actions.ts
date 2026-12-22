@@ -69,7 +69,7 @@ export async function punchNow(_: FormState, fd: FormData): Promise<FormState> {
   const today = await db.attendancePunch.count({ where: { employeeId: emp.id, at: { gte: startOfDay(now), lte: now } } });
   if (sMode === "required" && !photo && today % 2 === 0) return { error: "Take a selfie to check in." };
   await db.attendancePunch.create({
-    data: { employeeId: emp.id, at: now, source: "web", ip: ip || null, deviceKey, lat: hasFix ? lat : null, lng: hasFix ? lng : null, accuracy: Number.isFinite(accuracy) ? accuracy : null, distanceM: distance, outside: mode !== "off" && outside, photo, createdById: user.id },
+    data: { employeeId: emp.id, at: now, source: "web", kind: today % 2 === 0 ? "in" : "out", ip: ip || null, deviceKey, lat: hasFix ? lat : null, lng: hasFix ? lng : null, accuracy: Number.isFinite(accuracy) ? accuracy : null, distanceM: distance, outside: mode !== "off" && outside, photo, createdById: user.id },
   });
   const verb = today % 2 === 0 ? "Checked in" : "Checked out";
   // Checking out ends a break that's still open.

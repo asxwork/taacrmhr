@@ -355,7 +355,7 @@ export async function addHrData(p: ParsedHr, actor: { id: string; email: string 
   const seenDay = new Set(haveDays.map((d) => `${d.employeeId}|${+d.date}`));
   const seenPunch = new Set(havePunches.map((x) => `${x.employeeId}|${+x.at}`));
   const at = (date: Date, min: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, min);
-  const punches: { employeeId: string; at: Date; source: string }[] = [];
+  const punches: { employeeId: string; at: Date; source: string; kind: string }[] = [];
   const dayRows: { employeeId: string; date: Date; status: string; note: string | null; checkIn: Date | null; checkOut: Date | null; workedMin: number; lateMin: number; earlyMin: number; overtimeMin: number }[] = [];
   for (const d of p.days) {
     const employeeId = ids.get(d.code);
@@ -368,7 +368,7 @@ export async function addHrData(p: ParsedHr, actor: { id: string; email: string 
     // A check-out past midnight stays on the day's own record: as a raw punch it would read as the next day's check-in.
     const sameDay = d.outMin !== null && d.inMin !== null && d.outMin >= d.inMin;
     for (const t of [checkIn, sameDay ? checkOut : null]) {
-      if (t && !seenPunch.has(`${employeeId}|${+t}`)) { seenPunch.add(`${employeeId}|${+t}`); punches.push({ employeeId, at: t, source: "import" }); }
+      if (t && !seenPunch.has(`${employeeId}|${+t}`)) { seenPunch.add(`${employeeId}|${+t}`); punches.push({ employeeId, at: t, source: "import", kind: t === checkIn ? "in" : "out" }); }
     }
     dayRows.push({ employeeId, date: d.date, status: d.status, note: d.note, checkIn, checkOut, workedMin: d.workedMin, lateMin: d.lateMin, earlyMin: d.earlyMin, overtimeMin: d.overtimeMin });
   }

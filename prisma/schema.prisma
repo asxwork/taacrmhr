@@ -1469,6 +1469,9 @@ model AttendancePunch {
   employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   at          DateTime
   source      String
+  /// The button pressed on the machine (or web check-in / correction): "in" or "out". Null for old punches and
+  /// machines that don't send it; those are read in order (first = in, last = out) like before.
+  kind        String?
   lat         Float?
   lng         Float?
   accuracy    Float?

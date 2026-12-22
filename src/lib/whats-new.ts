@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "attendance-inout-button", who: "HR", title: "Attendance reads the machine’s In / Out button, like ResourceInn",
+        body: "AMS now keeps the Check In / Check Out button pressed on the machine (and on web check-in and approved corrections) and uses it the way ResourceInn does: two Check Outs and no Check In is a missing check-in, not a full day. A check-out up to 5 hours after the shift ends still counts for that day, even after midnight (a 3–9 pm shift checked out at 12:27 am). Punches show In / Out in the timesheet and the logs.",
+        href: "/hr/attendance/logs?tab=machine", show: m("hr.attendance"),
+        check: ["Attendance → Logs → Machine: new punches show Check in / Check out next to the source.", "Run Calculate for this month: older machine punches get their In / Out button filled in."],
+      },
+      {
         id: "matches-projects", who: "Sales agents", title: "Matches for projects too",
         body: "Leads → Matches has a Listings / Projects switch. Projects checks each open lead against the active projects — the project they asked about, their area, budget against the price range, property type and developer — and shows the best three with an “Offer best project” WhatsApp message.",
         href: "/crm/matches?show=projects", show: m("crm.matches"),

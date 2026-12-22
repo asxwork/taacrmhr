@@ -140,7 +140,7 @@ export default async function AttendanceLogsPage({ searchParams }: { searchParam
                         {format(p.at, "EEE d MMM yyyy, h:mm a")}
                         {user.isSuperAdmin && originals.filter((o) => o.punchId === p.id).slice(0, 1).map((o) => <span key={o.id} className="block text-[11px] text-muted" title={o.note ?? undefined}>machine: {format(o.at, "h:mm a, d MMM")}</span>)}
                       </td>
-                      <td className="td"><Badge tone={p.source === "device" ? "navy" : p.source === "web" ? "green" : "amber"}>{SOURCES.find(([v]) => v === p.source)?.[1] ?? p.source}</Badge></td>
+                      <td className="td"><Badge tone={p.source === "device" ? "navy" : p.source === "web" ? "green" : "amber"}>{SOURCES.find(([v]) => v === p.source)?.[1] ?? p.source}</Badge>{p.kind && <span className={p.kind === "in" ? "ml-1.5 text-xs font-semibold text-emerald-700" : "ml-1.5 text-xs font-semibold text-sky-700"}>{p.kind === "in" ? "Check in" : "Check out"}</span>}</td>
                       <td className="td text-sm">
                         {p.source === "web" ? (
                           <span className={cn("inline-flex items-center gap-1", p.outside && "text-red-600")}>

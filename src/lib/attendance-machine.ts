@@ -185,12 +185,14 @@ export function decodePunches(body: Buffer, count: number | null, users: ZkUser[
   const byUid = new Map(users.map((u) => [u.uid, u.userId]));
   const guess = body.length % 40 === 0 ? 40 : body.length % 16 === 0 ? 16 : 8;
   const size = count && body.length % count === 0 && [8, 16, 40].includes(body.length / count) ? body.length / count : guess;
-  const out: { deviceUserId: string; at: Date }[] = [];
+  const out: { deviceUserId: string; at: Date; kind: "in" | "out" | null }[] = [];
+  // The machine's In/Out button ("punch state"): 0 check-in, 1 check-out, 4 overtime-in, 5 overtime-out; 2/3 are breaks.
+  const kindOf = (b: number | undefined) => (b === 0 || b === 4 ? "in" : b === 1 || b === 5 ? "out" : null);
   for (let o = 0; o + size <= body.length; o += size) {
     const r = body.subarray(o, o + size);
-    if (size === 8) { const uid = r.readUInt16LE(0); out.push({ deviceUserId: byUid.get(uid) ?? String(uid), at: zkTime(r.readUInt32LE(3)) }); }
-    else if (size === 16) out.push({ deviceUserId: String(r.readUInt32LE(0)), at: zkTime(r.readUInt32LE(4)) });
-    else { const uid = r.readUInt16LE(0); out.push({ deviceUserId: zkString(r.subarray(2, 26)) || byUid.get(uid) || String(uid), at: zkTime(r.readUInt32LE(27)) }); }
+    if (size === 8) { const uid = r.readUInt16LE(0); out.push({ deviceUserId: byUid.get(uid) ?? String(uid), at: zkTime(r.readUInt32LE(3)), kind: kindOf(r[7]) }); }
+    else if (size === 16) out.push({ deviceUserId: String(r.readUInt32LE(0)), at: zkTime(r.readUInt32LE(4)), kind: kindOf(r[9]) });
+    else { const uid = r.readUInt16LE(0); out.push({ deviceUserId: zkString(r.subarray(2, 26)) || byUid.get(uid) || String(uid), at: zkTime(r.readUInt32LE(27)), kind: kindOf(r[31]) }); }
   }
   // Drop impossible dates (a misread record), keep the rest.
   const now = Date.now() + 86_400_000;
