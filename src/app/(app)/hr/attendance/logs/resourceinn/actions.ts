@@ -1,0 +1,18 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { requireUser } from "@/lib/auth";
+import { applyRiFile, parseRiFile } from "@/lib/ri-sync";
+import type { FormState } from "@/lib/utils";
+
+export async function importResourceInn(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!user.isSuperAdmin) return { error: "Only a Super Admin can import from ResourceInn." };
+  const file = fd.get("file");
+  if (!(file instanceof File) || !file.size) return { error: "Choose the ResourceInn file." };
+  const f = parseRiFile(await file.text());
+  if (!f) return { error: "That isn't a ResourceInn attendance file." };
+  const on = (k: string) => fd.get(k) === "on";
+  const r = await applyRiFile(f, { punches: on("punches"), shifts: on("shifts"), sundayOff: on("sundayOff"), holidays: on("holidays"), leaves: on("leaves") }, user.id);
+  revalidatePath("/hr/attendance");
+  return { ok: true, message: `Done: ${r.punches} punches added${r.punchKinds ? ` (${r.punchKinds} given In/Out)` : ""}, ${r.moved} people moved to their ResourceInn shift${r.shiftsMade ? ` (${r.shiftsMade} new shift(s))` : ""}, ${r.sundays} shift(s) now Sunday off, ${r.roster} schedule day(s), ${r.holidays} holiday(s), ${r.leaves} leave day(s).${r.unmatched.length ? ` Not found in AMS: ${r.unmatched.join(", ")}.` : ""}` };
+}

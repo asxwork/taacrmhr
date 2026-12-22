@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "ri-import", who: "HR", title: "Attendance now matches ResourceInn",
+        body: "AMS now has the punches it couldn’t read itself (ResourceInn mobile app, approved attendance requests and HR’s edits), each person is on their ResourceInn shift (sales on the flexible 9-hour shift) and Sunday is a day off on every shift. Super Admins can run Attendance → Logs → Import from ResourceInn again at any time; it only adds what’s new.",
+        href: "/hr/attendance?view=month", show: m("hr.attendance"),
+        check: ["Monthly register: Sundays are blank (day off), sales staff are no longer late every day, Farhan and Iqra show present.", "Logs → Change log shows the import."],
+      },
+      {
         id: "attendance-inout-button", who: "HR", title: "Attendance reads the machine’s In / Out button, like ResourceInn",
         body: "AMS now keeps the Check In / Check Out button pressed on the machine (and on web check-in and approved corrections) and uses it the way ResourceInn does: two Check Outs and no Check In is a missing check-in, not a full day. A check-out up to 5 hours after the shift ends still counts for that day, even after midnight (a 3–9 pm shift checked out at 12:27 am). Punches show In / Out in the timesheet and the logs.",
         href: "/hr/attendance/logs?tab=machine", show: m("hr.attendance"),

@@ -126,6 +126,7 @@ export const FEATURES = [
   { key: "hr-shifts", label: "Shifts", group: "HR", app: "hr", paths: ["/hr/attendance/shifts"], about: "Shift timings" },
   { key: "hr-anomalies", label: "Attendance anomalies", group: "HR", app: "hr", paths: ["/hr/attendance/anomalies"], about: "Late streaks, forgotten check-outs, absences next to off days, check-ins away from the office" },
   { key: "hr-attlogs", label: "Attendance logs", group: "HR", app: "hr", paths: ["/hr/attendance/logs"], about: "Raw punches and changes" },
+  { key: "hr-riimport", label: "Import from ResourceInn", group: "HR", app: "hr", paths: ["/hr/attendance/logs/resourceinn"], about: "Bring ResourceInn punches, shifts, holidays and leave into AMS" },
   { key: "hr-devicechanges", label: "Device change approvals", group: "HR", app: "hr", paths: ["/hr/attendance/device-changes"], about: "Approve check-ins from a new phone" },
   { key: "hr-machines", label: "Attendance machines", group: "HR", app: "hr", paths: ["/hr/attendance/machines"], about: "ZKTeco machines, mapping and fetch" },
   { key: "hr-machinetransfer", label: "Machine transfer", group: "HR", app: "hr", paths: ["/hr/attendance/machines/transfer"], about: "Copy or move employees from one attendance machine to another" },

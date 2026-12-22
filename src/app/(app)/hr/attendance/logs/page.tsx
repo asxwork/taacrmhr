@@ -85,7 +85,8 @@ export default async function AttendanceLogsPage({ searchParams }: { searchParam
 
   return (
     <>
-      <PageHeader title="Attendance logs" description="Every machine punch and web check-in, and every change to attendance: who did it, when, and what it was before. Entries can't be edited; only a Super Admin can delete one, and that is recorded too." />
+      <PageHeader title="Attendance logs" description="Every machine punch and web check-in, and every change to attendance: who did it, when, and what it was before. Entries can't be edited; only a Super Admin can delete one, and that is recorded too."
+        actions={user.isSuperAdmin ? <Link href="/hr/attendance/logs/resourceinn" className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Import from ResourceInn</Link> : undefined} />
       {machineStatus && (machineStatus.failing.length > 0 || machineStatus.unmapped > 0 || (machineStatus.total > 0 && machineStatus.read === 0)) && (
         <div className="mb-4 space-y-2">
           {machineStatus.failing.map((m) => (
