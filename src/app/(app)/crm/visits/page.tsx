@@ -1,6 +1,8 @@
 import Link from "@/components/link";
-import { addDays, format, startOfDay } from "date-fns";
-import { MapPin, Plus, UserPlus } from "lucide-react";
+import { addDays, format, isToday, isYesterday, startOfDay, startOfMonth } from "date-fns";
+import { CalendarClock, CalendarDays, CheckCircle2, Crosshair, MapPin, MessageCircle, Navigation, Phone, Plus, Search, UserPlus } from "lucide-react";
+import { AutoFilterForm } from "@/components/auto-filter-form";
+import { cn } from "@/lib/utils";
 import { db } from "@/lib/db";
 import { can, requirePermission, scopeWhere } from "@/lib/permissions";
 import { Badge, Card, Drawer, EmptyState, LinkButton, PageHeader } from "@/components/ui";
@@ -19,20 +21,29 @@ type V = {
 };
 
 /** Leads → Site visits: log a visit (for my lead, a colleague's client or someone not in AMS), plan and GPS check-in. */
-export default async function VisitsPage({ searchParams }: { searchParams: Promise<{ log?: string }> }) {
+export default async function VisitsPage({ searchParams }: { searchParams: Promise<{ log?: string; tab?: string; who?: string; q?: string }> }) {
   const user = await requirePermission("crm.visits");
   const sp = await searchParams;
   const scope = (await scopeWhere(user, "crm.visits"))!;
   // Visits colleagues did for me show here too.
   // …and visits I booked for another agent.
-  const mine = Object.keys(scope).length ? { OR: [scope, { onBehalfOfId: user.id }, { createdById: user.id }] } : {};
+  const mine0 = Object.keys(scope).length ? { OR: [scope, { onBehalfOfId: user.id }, { createdById: user.id }] } : {};
+  // "Mine" narrows a manager's view to their own visits; the search looks at the client, project and place.
+  const q = sp.q?.trim();
+  const mine = { AND: [mine0, ...(sp.who === "me" ? [{ OR: [{ ownerId: user.id }, { onBehalfOfId: user.id }, { createdById: user.id }] }] : []),
+    ...(q ? [{ OR: [{ subject: { contains: q } }, { clientName: { contains: q } }, { clientPhone: { contains: q } }, { meetPlace: { contains: q } }, { lead: { name: { contains: q } } }] }] : [])] };
+  const seesTeam = Object.keys(scope).length === 0 || !("ownerId" in scope);
   const today = startOfDay(new Date());
   const canCheckIn = can(user, "crm.visits", "create");
   const select = { id: true, subject: true, dueAt: true, checkInAt: true, checkInLat: true, checkInLng: true, checkInAcc: true, ownerId: true, clientName: true, clientPhone: true, clientEmail: true, clientNote: true, meetPlace: true, meetLat: true, meetLng: true, createdById: true,
     owner: { select: { name: true, phone: true } }, createdBy: { select: { name: true } }, onBehalfOf: { select: { id: true, name: true } }, lead: { select: { id: true, name: true, phone: true, project: { select: { name: true } } } } } as const;
   const [planned, done] = await Promise.all([
     db.activity.findMany({ where: { AND: [mine], type: "visit", doneAt: null, dueAt: { lt: addDays(today, 31) } }, select, orderBy: { dueAt: "asc" }, take: 120 }),
-    db.activity.findMany({ where: { AND: [mine, { OR: [{ doneAt: { not: null } }, { checkInAt: { not: null } }] }], type: "visit" }, select, orderBy: { doneAt: "desc" }, take: 60 }),
+    db.activity.findMany({ where: { AND: [mine, { OR: [{ doneAt: { not: null } }, { checkInAt: { not: null } }] }], type: "visit" }, select, orderBy: { doneAt: "desc" }, take: 80 }),
+  ]);
+  const [doneMonth, gpsMonth] = await Promise.all([
+    db.activity.count({ where: { AND: [mine, { doneAt: { gte: startOfMonth(today) } }], type: "visit" } }),
+    db.activity.count({ where: { AND: [mine, { checkInAt: { gte: startOfMonth(today) } }], type: "visit" } }),
   ]);
   const logging = sp.log === "1" && canCheckIn;
   const leadScope = logging ? await scopeWhere(user, "crm.leads") : null;
@@ -55,14 +66,6 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
       `Your agent: ${v.owner?.name ?? ""}${v.owner?.phone ? ` (${v.owner.phone})` : ""}`, "The Advisor Associates"].filter(Boolean).join("\n");
     return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
   };
-  const meetBits = (v: V) => (
-    <>
-      {(v.meetPlace || meetUrl(v)) && <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs"><MapPin className="size-3.5 text-navy-700" /> {v.meetPlace ?? "Pinned location"}{meetUrl(v) && <a href={meetUrl(v)!} target="_blank" rel="noreferrer" className="font-medium text-navy-700 underline">Directions</a>}</p>}
-      {(clientPhoneOf(v) || v.clientEmail || v.clientNote) && <p className="mt-0.5 text-xs text-muted">{clientPhoneOf(v) && <a href={`tel:${clientPhoneOf(v)}`} className="text-ink hover:underline">{clientPhoneOf(v)}</a>}{v.clientEmail ? ` · ${v.clientEmail}` : ""}{v.clientNote ? ` · ${v.clientNote}` : ""}</p>}
-      {v.createdById && v.createdById !== v.ownerId && v.createdBy && <p className="mt-0.5 text-xs text-muted">Booked by {v.createdBy.name}</p>}
-    </>
-  );
-  const share = (v: V) => waLink(v) && <a href={waLink(v)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-[#25D366]/40 px-3 py-1.5 text-xs font-medium text-[#128C7E] hover:bg-[#25D366]/10">Send to client on WhatsApp</a>;
   const tags = (v: V) => (
     <>
       {v.onBehalfOf && (v.onBehalfOf.id === user.id ? <Badge tone="gold">Done for you by {v.owner?.name ?? "a colleague"}</Badge> : <Badge tone="navy">For {v.onBehalfOf.name}</Badge>)}
@@ -74,56 +77,98 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
       className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs font-medium hover:bg-canvas"><UserPlus className="size-3.5" /> Add as lead</Link>
   );
 
+  const soon = addDays(today, 1);
+  const todayList = planned.filter((v) => !v.dueAt || v.dueAt < soon);
+  const upcoming = planned.filter((v) => v.dueAt && v.dueAt >= soon);
+  const tab = sp.tab === "upcoming" || sp.tab === "done" ? sp.tab : todayList.length || !(upcoming.length || done.length) ? "today" : upcoming.length ? "upcoming" : "done";
+  const link = (patch: Record<string, string | undefined>) => { const p = new URLSearchParams(Object.entries({ tab: sp.tab, who: sp.who, q: sp.q, ...patch }).filter(([, v]) => v) as [string, string][]); return `/crm/visits${p.size ? `?${p}` : ""}`; };
+  const initials = (n?: string | null) => (n ?? "?").split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+  const btn = "inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink/80 transition hover:bg-canvas hover:text-ink";
+
+  // One visit as a card: date block · client, project, meeting point, client details · agent · actions.
+  const card = (v: V, kind: "plan" | "done") => {
+    const when = kind === "done" ? v.checkInAt ?? v.dueAt : v.dueAt;
+    const overdue = kind === "plan" && v.dueAt && v.dueAt < today;
+    const phone = clientPhoneOf(v);
+    return (
+      <li key={v.id} className="group flex flex-col gap-3 p-4 transition hover:bg-canvas/40 sm:flex-row sm:items-start">
+        <div className={cn("flex w-16 shrink-0 flex-col items-center rounded-xl py-1.5 text-center", overdue ? "bg-red-50 text-red-700" : kind === "done" ? "bg-emerald-50 text-emerald-800" : "bg-navy-900/[0.06] text-navy-900")}>
+          <span className="text-[10px] font-semibold uppercase tracking-wide">{when ? format(when, "MMM") : "—"}</span>
+          <span className="font-display text-2xl font-semibold leading-none">{when ? format(when, "d") : ""}</span>
+          <span className="mt-0.5 text-[11px] tabular-nums">{when ? format(when, "h:mm a") : ""}</span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">{who(v)}{tags(v)}{overdue && <Badge tone="red">Overdue</Badge>}</p>
+          <p className="mt-0.5 truncate text-sm text-muted">{v.lead?.project?.name ?? v.subject.replace(/^Site visit( · )?/, "").replace(/ with .*$/, "") ?? ""}</p>
+          {(v.meetPlace || meetUrl(v)) && <p className="mt-1.5 flex items-center gap-1.5 text-sm"><MapPin className="size-4 shrink-0 text-navy-700" /><span className="truncate">{v.meetPlace ?? "Pinned location"}</span></p>}
+          {(phone || v.clientEmail || v.clientNote) && <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">{phone && <a href={`tel:${phone}`} className="inline-flex items-center gap-1 text-ink hover:underline"><Phone className="size-3" />{phone}</a>}{v.clientEmail && <span>{v.clientEmail}</span>}{v.clientNote && <span className="italic">“{v.clientNote}”</span>}</p>}
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-canvas py-0.5 pl-0.5 pr-2.5"><span className="grid size-5 place-items-center rounded-full bg-navy-900 text-[9px] font-semibold text-white">{initials(v.owner?.name)}</span>{v.owner?.name ?? "—"}</span>
+            {v.createdById && v.createdById !== v.ownerId && v.createdBy && <span>booked by {v.createdBy.name}</span>}
+            {kind === "done" && (v.checkInAt ? <span className="inline-flex items-center gap-1 text-emerald-700"><Crosshair className="size-3" />GPS{v.checkInAcc ? ` ~${Math.round(v.checkInAcc)} m` : ""}</span> : <span>no GPS check-in</span>)}
+            {kind === "done" && v.checkInAcc && v.checkInAcc > 200 && <Badge tone="amber">Rough location</Badge>}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:max-w-[16rem] sm:justify-end">
+          {kind === "plan" && canCheckIn && v.ownerId === user.id && <CheckInButton id={v.id} />}
+          {meetUrl(v) && <a href={meetUrl(v)!} target="_blank" rel="noreferrer" className={btn}><Navigation className="size-3.5" />Directions</a>}
+          {kind === "plan" && waLink(v) && <a href={waLink(v)!} target="_blank" rel="noreferrer" className={cn(btn, "border-[#25D366]/40 text-[#128C7E] hover:bg-[#25D366]/10")}><MessageCircle className="size-3.5" />WhatsApp client</a>}
+          {kind === "done" && v.checkInLat != null && v.checkInLng != null && <a href={map(v.checkInLat, v.checkInLng)} target="_blank" rel="noreferrer" className={btn}><Crosshair className="size-3.5" />Check-in map</a>}
+          {addLead(v)}
+        </div>
+      </li>
+    );
+  };
+  // Done visits grouped by day.
+  const doneGroups = [...done.reduce((m, v) => { const d = v.checkInAt ?? v.dueAt; const k = d ? format(d, "yyyy-MM-dd") : "—"; m.set(k, [...(m.get(k) ?? []), v]); return m; }, new Map<string, V[]>()).entries()];
+  const dayLabel = (k: string) => { if (k === "—") return "No date"; const d = new Date(`${k}T12:00:00`); return isToday(d) ? "Today" : isYesterday(d) ? "Yesterday" : format(d, "EEEE d MMMM"); };
+  const stats: [string, number | string, React.ReactNode, string][] = [
+    ["Today", todayList.length, <CalendarClock key="a" className="size-4" />, todayList.some((v) => v.dueAt && v.dueAt < today) ? "text-red-600" : "text-navy-900"],
+    ["Upcoming", upcoming.length, <CalendarDays key="b" className="size-4" />, "text-navy-900"],
+    ["Done this month", doneMonth, <CheckCircle2 key="c" className="size-4" />, "text-emerald-700"],
+    ["With GPS check-in", doneMonth ? `${Math.round((gpsMonth / doneMonth) * 100)}%` : "—", <Crosshair key="d" className="size-4" />, "text-navy-900"],
+  ];
+  const tabs: [string, string, number][] = [["today", "Today & overdue", todayList.length], ["upcoming", "Upcoming", upcoming.length], ["done", "Done", done.length]];
+  const list = tab === "today" ? todayList : tab === "upcoming" ? upcoming : [];
+
   return (
     <>
-      <PageHeader title="Site visits" description="Log every visit — for your lead, for a colleague, or with a client who isn't in AMS. At the site, tap “Check in here” to save your location."
+      <PageHeader title="Site visits" description="Plan visits, share the meeting point with the client, and check in at the site."
         actions={canCheckIn ? <LinkButton href="/crm/visits?log=1" scroll={false}><Plus className="size-4" /> Log a visit</LinkButton> : null} />
-      {(() => {
-        const soon = addDays(today, 1);
-        const groups: [string, V[], string][] = [["Today & overdue", planned.filter((v) => !v.dueAt || v.dueAt < soon), "No site visits for today. Press “Log a visit”, or plan one from a lead (Site visit tab in the activity box)."], ["Upcoming (next 30 days)", planned.filter((v) => v.dueAt && v.dueAt >= soon), "Nothing planned yet."]];
-        return groups.map(([label, list, empty]) => (
-          <div key={label}>
-            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">{label}</h2>
-            <Card className="mb-6 overflow-hidden">
-              {list.length === 0 ? <EmptyState title={empty} /> : (
-          <ul className="divide-y divide-line">
-            {list.map((v) => (
-              <li key={v.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-1.5 font-medium">{who(v)}{tags(v)}</p>
-                  <p className="truncate text-xs text-muted">{v.subject}{v.lead?.project ? ` · ${v.lead.project.name}` : ""} · {v.dueAt ? format(v.dueAt, "d MMM, h:mm a") : ""}{v.owner ? ` · ${v.owner.name}` : ""}
-                    {v.dueAt && v.dueAt < today && <span className="text-red-600"> · overdue</span>}</p>
-                  {meetBits(v)}
-                </div>
-                {share(v)}
-                {addLead(v)}
-                {canCheckIn && v.ownerId === user.id && <CheckInButton id={v.id} />}
-              </li>
-            ))}
-          </ul>
-              )}
-            </Card>
-          </div>
-        ));
-      })()}
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Done</h2>
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map(([label, n, icon, tone]) => (
+          <Card key={label} className="flex items-center gap-3 p-4">
+            <span className="grid size-9 place-items-center rounded-xl bg-canvas text-ink/70">{icon}</span>
+            <span><span className={cn("block font-display text-2xl font-semibold leading-none tabular-nums", tone)}>{n}</span><span className="text-xs text-muted">{label}</span></span>
+          </Card>
+        ))}
+      </div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="flex rounded-xl bg-black/5 p-1 text-sm" role="tablist" aria-label="Visits">
+          {tabs.map(([k, label, n]) => (
+            <Link key={k} href={link({ tab: k })} scroll={false} role="tab" aria-selected={tab === k} className={cn("inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5", tab === k ? "bg-surface font-semibold shadow-sm" : "text-muted hover:text-ink")}>
+              {label}<span className={cn("rounded-full px-1.5 text-[11px] tabular-nums", tab === k ? "bg-navy-900 text-white" : "bg-black/5")}>{n}</span>
+            </Link>
+          ))}
+        </div>
+        <AutoFilterForm className="ml-auto flex flex-wrap items-center gap-2">
+          {sp.tab && <input type="hidden" name="tab" value={sp.tab} />}
+          {seesTeam && <select name="who" defaultValue={sp.who ?? ""} className="input h-9 w-auto" aria-label="Whose visits"><option value="">Everyone</option><option value="me">Mine</option></select>}
+          <label className="relative"><Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" /><input name="q" defaultValue={sp.q} placeholder="Client, project, place" className="input h-9 w-56 pl-8" /></label>
+        </AutoFilterForm>
+      </div>
       <Card className="overflow-hidden">
-        {done.length === 0 ? <EmptyState title="No visits yet" /> : (
-          <ul className="divide-y divide-line">
-            {done.map((v) => (
-              <li key={v.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
-                <MapPin className={v.checkInAt ? "size-4 text-emerald-600" : "size-4 text-muted"} />
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-1.5"><span className="font-medium">{v.owner?.name ?? "—"}</span> with {who(v)}{v.lead?.project ? ` · ${v.lead.project.name}` : ""}{tags(v)}</p>
-                  <p className="text-xs text-muted">{v.subject} · {format((v.checkInAt ?? v.dueAt)!, "d MMM yyyy, h:mm a")}{v.checkInAt ? (v.checkInAcc ? ` · GPS, accurate to ~${Math.round(v.checkInAcc)} m` : " · GPS") : " · no GPS check-in"}</p>
-                  {meetBits(v)}
-                </div>
-                {v.checkInAcc && v.checkInAcc > 200 && <Badge tone="amber">Rough location</Badge>}
-                {addLead(v)}
-                {v.checkInLat != null && v.checkInLng != null && <a href={map(v.checkInLat, v.checkInLng)} target="_blank" rel="noreferrer" className="rounded-lg border border-line px-3 py-1.5 text-xs font-medium hover:bg-canvas">Open map</a>}
-              </li>
+        {tab !== "done" ? (
+          list.length === 0 ? <EmptyState title={tab === "today" ? "No visits today" : "Nothing planned in the next 30 days"} description={canCheckIn ? "Press “Log a visit” to plan one, or plan it from a lead (Site visit in the activity box)." : undefined} /> : <ul className="divide-y divide-line">{list.map((v) => card(v, "plan"))}</ul>
+        ) : doneGroups.length === 0 ? <EmptyState title="No visits done yet" /> : (
+          <div>
+            {doneGroups.map(([k, vs]) => (
+              <section key={k}>
+                <h3 className="sticky top-0 z-[1] border-b border-line bg-canvas/80 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted backdrop-blur">{dayLabel(k)} <span className="font-normal">· {vs.length}</span></h3>
+                <ul className="divide-y divide-line">{vs.map((v) => card(v, "done"))}</ul>
+              </section>
             ))}
-          </ul>
+          </div>
         )}
       </Card>
       {logging && (
