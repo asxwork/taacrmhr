@@ -35,7 +35,7 @@ export const RELEASES: Release[] = [
       {
         id: "payslip-why", who: "Everyone", title: "Payslips explain every deduction",
         body: "Each deduction on a payslip now says why: the dates absent or late, the days short and by how much, and the rate used. Adjustments need a reason, shown on the payslip. Payroll settings can also show one Basic salary line and switch income tax off.",
-        href: "/my/payslips", show: () => true,
+        href: "/me/payslips", show: () => true,
         check: ["HR → Payroll → open a month → click a person: each deduction has a “Why” line; the printable payslip lists “Deductions explained”."],
       },
       {
