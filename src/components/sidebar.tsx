@@ -3,7 +3,7 @@
 import Link from "@/components/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { CircleHelp, ChevronDown, ChevronRight, House, LayoutGrid, LogOut, Menu, MessagesSquare, PanelLeftClose, Sparkles, PanelLeftOpen, Search, X } from "lucide-react";
+import { CircleHelp, GraduationCap, ChevronDown, ChevronRight, House, LayoutGrid, LogOut, Menu, MessagesSquare, PanelLeftClose, Sparkles, PanelLeftOpen, Search, X } from "lucide-react";
 import { appForPathFrom, sidebarMode, type AppKey, type NavGroup, type NavItem } from "@/lib/nav";
 import type { UserApp } from "@/lib/apps";
 import { cn, initials } from "@/lib/utils";
@@ -210,6 +210,13 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
 
   const footer = (rail: boolean) => (
     <div className="border-t border-white/10 p-3">
+      {/* Notifications and Tutorials always in plain view, with their names (icons only on the narrow rail). */}
+      {!rail && (
+        <div className="mb-2 space-y-0.5">
+          <NotificationBell unread={unread} urgent={urgent} label className="flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-[13px] text-white/75 transition-colors hover:bg-white/10 hover:text-white" iconClass="size-[18px]" badgeClass="left-5 top-1" />
+          <Link href="/help" onClick={() => setOpen(false)} className="flex h-9 items-center gap-3 rounded-lg px-2.5 text-[13px] text-white/75 transition-colors hover:bg-white/10 hover:text-white"><GraduationCap className="size-[18px]" /> Tutorials</Link>
+        </div>
+      )}
       <div className={cn("flex items-center", rail ? "flex-col gap-1" : "flex-wrap gap-1 px-1")}>
         {/* Name and photo open My profile — the same profile in every app. */}
         <Link href="/profile" onClick={() => setOpen(false)} title={rail ? `${user.name} · ${user.roles} · My profile` : "My profile"} aria-label="My profile"
@@ -225,7 +232,7 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
           )}
         </Link>
         {/* Help: this page's guide when it has one, otherwise Tutorials. */}
-        <Link href="/help" onClick={(e) => { setOpen(false); if (document.documentElement.dataset.pageHelp) { e.preventDefault(); window.dispatchEvent(new Event("ams:help")); } }} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="How to use this page / Tutorials" aria-label="Help">
+        <Link href="/help" onClick={(e) => { setOpen(false); if (document.documentElement.dataset.pageHelp) { e.preventDefault(); window.dispatchEvent(new Event("ams:help")); } }} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="How to use this page" aria-label="Help for this page">
           <CircleHelp className="size-[18px]" />
         </Link>
         {chat >= 0 && (
@@ -238,7 +245,8 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
           <Sparkles className="size-[18px]" />
           {news && <span className="absolute right-2 top-2 size-2 rounded-full bg-gold-400 ring-2 ring-navy-950" />}
         </Link>
-        <NotificationBell unread={unread} urgent={urgent} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" iconClass="size-[18px]" badgeClass="right-1 top-1" />
+        {rail && <NotificationBell unread={unread} urgent={urgent} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" iconClass="size-[18px]" badgeClass="right-1 top-1" />}
+        {rail && <Link href="/help" onClick={() => setOpen(false)} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="Tutorials" aria-label="Tutorials"><GraduationCap className="size-[18px]" /></Link>}
         <form action={logout} className="flex">
           <button className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-red-500/15 hover:text-red-300" title="Sign out" aria-label="Sign out">
             <LogOut className="size-[18px]" />

@@ -7,7 +7,7 @@ import { logAttendance } from "./attendance";
 export type RiFile = {
   source: "ResourceInn"; from: string; to: string;
   shifts: { name: string; start: string; end: string; mode: "fixed" | "flexible"; needMin: number | null; graceMin: number; workDays: string }[];
-  employees: { code: string; name: string; shift: string | null }[];
+  employees: { code: string; name: string; shift: string | null; joined?: string | null }[];
   punches: { code: string; at: string; kind: "in" | "out"; how: string }[];
   holidays: { date: string; name: string }[];
   leaves: { code: string; date: string }[];
@@ -37,7 +37,15 @@ export async function applyRiFile(f: RiFile, o: RiOptions, byId: string) {
     const id = byCode.get(e.code.toUpperCase()) ?? byName.get(norm(e.name));
     if (id) who.set(e.code, id); else unmatched.push(`${e.name} (${e.code})`);
   }
-  const out = { punches: 0, punchKinds: 0, shiftsMade: 0, moved: 0, sundays: 0, holidays: 0, leaves: 0, roster: 0, unmatched };
+  const out = { punches: 0, punchKinds: 0, shiftsMade: 0, moved: 0, sundays: 0, holidays: 0, leaves: 0, roster: 0, joined: 0, exempt: 0, unmatched };
+  // Joining date: AMS leaves days before joining blank, so someone whose AMS joining date is later than ResourceInn's
+  // lost those days. Move it back only as far as the file's first day, so months AMS has no data for don't turn absent.
+  for (const e of f.employees) {
+    const id = who.get(e.code); if (!id || !e.joined) continue;
+    const to = day(e.joined > f.from ? e.joined : f.from);
+    const r = await db.employee.updateMany({ where: { id, joiningDate: { gt: to } }, data: { joiningDate: to } });
+    out.joined += r.count;
+  }
 
   if (o.shifts) {
     const all = await db.shift.findMany();
@@ -55,8 +63,14 @@ export async function applyRiFile(f: RiFile, o: RiOptions, byId: string) {
     for (const e of f.employees) {
       const id = who.get(e.code), sid = e.shift ? shiftId.get(e.shift) : null;
       if (!id || !sid) continue;
-      const r = await db.employee.updateMany({ where: { id, NOT: { shiftId: sid } }, data: { shiftId: sid } });
+      // (people with no shift of their own are on the default shift; "not this shift" alone would skip them)
+      const r = await db.employee.updateMany({ where: { id, OR: [{ shiftId: null }, { NOT: { shiftId: sid } }] }, data: { shiftId: sid } });
       out.moved += r.count;
+    }
+    // People ResourceInn doesn't schedule at all (owner, managers) aren't marked absent there: attendance exempt here too.
+    for (const e of f.employees) {
+      const id = who.get(e.code); if (!id || e.shift) continue;
+      out.exempt += (await db.employee.updateMany({ where: { id, attendanceExempt: false }, data: { attendanceExempt: true } })).count;
     }
     // Days on another slot or a non-Sunday day off (e.g. a cover-up shift) go in Scheduling.
     for (const r of f.roster ?? []) {
@@ -87,7 +101,8 @@ export async function applyRiFile(f: RiFile, o: RiOptions, byId: string) {
     for (const p of f.punches) {
       const id = who.get(p.code); if (!id) continue;
       const at = new Date(p.at), k = key(id, at), old = have.get(k);
-      if (old) { if (!old.kind) { await db.attendancePunch.update({ where: { id: old.id }, data: { kind: p.kind } }); out.punchKinds++; } continue; }
+      // A punch AMS has without In/Out gets ResourceInn's; ResourceInn's timesheet (HR's fixed times) wins over the machine.
+      if (old) { if (old.id && (!old.kind || (p.how === "RI timesheet" && old.kind !== p.kind))) { await db.attendancePunch.update({ where: { id: old.id }, data: { kind: p.kind } }); out.punchKinds++; } continue; }
       have.set(k, { id: "", employeeId: id, at, kind: p.kind });
       fresh.push({ employeeId: id, at, source: "import", kind: p.kind, createdById: byId });
     }
@@ -117,7 +132,7 @@ export async function applyRiFile(f: RiFile, o: RiOptions, byId: string) {
 
   await logAttendance({
     date: new Date(), kind: "import", source: "import", byId,
-    summary: `Imported from ResourceInn (${f.from} – ${f.to}): ${out.punches} punch(es), ${out.moved} people moved to their ResourceInn shift, ${out.sundays} shift(s) made Sunday off, ${out.holidays} holiday(s), ${out.leaves} leave day(s)`,
+    summary: `Imported from ResourceInn (${f.from} – ${f.to}): ${out.punches} punch(es), ${out.moved} people moved to their ResourceInn shift, ${out.joined} joining date(s) set earlier, ${out.exempt} made attendance exempt, ${out.sundays} shift(s) made Sunday off, ${out.holidays} holiday(s), ${out.leaves} leave day(s)`,
   });
   return out;
 }

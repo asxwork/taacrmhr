@@ -12,7 +12,7 @@ export default async function ResourceInnImportPage() {
   if (!user.isSuperAdmin) notFound();
   const boxes = [
     ["punches", "Punches AMS doesn't have", "ResourceInn mobile app, approved attendance requests and HR's manual punches, with Check in / Check out. Punches already in AMS (same minute) are skipped."],
-    ["shifts", "Each person's ResourceInn shift", "Moves people to the shift they have in ResourceInn (an AMS shift with the same times is reused) and adds their other scheduled days."],
+    ["shifts", "Each person's ResourceInn shift", "Moves people to the shift they have in ResourceInn (an AMS shift with the same times is reused) and adds their other scheduled days. People ResourceInn doesn't schedule (e.g. the CEO) become attendance exempt; an earlier ResourceInn joining date is used."],
     ["sundayOff", "Sunday off on every shift", "Unticks Sunday as a working day on all shifts."],
     ["holidays", "Holidays", "Adds ResourceInn's holidays that AMS doesn't have."],
     ["leaves", "Leave days", "Marks ResourceInn's leave days as Leave, unless HR already set that day in AMS."],

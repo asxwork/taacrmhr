@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "sidebar-tutorials-bell", who: "Everyone", title: "Notifications and Tutorials are back in the menu",
+        body: "The menu now shows Notifications (with the unread count) and Tutorials as their own rows, just above your name. The ? button opens the guide for the page you are on.",
+        href: "/help", show: () => true,
+        check: ["Open the menu: Notifications and Tutorials rows are above your name; on the narrow menu they are icons."],
+      },
+      {
         id: "ri-import", who: "HR", title: "Attendance now matches ResourceInn",
         body: "AMS now has the punches it couldn’t read itself (ResourceInn mobile app, approved attendance requests and HR’s edits), each person is on their ResourceInn shift (sales on the flexible 9-hour shift) and Sunday is a day off on every shift. Super Admins can run Attendance → Logs → Import from ResourceInn again at any time; it only adds what’s new.",
         href: "/hr/attendance?view=month", show: m("hr.attendance"),
