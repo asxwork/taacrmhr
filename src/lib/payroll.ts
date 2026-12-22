@@ -109,10 +109,12 @@ export async function computePayslip(employeeId: string, month: string, runId: s
     const hourly = gross / Math.max(1, monthDays * (needMin / 60));
     // Today counts only once checked out (a payroll run mid-day mustn't call the rest of today "short").
     const today0 = startOfDay(new Date());
-    const due = att.filter((x) => !["weekend", "holiday", "leave", "upcoming"].includes(x.status) && !x.exempt && (x.date < today0 || !!x.checkOut));
+    // Only days actually worked (checked in and out) count: absent days and days with a missing punch aren't deducted
+    // for flexible staff (owner, Dec 2026 — same as ResourceInn).
+    const due = att.filter((x) => !["weekend", "holiday", "leave", "upcoming"].includes(x.status) && !x.exempt && !!x.checkIn && !!x.checkOut && (x.date < today0 || !!x.checkOut));
     const shortMin = Math.max(0, due.length * needMin - due.reduce((sum, x) => sum + x.workedMin, 0));
     absentDays = Math.round((shortMin / needMin) * 10) / 10;
-    if (shortMin >= 1) lines.push({ kind: "deduction", label: `Short hours (${Math.floor(shortMin / 60)}h ${shortMin % 60}m of ${Math.round((due.length * needMin) / 60)}h due · ${monthDays} working days × ${needMin / 60}h)`, amount: r0((shortMin / 60) * hourly), source: "absence" });
+    if (shortMin >= 1) lines.push({ kind: "deduction", label: `Short hours (${Math.floor(shortMin / 60)}h ${shortMin % 60}m short over ${due.length} day${due.length === 1 ? "" : "s"} worked · rate from ${monthDays} working days × ${needMin / 60}h)`, amount: r0((shortMin / 60) * hourly), source: "absence" });
   } else {
     absentDays = s.absent + s.half * 0.5;
     if (absentDays) lines.push({ kind: "deduction", label: `Absent (${absentDays} day${absentDays === 1 ? "" : "s"})`, amount: r0(absentDays * perDay), source: "absence" });
