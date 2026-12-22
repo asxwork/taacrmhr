@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "hr-menu-simple", who: "HR", title: "A simpler HR menu",
+        body: "HR now has 8 sections: Dashboard, People, Attendance, Payroll, Requests, Performance, Reports and Settings. Each shows the everyday pages; the rest are under More. Every rule you can change is under Settings (Attendance & pay rules, Leave types & holidays, Approval chains, Payroll & tax).",
+        href: "/hr", show: m("hr.employees"),
+        check: ["Open HR: 8 sections on the left; Attendance shows Daily attendance, Time Sheet, Scheduling, Shifts, Leave and More."],
+      },
+      {
         id: "visit-form-v4", who: "Sales agents", title: "Simpler site visit form, new clients become leads",
         body: "Log a visit now has one client box: type a name or phone and pick one of your leads, or enter a new client (name and phone are required). A number already in AMS puts the visit on that lead; a new number creates the lead with the visit on it. Quick times: Today 4 pm, Tomorrow 12 pm and more.",
         href: "/crm/visits", show: m("crm.visits", "create"),

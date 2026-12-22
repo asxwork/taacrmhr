@@ -67,7 +67,12 @@ export async function keepBeforeDelete(base: PrismaClient, model: string, args: 
     if (!repo) return;
     const lists = cascadeLists(model);
     const include = lists.length ? Object.fromEntries(lists.map((l) => [l, { take: model === "CallCampaign" ? 20000 : 500 }])) : undefined;
-    const rows = await repo.findMany({ where: args.where, take: MAX_ROWS, ...(include ? { include } : {}) });
+    let rows = await repo.findMany({ where: args.where, take: MAX_ROWS, ...(include ? { include } : {}) });
+    // A draft payroll's payslips are rebuilt on every Recalculate: that isn't a deletion worth an Undo bar.
+    if (model === "Payslip" && rows.length) {
+      const drafts = new Set((await base.payrollRun.findMany({ where: { id: { in: [...new Set(rows.map((r) => String(r.runId)))] }, status: "draft" }, select: { id: true } })).map((r) => r.id));
+      rows = rows.filter((r) => !drafts.has(String(r.runId)));
+    }
     if (!rows.length) return;
     const who = await whoIsDeleting();
     // One batch per bulk delete; single deletes by the same person in the same minute (a loop) share one too.
