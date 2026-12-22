@@ -92,3 +92,57 @@ export async function checkInVisit(activityId: string, lat: number, lng: number,
   revalidatePath("/crm/visits");
   return { ok: true, message: "Checked in." };
 }
+
+/** Who may change a visit: its agent, the person who booked it, or anyone whose access covers it. */
+async function editableVisit(id: string) {
+  const user = await requirePermission("crm.visits", "edit").catch(async () => requirePermission("crm.visits", "create"));
+  const a = await db.activity.findUnique({ where: { id }, select: { id: true, type: true, ownerId: true, createdById: true, branchId: true, leadId: true, subject: true } });
+  if (!a || a.type !== "visit") return { user, a: null };
+  const ok = user.isSuperAdmin || a.ownerId === user.id || a.createdById === user.id || (await scopeMatcher(user, "crm.visits", "edit").catch(() => () => false))(a);
+  return { user, a: ok ? a : null };
+}
+
+/** Edit a site visit: when, client, meeting point, notes, who does it. */
+export async function updateVisit(_: FormState, fd: FormData): Promise<FormState> {
+  const s = (k: string) => String(fd.get(k) ?? "").trim();
+  const { user, a } = await editableVisit(s("id"));
+  if (!a) return { error: "You can't edit this visit." };
+  const due = s("dueAt") ? new Date(s("dueAt")) : null;
+  if (due && Number.isNaN(+due)) return { error: "Pick a valid date and time." };
+  let ownerId = a.ownerId;
+  if (s("agentId") && s("agentId") !== a.ownerId) {
+    const ag = await db.user.findFirst({ where: { id: s("agentId"), active: true }, select: { id: true, name: true } });
+    if (!ag) return { error: "Pick the agent." };
+    ownerId = ag.id;
+    if (ag.id !== user.id) await notify(ag.id, `${user.name} gave you a site visit`, { body: s("clientName") || a.subject, link: "/crm/visits", watch: true });
+  }
+  const place = s("place").slice(0, 160), client = s("clientName").slice(0, 120);
+  let meetLat: number | null | undefined, meetLng: number | null | undefined;
+  const link = s("meetLink");
+  if (link) {
+    const m = link.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) ?? link.match(/[?&](?:q|ll|query|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/) ?? link.match(/^(-?\d+\.\d+),\s*(-?\d+\.\d+)$/);
+    if (m) { meetLat = Number(m[1]); meetLng = Number(m[2]); }
+  }
+  await db.activity.update({ where: { id: a.id }, data: {
+    ...(due && { dueAt: due }), ownerId,
+    ...(fd.has("clientName") && !a.leadId && { clientName: client || null }),
+    subject: `Site visit${place ? ` · ${place}` : ""}${client || a.subject.includes(" with ") ? ` with ${client || a.subject.replace(/^.* with /, "")}` : ""}`.slice(0, 190),
+    meetPlace: s("meetPlace").slice(0, 200) || null, ...(meetLat != null && { meetLat, meetLng }),
+    clientNote: s("clientNote").slice(0, 2000) || null, body: s("notes").slice(0, 2000) || null,
+  } });
+  revalidatePath("/crm/visits");
+  return { ok: true, message: "Visit updated." };
+}
+
+/** Super Admin: archive (hide from lists and reports) or bring back; or delete for good (a copy goes to the Recycle bin). */
+export async function visitAdmin(fd: FormData) {
+  const user = await requirePermission("crm.visits");
+  if (!user.isSuperAdmin) return;
+  const id = String(fd.get("id") ?? ""), op = String(fd.get("op") ?? "");
+  const a = await db.activity.findUnique({ where: { id }, select: { id: true, type: true } });
+  if (!a || a.type !== "visit") return;
+  if (op === "archive") await db.activity.update({ where: { id }, data: { archivedAt: new Date() } });
+  else if (op === "restore") await db.activity.update({ where: { id }, data: { archivedAt: null } });
+  else if (op === "delete") await db.activity.delete({ where: { id } });
+  revalidatePath("/crm/visits");
+}

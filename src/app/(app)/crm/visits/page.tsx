@@ -1,6 +1,11 @@
 import Link from "@/components/link";
 import { addDays, format, isToday, isYesterday, startOfDay, startOfMonth } from "date-fns";
-import { CalendarClock, CalendarDays, CheckCircle2, Crosshair, MapPin, MessageCircle, Navigation, Phone, Plus, Search, UserPlus } from "lucide-react";
+import { Archive, ArchiveRestore, BarChart3, CalendarClock, CalendarDays, CheckCircle2, Crosshair, MapPin, MessageCircle, Navigation, Pencil, Phone, Plus, Search, Trash2, UserPlus } from "lucide-react";
+import { CopyLink } from "@/components/copy-link";
+import { ConfirmButton } from "@/components/confirm-button";
+import { ActionForm, SubmitButton } from "@/components/action-form";
+import { pkStart, pkToday, visitsReport, visitsText } from "@/lib/visit-report";
+import { updateVisit, visitAdmin } from "./actions";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { cn } from "@/lib/utils";
 import { db } from "@/lib/db";
@@ -16,12 +21,12 @@ const map = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},
 type V = {
   id: string; subject: string; dueAt: Date | null; checkInAt: Date | null; checkInLat: number | null; checkInLng: number | null; checkInAcc: number | null;
   ownerId: string | null; clientName: string | null; clientPhone: string | null; clientEmail: string | null; clientNote: string | null;
-  meetPlace: string | null; meetLat: number | null; meetLng: number | null; createdById: string | null;
+  meetPlace: string | null; meetLat: number | null; meetLng: number | null; createdById: string | null; body: string | null; leadId: string | null; archivedAt: Date | null;
   owner: { name: string; phone: string | null } | null; createdBy: { name: string } | null; onBehalfOf: { id: string; name: string } | null; lead: { id: string; name: string; phone: string | null; project: { name: string } | null } | null;
 };
 
 /** Leads → Site visits: log a visit (for my lead, a colleague's client or someone not in AMS), plan and GPS check-in. */
-export default async function VisitsPage({ searchParams }: { searchParams: Promise<{ log?: string; tab?: string; who?: string; q?: string }> }) {
+export default async function VisitsPage({ searchParams }: { searchParams: Promise<{ log?: string; tab?: string; who?: string; q?: string; edit?: string }> }) {
   const user = await requirePermission("crm.visits");
   const sp = await searchParams;
   const scope = (await scopeWhere(user, "crm.visits"))!;
@@ -30,15 +35,16 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
   const mine0 = Object.keys(scope).length ? { OR: [scope, { onBehalfOfId: user.id }, { createdById: user.id }] } : {};
   // "Mine" narrows a manager's view to their own visits; the search looks at the client, project and place.
   const q = sp.q?.trim();
-  const mine = { AND: [mine0, ...(sp.who === "me" ? [{ OR: [{ ownerId: user.id }, { onBehalfOfId: user.id }, { createdById: user.id }] }] : []),
+  const archivedView = sp.tab === "archived" && user.isSuperAdmin;
+  const mine = { AND: [mine0, { archivedAt: archivedView ? { not: null } : null }, ...(sp.who === "me" ? [{ OR: [{ ownerId: user.id }, { onBehalfOfId: user.id }, { createdById: user.id }] }] : []),
     ...(q ? [{ OR: [{ subject: { contains: q } }, { clientName: { contains: q } }, { clientPhone: { contains: q } }, { meetPlace: { contains: q } }, { lead: { name: { contains: q } } }] }] : [])] };
   const seesTeam = Object.keys(scope).length === 0 || !("ownerId" in scope);
   const today = startOfDay(new Date());
   const canCheckIn = can(user, "crm.visits", "create");
-  const select = { id: true, subject: true, dueAt: true, checkInAt: true, checkInLat: true, checkInLng: true, checkInAcc: true, ownerId: true, clientName: true, clientPhone: true, clientEmail: true, clientNote: true, meetPlace: true, meetLat: true, meetLng: true, createdById: true,
+  const select = { id: true, subject: true, dueAt: true, checkInAt: true, checkInLat: true, checkInLng: true, checkInAcc: true, ownerId: true, clientName: true, clientPhone: true, clientEmail: true, clientNote: true, meetPlace: true, meetLat: true, meetLng: true, createdById: true, body: true, leadId: true, archivedAt: true,
     owner: { select: { name: true, phone: true } }, createdBy: { select: { name: true } }, onBehalfOf: { select: { id: true, name: true } }, lead: { select: { id: true, name: true, phone: true, project: { select: { name: true } } } } } as const;
   const [planned, done] = await Promise.all([
-    db.activity.findMany({ where: { AND: [mine], type: "visit", doneAt: null, dueAt: { lt: addDays(today, 31) } }, select, orderBy: { dueAt: "asc" }, take: 120 }),
+    db.activity.findMany({ where: { AND: [mine], type: "visit", ...(archivedView ? {} : { doneAt: null, dueAt: { lt: addDays(today, 31) } }) }, select, orderBy: { dueAt: archivedView ? "desc" : "asc" }, take: 120 }),
     db.activity.findMany({ where: { AND: [mine, { OR: [{ doneAt: { not: null } }, { checkInAt: { not: null } }] }], type: "visit" }, select, orderBy: { doneAt: "desc" }, take: 80 }),
   ]);
   const [doneMonth, gpsMonth] = await Promise.all([
@@ -80,7 +86,7 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
   const soon = addDays(today, 1);
   const todayList = planned.filter((v) => !v.dueAt || v.dueAt < soon);
   const upcoming = planned.filter((v) => v.dueAt && v.dueAt >= soon);
-  const tab = sp.tab === "upcoming" || sp.tab === "done" ? sp.tab : todayList.length || !(upcoming.length || done.length) ? "today" : upcoming.length ? "upcoming" : "done";
+  const tab = archivedView ? "archived" : sp.tab === "upcoming" || sp.tab === "done" ? sp.tab : todayList.length || !(upcoming.length || done.length) ? "today" : upcoming.length ? "upcoming" : "done";
   const link = (patch: Record<string, string | undefined>) => { const p = new URLSearchParams(Object.entries({ tab: sp.tab, who: sp.who, q: sp.q, ...patch }).filter(([, v]) => v) as [string, string][]); return `/crm/visits${p.size ? `?${p}` : ""}`; };
   const initials = (n?: string | null) => (n ?? "?").split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
   const btn = "inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink/80 transition hover:bg-canvas hover:text-ink";
@@ -98,10 +104,10 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
           <span className="mt-0.5 text-[11px] tabular-nums">{when ? format(when, "h:mm a") : ""}</span>
         </div>
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">{who(v)}{tags(v)}{overdue && <Badge tone="red">Overdue</Badge>}</p>
-          <p className="mt-0.5 truncate text-sm text-muted">{v.lead?.project?.name ?? v.subject.replace(/^Site visit( · )?/, "").replace(/ with .*$/, "") ?? ""}</p>
-          {(v.meetPlace || meetUrl(v)) && <p className="mt-1.5 flex items-center gap-1.5 text-sm"><MapPin className="size-4 shrink-0 text-navy-700" /><span className="truncate">{v.meetPlace ?? "Pinned location"}</span></p>}
-          {(phone || v.clientEmail || v.clientNote) && <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">{phone && <a href={`tel:${phone}`} className="inline-flex items-center gap-1 text-ink hover:underline"><Phone className="size-3" />{phone}</a>}{v.clientEmail && <span>{v.clientEmail}</span>}{v.clientNote && <span className="italic">“{v.clientNote}”</span>}</p>}
+          <p className="flex flex-wrap items-center gap-1.5 text-base font-semibold leading-snug tracking-tight text-ink">{who(v)}{tags(v)}{overdue && <Badge tone="red">Overdue</Badge>}</p>
+          <p className="mt-0.5 truncate text-[13px] font-medium text-ink/60">{v.lead?.project?.name ?? v.subject.replace(/^Site visit( · )?/, "").replace(/ with .*$/, "") ?? ""}</p>
+          {(v.meetPlace || meetUrl(v)) && <p className="mt-2 flex items-center gap-1.5 text-[13.5px] text-ink/85"><MapPin className="size-4 shrink-0 text-navy-700" /><span className="truncate">{v.meetPlace ?? "Pinned location"}</span></p>}
+          {(phone || v.clientEmail || v.clientNote) && <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] leading-relaxed text-ink/55">{phone && <a href={`tel:${phone}`} className="inline-flex items-center gap-1 text-ink hover:underline"><Phone className="size-3" />{phone}</a>}{v.clientEmail && <span>{v.clientEmail}</span>}{v.clientNote && <span className="italic">“{v.clientNote}”</span>}</p>}
           <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-canvas py-0.5 pl-0.5 pr-2.5"><span className="grid size-5 place-items-center rounded-full bg-navy-900 text-[9px] font-semibold text-white">{initials(v.owner?.name)}</span>{v.owner?.name ?? "—"}</span>
             {v.createdById && v.createdById !== v.ownerId && v.createdBy && <span>booked by {v.createdBy.name}</span>}
@@ -115,6 +121,19 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
           {kind === "plan" && waLink(v) && <a href={waLink(v)!} target="_blank" rel="noreferrer" className={cn(btn, "border-[#25D366]/40 text-[#128C7E] hover:bg-[#25D366]/10")}><MessageCircle className="size-3.5" />WhatsApp client</a>}
           {kind === "done" && v.checkInLat != null && v.checkInLng != null && <a href={map(v.checkInLat, v.checkInLng)} target="_blank" rel="noreferrer" className={btn}><Crosshair className="size-3.5" />Check-in map</a>}
           {addLead(v)}
+          {canEditVisit(v) && !v.archivedAt && <Link href={link({ edit: v.id })} scroll={false} className={btn}><Pencil className="size-3.5" />Edit</Link>}
+          {user.isSuperAdmin && (
+            <>
+              <form action={visitAdmin}>
+                <input type="hidden" name="id" value={v.id} /><input type="hidden" name="op" value={v.archivedAt ? "restore" : "archive"} />
+                <button className={btn} title={v.archivedAt ? "Bring back" : "Hide from lists and reports"}>{v.archivedAt ? <><ArchiveRestore className="size-3.5" />Restore</> : <><Archive className="size-3.5" />Archive</>}</button>
+              </form>
+              <form action={visitAdmin}>
+                <input type="hidden" name="id" value={v.id} /><input type="hidden" name="op" value="delete" />
+                <ConfirmButton message="Delete this site visit for good? (A copy is kept in Settings → Recycle bin.)" className={cn(btn, "text-red-700 hover:bg-red-50")} title="Delete"><Trash2 className="size-3.5" /></ConfirmButton>
+              </form>
+            </>
+          )}
         </div>
       </li>
     );
@@ -129,12 +148,24 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
     ["With GPS check-in", doneMonth ? `${Math.round((gpsMonth / doneMonth) * 100)}%` : "—", <Crosshair key="d" className="size-4" />, "text-navy-900"],
   ];
   const tabs: [string, string, number][] = [["today", "Today & overdue", todayList.length], ["upcoming", "Upcoming", upcoming.length], ["done", "Done", done.length]];
-  const list = tab === "today" ? todayList : tab === "upcoming" ? upcoming : [];
+  const list = tab === "today" ? todayList : tab === "upcoming" ? upcoming : tab === "archived" ? planned : [];
+  if (user.isSuperAdmin) tabs.push(["archived", "Archived", archivedView ? planned.length : 0]);
+  // Today's visits as WhatsApp text (client names only — no numbers), for the Copy button.
+  const todayReport = await visitsReport(mine0 as never, pkStart(pkToday()), addDays(pkStart(pkToday()), 1));
+  const todayText = visitsText(todayReport, format(today, "EEEE d MMMM yyyy"));
+  const editing = sp.edit ? [...planned, ...done].find((v) => v.id === sp.edit) : null;
+  const canEditVisit = (v: V) => user.isSuperAdmin || v.ownerId === user.id || v.createdById === user.id || can(user, "crm.visits", "edit");
+  const agentsForEdit = editing ? await db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
 
   return (
     <>
       <PageHeader title="Site visits" description="Plan visits, share the meeting point with the client, and check in at the site."
-        actions={canCheckIn ? <LinkButton href="/crm/visits?log=1" scroll={false}><Plus className="size-4" /> Log a visit</LinkButton> : null} />
+        actions={<>
+          <CopyLink url={todayText} label="Copy today for WhatsApp" />
+          <a href={`https://wa.me/?text=${encodeURIComponent(todayText)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-sm font-medium text-white hover:bg-[#1ebe5b]"><MessageCircle className="size-4" /> WhatsApp</a>
+          {can(user, "reports.crm") && <LinkButton href="/reports/visits" variant="secondary"><BarChart3 className="size-4" /> Report</LinkButton>}
+          {canCheckIn && <LinkButton href="/crm/visits?log=1" scroll={false}><Plus className="size-4" /> Log a visit</LinkButton>}
+        </>} />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map(([label, n, icon, tone]) => (
           <Card key={label} className="flex items-center gap-3 p-4">
@@ -159,7 +190,7 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
       </div>
       <Card className="overflow-hidden">
         {tab !== "done" ? (
-          list.length === 0 ? <EmptyState title={tab === "today" ? "No visits today" : "Nothing planned in the next 30 days"} description={canCheckIn ? "Press “Log a visit” to plan one, or plan it from a lead (Site visit in the activity box)." : undefined} /> : <ul className="divide-y divide-line">{list.map((v) => card(v, "plan"))}</ul>
+          list.length === 0 ? <EmptyState title={tab === "today" ? "No visits today" : tab === "archived" ? "Nothing archived" : "Nothing planned in the next 30 days"} description={canCheckIn ? "Press “Log a visit” to plan one, or plan it from a lead (Site visit in the activity box)." : undefined} /> : <ul className="divide-y divide-line">{list.map((v) => card(v, "plan"))}</ul>
         ) : doneGroups.length === 0 ? <EmptyState title="No visits done yet" /> : (
           <div>
             {doneGroups.map(([k, vs]) => (
@@ -171,6 +202,22 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
           </div>
         )}
       </Card>
+      {editing && (
+        <Drawer title="Edit site visit" closeHref={link({ edit: undefined })}>
+          <ActionForm action={updateVisit} className="space-y-4">
+            <input type="hidden" name="id" value={editing.id} />
+            {!editing.leadId && <label className="block text-sm"><span className="mb-1 block font-medium">Client name</span><input name="clientName" defaultValue={editing.clientName ?? ""} className="input" /></label>}
+            <label className="block text-sm"><span className="mb-1 block font-medium">Project or location</span><input name="place" defaultValue={editing.subject.replace(/^Site visit( · )?/, "").replace(/ with .*$/, "")} className="input" /></label>
+            <label className="block text-sm"><span className="mb-1 block font-medium">Date and time</span><input type="datetime-local" name="dueAt" defaultValue={editing.dueAt ? format(editing.dueAt, "yyyy-MM-dd'T'HH:mm") : ""} className="input" /></label>
+            <label className="block text-sm"><span className="mb-1 block font-medium">Who does the visit</span><select name="agentId" defaultValue={editing.ownerId ?? ""} className="input">{agentsForEdit.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+            <label className="block text-sm"><span className="mb-1 block font-medium">Meeting point</span><input name="meetPlace" defaultValue={editing.meetPlace ?? ""} className="input" /></label>
+            <label className="block text-sm"><span className="mb-1 block font-medium">New Google Maps link <span className="font-normal text-muted">(optional)</span></span><input name="meetLink" className="input" placeholder="Paste to change the pin" /></label>
+            <label className="block text-sm"><span className="mb-1 block font-medium">About the client</span><textarea name="clientNote" rows={2} defaultValue={editing.clientNote ?? ""} className="input resize-y" /></label>
+            <label className="block text-sm"><span className="mb-1 block font-medium">Notes</span><textarea name="notes" rows={3} defaultValue={editing.body ?? ""} className="input resize-y" /></label>
+            <SubmitButton className="w-full">Save changes</SubmitButton>
+          </ActionForm>
+        </Drawer>
+      )}
       {logging && (
         <Drawer title="Log a site visit" closeHref="/crm/visits">
           <VisitForm me={user.id} leads={leads.map((l) => ({ id: l.id, name: l.name, sub: [l.phone, l.project?.name].filter(Boolean).join(" · ") }))} colleagues={colleagues} projects={projects.map((p) => p.name)} />

@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "visits-copy-report", who: "Sales agents, managers", title: "Site visits: copy for WhatsApp, report, edit",
+        body: "Site visits has “Copy today for WhatsApp” — every visit with the agent, time, client name, project and meeting point (never the client's number). Reports → Site visits shows a day, week or month per agent, with the same copy. Each visit can be edited (time, agent, meeting point, notes); Super Admins can also archive (hidden, can be restored) or delete.",
+        href: "/reports/visits", show: m("crm.visits"),
+        check: ["Site visits → Copy today for WhatsApp → paste: names but no phone numbers.", "Reports → Site visits → Week: visits per agent.", "Edit a visit's meeting point → saved; Archive (Super Admin) → it moves to the Archived tab; Restore brings it back."],
+      },
+      {
         id: "probation-auto", who: "HR", title: "Probation ends by itself",
         body: "Settings → HR → General: set the probation length in months (default 3). Everyone on probation gets an end date (joining date + those months), and on that date AMS confirms them automatically — status Active, “Confirmed” on their timeline, and a message to them and to HR. If their manager recommended extending or ending, HR decides instead.",
         href: "/settings/hr?tab=general", show: m("hr.employees", "edit"),

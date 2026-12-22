@@ -493,6 +493,8 @@ model Activity {
   meetPlace   String?
   meetLat     Float?
   meetLng     Float?
+  /// Site visits archived by a Super Admin: hidden from lists and reports, can be brought back.
+  archivedAt  DateTime?
   createdAt   DateTime  @default(now())
 
   @@index([leadId])

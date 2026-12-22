@@ -103,6 +103,7 @@ export const FEATURES = [
   { key: "calls-numbers", label: "Calls: numbers manager", group: "CRM", app: "crm", paths: ["/calls/numbers"], about: "Find numbers across campaigns; download, move to another batch / campaign / agent, or remove" },
   { key: "calls-phone", label: "Calls: phone system", group: "CRM", app: "crm", paths: ["/calls/phone-system"], about: "Softphone / phone line setup" },
   { key: "crm-dailyreport", label: "Daily leads report", group: "CRM", app: "crm", paths: ["/reports/daily"], about: "Yesterday's leads: received, assignments, contacted, still New Request; copy for WhatsApp, Excel, morning notice" },
+  { key: "crm-visitsreport", label: "Site visits report", group: "CRM", app: "crm", paths: ["/reports/visits"], about: "Visits done / planned / missed per agent for a day, week or month; copy for WhatsApp (client names only)" },
   { key: "crm-periodreport", label: "Weekly & monthly report", group: "CRM", app: "crm", paths: ["/reports/weekly"], about: "Week / month vs the one before: conversion, agents compared, sources, trends" },
   { key: "crm-leadfields", label: "Lead fields (your own fields)", group: "CRM", app: "crm", paths: ["/settings/crm/lead-fields"], about: "Your own fields on every lead, with which roles see or change each one" },
   { key: "crm-agentreport", label: "Agent report", group: "CRM", app: "crm", paths: ["/reports/agent-report"], about: "One agent in full: score and rank, leads, calls, visits, deals, stages, follow-ups; copy as picture" },
