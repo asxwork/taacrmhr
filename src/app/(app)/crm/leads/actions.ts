@@ -90,7 +90,23 @@ export async function saveLead(_: FormState, fd: FormData): Promise<FormState> {
     str(fd, "unitId") ? db.unit.findUnique({ where: { id: str(fd, "unitId") }, select: { id: true, projectId: true } }) : null,
     str(fd, "projectId") && str(fd, "projectId") !== "__other" ? db.project.findUnique({ where: { id: str(fd, "projectId") }, select: { id: true } }) : null,
   ]);
-  const projectId = project?.id || unit?.projectId || null;
+  let projectId = project?.id || unit?.projectId || null;
+  // Agents can add a project that isn't in Inventory yet ("Other" + "Add it to Projects"): it's created with what
+  // they know, linked to this lead, and the projects managers / Super Admins are asked to complete it.
+  const typed = str(fd, "projectId") === "__other" ? str(fd, "projectName").replace(/\s+/g, " ").trim().slice(0, 190) : "";
+  if (!projectId && typed && fd.get("addProject") === "on") {
+    const same = await db.project.findFirst({ where: { name: typed }, select: { id: true } });
+    if (same) projectId = same.id;
+    else {
+      const created = await db.project.create({ data: { name: typed, developer: str(fd, "newProjectDeveloper").slice(0, 120) || str(fd, "developerName").slice(0, 120) || null, location: str(fd, "newProjectArea").slice(0, 80) || null, description: `Added by ${user.name} from a lead — details to be completed.` } });
+      projectId = created.id;
+      const { notify } = await import("@/lib/notify");
+      const pmIds = (await db.project.findMany({ where: { managerId: { not: null } }, select: { managerId: true }, distinct: ["managerId"] })).map((p) => p.managerId!);
+      const managers = await db.user.findMany({ where: { active: true, id: { not: user.id }, OR: [{ isSuperAdmin: true }, { id: { in: pmIds } }] }, select: { id: true } });
+      for (const m of managers) await notify(m.id, `New project added by ${user.name}: ${typed}`, { body: "Added from a lead. Please add its photos, prices and payment plan.", link: `/inventory/projects/${created.id}` }).catch(() => {});
+      await audit(user.id, "create", "project", created.id, `Added project ${typed} from a lead`);
+    }
+  }
   const data = {
     name, email,
     ...(!lockPhone && { phone: phone || null, phoneKey: key, phone2: phones ? phones[1]?.value ?? null : str(fd, "phone2") || null }),

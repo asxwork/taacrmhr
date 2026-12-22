@@ -28,6 +28,19 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-22",
+    date: "2026-12-22",
+    title: "Agents can add projects",
+    items: [
+      {
+        id: "agent-projects", who: "Sales agents", title: "Add a new project from a lead",
+        body: "On a lead, choose Project → Other, type the name, keep “Add it to Inventory → Projects” ticked and (if you know them) the developer and area. The project is created and linked to the lead, and the project manager is told to add photos, prices and the payment plan.",
+        href: "/crm/leads/new", show: m("crm.leads", "create"),
+        check: ["New lead → Project: Other → type a new name, developer and area → save: the project appears under Inventory → Projects and the Super Admin gets a notice."],
+      },
+    ],
+  },
+  {
     id: "2026-12-21b",
     date: "2026-12-21",
     title: "Bill reading fixed, simpler reports, smoother tabs",
