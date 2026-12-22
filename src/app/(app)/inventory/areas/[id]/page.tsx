@@ -36,7 +36,7 @@ export default async function AreaPage({ params, searchParams }: { params: Promi
   const asked: Prisma.LeadWhereInput = { createdAt: { gte: since }, OR: [{ location: { contains: a.name } }, { project: { location: a.name } }] };
   const [units, projects, leads, leadCount] = await Promise.all([
     db.unit.findMany({ where: { AND: [visible, areaWhere(a.name)] }, select: { id: true, status: true, type: true, price: true, purpose: true, projectId: true, size: true, sizeUnit: true, unitNo: true, title: true, createdAt: true }, orderBy: { createdAt: "desc" } }),
-    db.project.findMany({ where: { location: a.name }, include: { images: { orderBy: { sortOrder: "asc" }, take: 1 } }, orderBy: { name: "asc" } }),
+    db.project.findMany({ where: { OR: [{ location: a.name }, { location: { contains: a.name } }] }, include: { images: { orderBy: { sortOrder: "asc" }, take: 1 } }, orderBy: { name: "asc" } }),
     db.lead.findMany({ where: { AND: [can(user, "crm.leads") ? leadScope : { id: "" }, asked] }, include: { status: true, owner: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 25 }),
     db.lead.count({ where: asked }),
   ]);

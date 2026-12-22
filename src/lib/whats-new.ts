@@ -30,8 +30,20 @@ export const RELEASES: Release[] = [
   {
     id: "2026-12-22",
     date: "2026-12-22",
-    title: "Agents can add projects",
+    title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
+      {
+        id: "visits-v3", who: "Sales agents", title: "New Site visits page",
+        body: "Site visits has a new layout: today / upcoming / done tabs with counts, stats at the top, and each visit as a card with its date, client, project, meeting point and buttons (Check in, Directions, WhatsApp client). Done visits are grouped by day, with Mine / Everyone and search.",
+        href: "/crm/visits", show: m("crm.visits"),
+        check: ["Open Site visits: the tabs show counts; Done groups visits by day; search finds a client by name."],
+      },
+      {
+        id: "areas-fix", who: "Everyone in Inventory", title: "Areas: projects show under the right area",
+        body: "A project whose location says “DHA Phase 8, Karachi” now counts under DHA Phase 8 (the city isn't treated as a different area), and the extra areas that were made that way are cleaned up.",
+        href: "/inventory?tab=areas&aview=projects", show: m("inventory.projects"),
+        check: ["Areas → Projects: each area lists all its projects; no duplicate “…, Karachi” areas."],
+      },
       {
         id: "agent-projects", who: "Sales agents", title: "Add a new project from a lead",
         body: "On a lead, choose Project → Other, type the name, keep “Add it to Inventory → Projects” ticked and (if you know them) the developer and area. The project is created and linked to the lead, and the project manager is told to add photos, prices and the payment plan.",

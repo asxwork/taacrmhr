@@ -5,7 +5,7 @@ import type { SessionUser } from "./auth";
 import type { Action } from "./rbac";
 import { fmtPKR } from "./crm-shared";
 import { logSystem } from "./crm";
-import { guessArea } from "./inventory-shared";
+import { guessArea, stripCity } from "./inventory-shared";
 
 export * from "./inventory-shared";
 
@@ -142,6 +142,17 @@ export async function syncInventoryCatalog() {
   const newAreas = [...new Set(areas.filter((n) => n && !ha.has(n.toLowerCase())))];
   if (newDevs.length) await db.developer.createMany({ data: newDevs.map((name) => ({ name })) }).catch(() => null);
   if (newAreas.length) await db.inventoryArea.createMany({ data: newAreas.map((name) => ({ name })) }).catch(() => null);
+  // Clean-up (Dec 2026): areas that were made from "Place, City" spellings. With the plain area there too, an untouched
+  // copy goes; otherwise it is renamed to the plain name.
+  const all = await db.inventoryArea.findMany({ select: { id: true, name: true, photo: true, tags: true, mapUrl: true, parent: true } });
+  const byName = new Map(all.map((a) => [a.name.toLowerCase(), a]));
+  for (const a of all) {
+    const plain = stripCity(a.name);
+    if (plain === a.name) continue;
+    const twin = byName.get(plain.toLowerCase());
+    if (twin && twin.id !== a.id) { if (!a.photo && !a.tags && !a.mapUrl) await db.inventoryArea.delete({ where: { id: a.id } }).catch(() => null); }
+    else await db.inventoryArea.update({ where: { id: a.id }, data: { name: plain } }).catch(() => null);
+  }
 }
 
 /** Areas in use: project locations plus listing areas. */
@@ -153,10 +164,11 @@ export async function areaNames() {
   ]);
   const guessed = old.map((x) => guessArea(x.address)).filter((x): x is string => !!x);
   const recs = await db.inventoryArea.findMany({ select: { name: true } });
-  return [...new Set([...recs.map((r) => r.name), ...p.map((x) => x.location!), ...u.map((x) => x.area!), ...guessed].filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  // "DHA Phase 8, Karachi" is the area DHA Phase 8 (the city isn't part of an area's name).
+  return [...new Set([...recs.map((r) => r.name), ...p.map((x) => stripCity(x.location!)), ...u.map((x) => stripCity(x.area!)), ...guessed].filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
 
 /** Units in an area: own area, the project's location, or (older listings) the address mentions it. */
 export function areaWhere(area: string): Prisma.UnitWhereInput {
-  return { OR: [{ area }, { project: { location: area } }, { area: null, address: { contains: area } }] };
+  return { OR: [{ area }, { area: { startsWith: `${area},` } }, { project: { location: area } }, { project: { location: { contains: area } } }, { area: null, address: { contains: area } }] };
 }

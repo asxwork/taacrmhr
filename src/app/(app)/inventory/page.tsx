@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { can, scopeFor } from "@/lib/permissions";
 import { color, fmtPKR, parseAmount } from "@/lib/crm";
 import { LISTING_TYPES, UNIT_STATUSES, UNIT_TYPES, areaNames, areaOf, areaWhere, developerNames, guessArea, sizeLabel, syncInventoryCatalog, unitStatus, unitWhere } from "@/lib/inventory";
+import { matchArea } from "@/lib/inventory-shared";
 import { AREA_KINDS, PROJECT_PROPERTY_TYPES, csv, projectStage, toSqft } from "@/lib/inventory-shared";
 import { ProjectCard, projectShareText, type ProjectCardData } from "@/components/inventory/project-card";
 import { AreaForm, DeveloperForm } from "./catalog-forms";
@@ -274,10 +275,12 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       db.project.findMany({ where: { active: true }, select: { id: true, name: true, location: true, developer: true, possession: true, launchPrice: true, priceTo: true, status: true, images: { select: { path: true }, orderBy: { sortOrder: "asc" }, take: 1 } } }),
     ]);
     const projByArea = new Map<string, typeof projAll>();
-    for (const p of projAll) { const a = (p.location && (areaRecs.find((x) => x.name.toLowerCase() === p.location!.toLowerCase())?.name ?? guessArea(p.location, areas))) || p.location || "Other / not set"; projByArea.set(a, [...(projByArea.get(a) ?? []), p]); }
+    // Matched to the saved areas ("DHA Phase 8, Karachi" counts under DHA Phase 8), not split by spelling.
+    const recNames = areaRecs.map((a) => a.name);
+    for (const p of projAll) { const a = matchArea(p.location, recNames) ?? "Other / not set"; projByArea.set(a, [...(projByArea.get(a) ?? []), p]); }
     const map = new Map<string, typeof all>(areaRecs.map((a) => [a.name, []]));
     if (projView) for (const a of projByArea.keys()) if (!map.has(a)) map.set(a, []);
-    for (const u of all) { const a = areaOf(u) ?? guessArea(u.address, areas) ?? "Other / not set"; map.set(a, [...(map.get(a) ?? []), u]); }
+    for (const u of all) { const a = matchArea(areaOf(u) ?? guessArea(u.address, areas), recNames) ?? "Other / not set"; map.set(a, [...(map.get(a) ?? []), u]); }
     const leadArea = leads.map((l) => (l.project?.location ?? l.location ?? "").toLowerCase()).filter(Boolean);
     const week = subDays(new Date(), 7);
     const q = (sp.q ?? "").trim().toLowerCase();

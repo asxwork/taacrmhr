@@ -35,6 +35,25 @@ export function guessArea(address: string | null | undefined, extra: string[] = 
   return hit ?? null;
 }
 
+/**
+ * Which saved area a free-text location belongs to ("DHA Phase 8, Karachi" → "DHA Phase 8"): the same name, else the
+ * longest saved area name inside the text, else a known area, else the text itself.
+ */
+/** "DHA Phase 8, Karachi" → "DHA Phase 8": the city (or country) after the last comma is dropped. */
+const CITIES = /^(karachi|lahore|islamabad|rawalpindi|multan|faisalabad|hyderabad|peshawar|quetta|sialkot|gujranwala|pakistan|dubai|abu dhabi|sharjah|ajman|uae|riyadh|jeddah|ksa|saudi arabia)$/i;
+export function stripCity(name: string) {
+  let t = name.replace(/\s+/g, " ").trim();
+  for (let i = 0; i < 2; i++) { const m = t.match(/^(.*\S)\s*,\s*([^,]+)$/); if (m && CITIES.test(m[2]!.trim())) t = m[1]!.trim(); else break; }
+  return t;
+}
+
+export function matchArea(location: string | null | undefined, areaNames: string[]) {
+  const t = stripCity((location ?? "").trim());
+  if (!t) return null;
+  const low = t.toLowerCase();
+  return areaNames.find((n) => n.toLowerCase() === low) ?? areaNames.filter((n) => n && low.includes(n.toLowerCase())).sort((a, b) => b.length - a.length)[0] ?? guessArea(t) ?? t;
+}
+
 /** A unit's area: its own, else its project's location, else guessed from the address. */
 export const areaOf = (u: { area?: string | null; address?: string | null; project?: { location: string | null } | null }) => u.area || u.project?.location || guessArea(u.address);
 
