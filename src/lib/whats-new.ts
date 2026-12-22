@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "matches-projects", who: "Sales agents", title: "Matches for projects too",
+        body: "Leads → Matches has a Listings / Projects switch. Projects checks each open lead against the active projects — the project they asked about, their area, budget against the price range, property type and developer — and shows the best three with an “Offer best project” WhatsApp message.",
+        href: "/crm/matches?show=projects", show: m("crm.matches"),
+        check: ["Matches → Projects: leads with an area or budget show fitting projects with a % and why."],
+      },
+      {
         id: "visits-copy-report", who: "Sales agents, managers", title: "Site visits: copy for WhatsApp, report, edit",
         body: "Site visits has “Copy today for WhatsApp” — every visit with the agent, time, client name, project and meeting point (never the client's number). Reports → Site visits shows a day, week or month per agent, with the same copy. Each visit can be edited (time, agent, meeting point, notes); Super Admins can also archive (hidden, can be restored) or delete.",
         href: "/reports/visits", show: m("crm.visits"),
