@@ -343,7 +343,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                       {hot && <span className="inline-flex items-center rounded-full bg-orange-500 px-2 py-0.5 text-[11px] font-semibold text-white"><Flame className="mr-0.5 size-3" />Hot</span>}
                     </div>
                     <div className="absolute inset-x-3 bottom-2.5 text-white">
-                      <p className="flex min-w-0 items-center gap-1.5 font-display text-lg font-semibold leading-tight"><MapPin className="size-4 shrink-0 opacity-80" />{r.rec ? <Link href={`/inventory/areas/${r.rec.id}`} className="truncate hover:underline">{r.area}</Link> : <span className="truncate">{r.area}</span>}</p>
+                      <p className="flex min-w-0 items-center gap-1.5 font-display text-lg font-semibold leading-tight"><MapPin className="size-4 shrink-0 opacity-80" />{r.rec ? <Link href={`/inventory/areas/${r.rec.id}${projView ? "?view=projects" : ""}`} className="truncate hover:underline">{r.area}</Link> : <span className="truncate">{r.area}</span>}</p>
                       <p className="truncate text-xs text-white/80">{[r.rec?.city, r.rec?.parent && `in ${r.rec.parent}`, r.subs ? `${r.subs} sub-area${r.subs === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") || "\u00a0"}</p>
                     </div>
                   </div>
@@ -368,7 +368,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                     {r.area !== "Other / not set" && (
                       <div className="mt-auto flex gap-2 pt-3">
                         <Link href={hrefWith("/inventory", { tab: "projects" }, { area: r.area })} className="flex-1 rounded-lg bg-navy-900 px-3 py-1.5 text-center text-sm font-medium text-white hover:bg-navy-800">Projects here</Link>
-                        {r.rec && <Link href={`/inventory/areas/${r.rec.id}`} className="flex-1 rounded-lg border border-line px-3 py-1.5 text-center text-sm hover:bg-canvas">Details</Link>}
+                        {r.rec && <Link href={`/inventory/areas/${r.rec.id}?view=projects`} className="flex-1 rounded-lg border border-line px-3 py-1.5 text-center text-sm hover:bg-canvas">Details</Link>}
                       </div>
                     )}
                   </div>

@@ -24,7 +24,7 @@ export const metadata = { title: "Area" };
  * Inventory → Area (targeting): free stock by type and price, the projects there, and the leads who asked for this
  * area in the last 90 days, so agents can call them with the right units.
  */
-export default async function AreaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string }> }) {
+export default async function AreaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; view?: string }> }) {
   const user = await requireUser();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const a = await db.inventoryArea.findUnique({ where: { id } });
@@ -105,7 +105,14 @@ export default async function AreaPage({ params, searchParams }: { params: Promi
           </div>
         </div>
       </div>
-      <div className="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      {/* Listings or projects in this area (Areas → Projects opens this page on Projects). */}
+      <div className="mb-4 flex rounded-xl bg-black/5 p-1 text-sm sm:w-fit" role="tablist" aria-label="Show">
+        {([["", `Listings (${units.length})`], ["projects", `Projects (${projects.length})`]] as const).map(([v, label]) => (
+          <Link key={v} href={`/inventory/areas/${a.id}${v ? `?view=${v}` : ""}`} scroll={false} role="tab" aria-selected={(sp.view ?? "") === v} className={(sp.view ?? "") === v ? "flex-1 whitespace-nowrap rounded-lg bg-surface px-4 py-1.5 text-center font-semibold shadow-sm" : "flex-1 whitespace-nowrap rounded-lg px-4 py-1.5 text-center text-muted hover:text-ink"}>{label}</Link>
+        ))}
+      </div>
+      {sp.view === "projects" && projects.length === 0 && <Card className="mb-5 p-6 text-center text-sm text-muted">No projects in {a.name} yet.</Card>}
+      {sp.view !== "projects" && <><div className="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <Card className="overflow-hidden">
           <div className="space-y-3 p-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -200,10 +207,10 @@ export default async function AreaPage({ params, searchParams }: { params: Promi
             </ul>
           )}
         </Card>
-      </div>
+      </div></>}
 
       {projects.length > 0 && (
-        <section className="mt-6">
+        <section className={sp.view === "projects" ? "mb-6" : "mt-6"}>
           <h2 className="mb-3 font-display text-lg font-semibold">Projects in {a.name}</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {projects.map((p) => {
