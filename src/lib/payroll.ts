@@ -136,7 +136,17 @@ export async function computePayslip(employeeId: string, month: string, runId: s
     for (const r of ok) { try { const p = JSON.parse(r.payload) as { date?: string; hours?: string }; if (p.date?.startsWith(month)) otMin += Math.round(Number(p.hours) * 60) || 0; } catch {} }
   }
   if (settings.overtimeRate > 0 && otMin >= 15) {
-    const hourly = gross / 30 / 8;
+    // Hourly rate from the person's own shift: salary ÷ (working days this month × shift hours), e.g. 26 × 9h.
+    const sh = emp.shift;
+    let hourly = gross / 30 / 8;
+    if (sh) {
+      const [a1, b1] = sh.start.split(":").map(Number), [c1, d1] = sh.end.split(":").map(Number);
+      const span = sh.mode === "flexible" && sh.needMin ? sh.needMin : ((c1! * 60 + d1!) - (a1! * 60 + b1!) + 1440) % 1440 || 540;
+      const wd = sh.workDays.split(",").map(Number);
+      let n = 0;
+      for (let i = 0; i < daysInMonth; i++) { const day = new Date(start.getFullYear(), start.getMonth(), i + 1); if (wd.includes(((day.getDay() + 6) % 7) + 1)) n++; }
+      if (n && span) hourly = gross / (n * (span / 60));
+    }
     lines.push({ kind: "earning", label: `Overtime (${Math.floor(otMin / 60)}h ${otMin % 60}m)`, amount: r0(hourly * settings.overtimeRate * (otMin / 60)), source: "overtime" });
   }
 
