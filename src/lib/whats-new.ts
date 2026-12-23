@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "lead-page-layout", who: "Everyone in CRM", title: "Lead page layouts",
+        body: "On a lead, the new “Layout” button (next to Edit) lets you move the blocks (lead score, follow-up plan, contact, source, requirement, more) up or down and hide the ones you don't use. Save it as your own layout, or go back to the standard one. Super Admins can set the standard layout for everyone.",
+        href: "/crm/leads", show: m("crm.leads"),
+        check: ["Open a lead → Layout → hide Lead score, move Requirement up → Save as my layout → the page changes; Layout → Use the standard layout brings it back."],
+      },
+      {
         id: "report-templates-people", who: "Super Admin · HR", title: "Daily report templates for specific people",
         body: "Reports → Day reports → Report templates: besides departments and designations, you can now give a template to specific people (e.g. a Sales format for one marketing person who also sells). A person picked by name gets that template first. Every report sent stays saved in AMS.",
         href: "/reports/day-reports/questions", show: sa,

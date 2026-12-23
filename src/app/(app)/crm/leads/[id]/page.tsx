@@ -1,4 +1,7 @@
+import { Fragment } from "react";
 import { LeadJourney } from "@/components/crm/lead-journey";
+import { leadLayoutFor, type LeadBlock } from "@/lib/lead-layout";
+import { LeadLayoutMenu } from "./layout-menu";
 import { readRequirement } from "@/lib/lead-requirement";
 import { leadScoreParts, scoreLabel } from "@/lib/lead-score";
 import { ListLink } from "@/components/list-memory";
@@ -49,6 +52,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   if (!lead) notFound();
 
   const path = `/crm/leads/${id}`;
+  const leadLayout = await leadLayoutFor(user.id);
   // Old employee's lead (inactive owner): read-only for everyone but a Super Admin.
   const ownerGone = !!lead.owner && !lead.owner.active;
   const row = { ...lead, ownerActive: lead.owner?.active ?? null };
@@ -299,19 +303,24 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               {canEdit && (editing
                 ? <Link href={path} scroll={false} className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-muted hover:bg-canvas hover:text-ink">Cancel</Link>
                 : <Link href={`${path}?edit=1`} scroll={false} className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink/80 hover:bg-canvas hover:text-ink"><Pencil className="size-3" /> Edit</Link>)}
+              {!editing && <LeadLayoutMenu order={leadLayout.order} hidden={leadLayout.hidden} from={leadLayout.from} path={path} superAdmin={user.isSuperAdmin} />}
             </div>
             {editing ? (
               <LeadForm canConfigure={can(user, "settings.company", "edit")} custom={await customInputs(user, lead.customData)} lead={formLead} locked={{ phone: pm !== "full", email: em !== "full", budget: bm !== "full" }} sources={sources} projects={projects} units={editing ? await unitOptions(user) : []} owners={owners} developers={await (await import("@/lib/inventory")).developerNames()} {...await (await import("@/lib/lead-pick-lists")).leadPickLists()} currentUserId={user.id} cancelHref={path} />
             ) : (
               <div className="space-y-5">
-                {/* Lead score: why, and what would make it hotter */}
+                {(() => {
+                  // Blocks in the order of this person's layout (Layout menu), hidden ones left out.
+                  const blocks: Record<LeadBlock, React.ReactNode> = {
+                    score: (
                 <div className="rounded-xl bg-canvas/70 p-3">
                   <div className="mb-1.5 flex items-center justify-between text-xs"><span className="font-semibold uppercase tracking-wider text-muted">Lead score</span><span className="font-semibold tabular-nums">{scoreLabel(score.score)} · {score.score}/100</span></div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-black/5"><div className={cn("h-full rounded-full", score.score >= 60 ? "bg-red-500" : score.score >= 35 ? "bg-amber-400" : "bg-slate-400")} style={{ width: `${score.score}%` }} /></div>
                   {score.why.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{score.why.map((w) => <span key={w} className={cn("rounded px-1.5 py-0.5 text-[11px]", w.startsWith("-") ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800")}>{w}</span>)}</div>}
                   {score.tips.length > 0 && <p className="mt-1.5 text-[11px] text-muted"><b className="font-medium text-ink">To make it hotter:</b> {score.tips.join(" · ")}</p>}
                 </div>
-                {!cadenceOff && lead.status.kind === "open" && can(user, "crm.activities", "create") && (
+                    ),
+                    followup: !cadenceOff && lead.status.kind === "open" && can(user, "crm.activities", "create") && (
                   <ActionForm action={startFollowUpPlan} review={false} className="rounded-xl border border-line bg-surface p-3">
                     <input type="hidden" name="leadId" value={lead.id} />
                     <div className="mb-2 flex items-center gap-2"><span className="grid size-6 place-items-center rounded-md bg-navy-900/[0.07] text-navy-900"><CalendarClock className="size-3.5" /></span><span className="text-xs font-semibold uppercase tracking-wider text-muted">Follow-up plan</span></div>
@@ -326,13 +335,16 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                     </div>
                     <div className="mt-2.5 [&_button]:w-full"><SubmitButton variant="secondary" pendingText="Scheduling…">Schedule follow-ups</SubmitButton></div>
                   </ActionForm>
-                )}
+                ),
+                    contact: (
                 <Section title="Contact">
                   <Row label="Client name">{lead.name}</Row>
                   <Row label="Phone">{phoneItems.length > 0 && <ContactValues items={phoneItems} copy={pm === "full"} />}</Row>
                   <Row label="E-mail">{emailItems.length > 0 && <ContactValues items={emailItems} copy={em === "full"} />}</Row>
                   {customRows("lead")}
                 </Section>
+                    ),
+                    source: (
                 <Section title="Where it came from">
                   <Row label="Source">{lead.source?.name && <span className="inline-flex rounded-md bg-navy-900/5 px-2 py-0.5 text-xs font-semibold text-navy-900">{lead.source.name}</span>}</Row>
                   {(lead.campaign || read.cc?.campaign) && <Row label="Campaign">{lead.campaign || read.cc?.campaign}</Row>}
@@ -341,6 +353,8 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                   <Row label="Source info">{lead.sourceInfo && <span className="whitespace-pre-line">{lead.sourceInfo}</span>}</Row>
                   {customRows("source")}
                 </Section>
+                    ),
+                    requirement: (
                 <section>
                   <h3 className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">Requirement{autoReq && <span className="normal-case tracking-normal text-[10px] font-normal text-muted" title="Read from the source info / remarks; edit the lead to change">✨ read from remarks</span>}</h3>
                   <div className="grid grid-cols-2 gap-2">
@@ -363,6 +377,8 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                     {customRows("requirement")}
                   </dl>
                 </section>
+                    ),
+                    more: (
                 <Section title="More">
                   {customRows("more")}
                   <Row label="Responsible">{canEdit && owners.length > 1 ? <OwnerPicker leadId={lead.id} current={lead.owner ? { id: lead.owner.id, name: lead.owner.name } : null} people={owners.map((o) => ({ id: o.id, name: o.name }))} action={assignLeadOwner} /> : lead.owner?.name}</Row>
@@ -371,6 +387,10 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                   <Row label="Modified">{fmtDateTime(lead.updatedAt)}</Row>
                   {lead.notes && <Row label="Notes"><span className="whitespace-pre-line">{lead.notes}</span></Row>}
                 </Section>
+                    ),
+                  };
+                  return leadLayout.order.filter((k) => !leadLayout.hidden.includes(k)).map((k) => <Fragment key={k}>{blocks[k]}</Fragment>);
+                })()}
                 {user.isSuperAdmin && <Link href="/settings/crm/lead-fields" className="block text-xs text-muted hover:text-ink">+ Add your own fields (Settings → Lead fields)</Link>}
               </div>
             )}
