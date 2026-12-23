@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "payroll-diff-late", who: "HR and Super Admin", title: "Payroll: what changed since last month · Monday late alert",
+        body: "A draft payroll now shows, before you approve, how it differs from last month: total net up or down, who's new, who's missing, and everyone whose pay moved by 1,000+ with the lines behind it (e.g. “Short hours more 6,031”). Every Monday HR and Super Admins also get a list of people who keep coming late, such as “late 4 times, 3 of them on Mondays”.",
+        href: "/hr/payroll", show: m("hr.payroll", "edit"),
+        check: ["Open a draft payroll month → the “Compared with …” box lists changes; the people and amounts match the register."],
+      },
+      {
         id: "lead-speed-journey", who: "Everyone with Leads", title: "Leads: waiting timer, journey strip, smarter auto-fill",
         body: "New leads nobody has called yet show “waiting 12 min” in the list (red after 15 minutes). Each lead page shows its journey on one line — came in, given to, calls, WhatsApp, visits, stage changes — with the time between each and how fast the first contact was. Budget, area and property type are read from the source info for leads created by hand and imports too.",
         href: "/crm/leads", show: m("crm.leads"),

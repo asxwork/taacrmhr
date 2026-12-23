@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import type { Prisma } from "@prisma/client";
 import Link from "@/components/link";
 import { ListLink } from "@/components/list-memory";
 import { notFound } from "next/navigation";
@@ -38,6 +40,8 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
   const totals = slips.reduce((t, p) => ({ gross: t.gross + p.earnings, ded: t.deductions + p.deductions, tax: t.tax + p.tax, net: t.net + p.net, deductions: t.deductions + p.deductions }), { gross: 0, ded: 0, tax: 0, net: 0, deductions: 0 });
   const open = sp.slip ? await db.payslip.findFirst({ where: { id: sp.slip, runId: run.id, employee: scope }, include: { lines: { orderBy: { sortOrder: "asc" } }, employee: true } }) : null;
   const adjustments = open ? await db.payrollAdjustment.findMany({ where: { runId: run.id, employeeId: open.employeeId } }) : [];
+  // Before approving: what changed from the previous month (people in / out, net up or down and the lines behind it).
+  const diff = run.status === "draft" && isAdmin ? await payrollDiff(run.id, run.month, scope) : null;
   const base = `/hr/payroll/${month}`;
   // Payday on WhatsApp: a ready message per employee (no WhatsApp API: each opens WhatsApp with the text filled in).
   const payday = run.status !== "draft" && isAdmin && !(await disabledFeatures()).has("hr-payday");
@@ -99,6 +103,33 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
           <Card key={l} className="p-4"><p className="text-xs text-muted">{l}</p><p className="mt-1 text-xl font-semibold tabular-nums">{v}</p></Card>
         ))}
       </div>
+
+      {diff && (diff.joined.length > 0 || diff.left.length > 0 || diff.changed.length > 0) && (
+        <details open className="mb-5 rounded-2xl border border-line bg-surface shadow-xs">
+          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
+            <span className="font-semibold">Compared with {diff.prevLabel}</span>
+            <span className={cn("font-semibold tabular-nums", diff.netChange >= 0 ? "text-ink" : "text-emerald-700")}>Net {diff.netChange >= 0 ? "+" : "−"}{fmtPKR(Math.abs(diff.netChange))}</span>
+            {diff.joined.length > 0 && <span className="text-emerald-700">+{diff.joined.length} new</span>}
+            {diff.left.length > 0 && <span className="text-red-700">−{diff.left.length} not in this month</span>}
+            <span className="text-muted">{diff.changed.length} pay changed by 1,000+</span>
+          </summary>
+          <div className="grid grid-cols-1 gap-4 border-t border-line px-4 py-3 text-sm lg:grid-cols-[1fr_2fr]">
+            <div className="space-y-2">
+              {diff.joined.length > 0 && <p><b className="font-medium text-emerald-700">New:</b> {diff.joined.join(", ")}</p>}
+              {diff.left.length > 0 && <p><b className="font-medium text-red-700">Not in this month:</b> {diff.left.join(", ")}</p>}
+            </div>
+            <ul className="divide-y divide-line">
+              {diff.changed.map((c) => (
+                <li key={c.name} className="flex flex-wrap items-baseline gap-x-3 py-1.5">
+                  <span className="w-40 shrink-0 truncate font-medium">{c.name}</span>
+                  <span className={cn("w-24 shrink-0 font-semibold tabular-nums", c.delta < 0 ? "text-red-700" : "text-emerald-700")}>{c.delta < 0 ? "−" : "+"}{fmtPKR(Math.abs(c.delta))}</span>
+                  <span className="min-w-0 flex-1 text-xs text-muted">{c.why.join(" · ") || "—"}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
+      )}
 
       <Card className="overflow-hidden">
         {slips.length === 0 ? <EmptyState title="No payslips" /> : (
@@ -190,4 +221,39 @@ function SlipLines({ lines, net }: { lines: { id: string; kind: string; label: s
       <div className="flex justify-between rounded-lg bg-navy-900 px-4 py-3 text-white"><span className="font-medium">Net pay</span><span className="font-semibold tabular-nums">PKR {n(net)}</span></div>
     </div>
   );
+}
+
+
+/** This draft vs the month before: who's new, who's missing, and whose net pay moved by 1,000+ and why (line by line). */
+async function payrollDiff(runId: string, month: string, scope: Prisma.EmployeeWhereInput) {
+  const prev = await db.payrollRun.findFirst({ where: { month: { lt: month } }, orderBy: { month: "desc" } });
+  if (!prev) return null;
+  const load = (id: string) => db.payslip.findMany({ where: { runId: id, employee: scope }, include: { employee: { select: { fullName: true } }, lines: true } });
+  const [now, before] = await Promise.all([load(runId), load(prev.id)]);
+  const key = (l: { kind: string; label: string }) => `${l.kind === "earning" ? "+" : "−"}${l.label.replace(/ \(.*\)$/, "").replace(/^Reward: /, "")}`;
+  const sums = (lines: { kind: string; label: string; amount: number }[]) => { const m = new Map<string, number>(); for (const l of lines) m.set(key(l), (m.get(key(l)) ?? 0) + l.amount); return m; };
+  const prevBy = new Map(before.map((p) => [p.employeeId, p]));
+  const nowIds = new Set(now.map((p) => p.employeeId));
+  const changed: { name: string; delta: number; why: string[] }[] = [];
+  for (const p of now) {
+    const q = prevBy.get(p.employeeId);
+    if (!q) continue;
+    const delta = p.net - q.net;
+    if (Math.abs(delta) < 1000) continue;
+    const a = sums(p.lines), b = sums(q.lines);
+    const why = [...new Set([...a.keys(), ...b.keys()])]
+      .map((k) => ({ k, d: (a.get(k) ?? 0) - (b.get(k) ?? 0) }))
+      .filter((x) => Math.abs(x.d) >= 500)
+      .sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 4)
+      .map((x) => `${x.k.slice(1)} ${x.k[0] === "+" ? (x.d > 0 ? "up" : "down") : x.d > 0 ? "more" : "less"} ${Math.round(Math.abs(x.d)).toLocaleString("en-PK")}`);
+    changed.push({ name: p.employee.fullName, delta, why });
+  }
+  changed.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
+  return {
+    prevLabel: format(monthDate(prev.month), "MMMM yyyy"),
+    netChange: now.reduce((t, p) => t + p.net, 0) - before.reduce((t, p) => t + p.net, 0),
+    joined: now.filter((p) => !prevBy.has(p.employeeId)).map((p) => p.employee.fullName),
+    left: before.filter((p) => !nowIds.has(p.employeeId)).map((p) => p.employee.fullName),
+    changed,
+  };
 }

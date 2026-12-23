@@ -135,6 +135,8 @@ export async function runDaily(forceWeekly = false) {
   // Scheduled attendance reports (HR → Attendance → Reports → saved presets).
   await (await import("@/lib/attendance-schedule")).sendDueAttReports().catch(() => 0);
   const weekly = await sendWeeklyEmail(forceWeekly).catch(() => 0);
+  // Mondays: who keeps coming late (e.g. "late 4 Mondays in a row"), to HR and Super Admins.
+  await (await import("@/lib/late-patterns")).sendLatePatterns(forceWeekly).catch(() => 0);
 
   // 9. Google Drive backup is started by the caller after this (it can take minutes).
 
