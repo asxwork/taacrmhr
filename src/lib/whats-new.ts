@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "my-month-digest", who: "Everyone · Boss", title: "My Space: “My month” · Monday digest now has cash and “needs you”",
+        body: "My Space home shows your month on one row: attendance %, leave left, last payslip and targets — tap any to open it. The Monday weekly summary for the Boss now also has cash in / spent, who keeps coming late, and the top 3 things waiting on you (approvals, draft payroll, leads nobody called).",
+        href: "/me/home", show: () => true,
+        check: ["Open My Space → the “My month” row shows 4 tiles with this month's numbers."],
+      },
+      {
         id: "payroll-diff-late", who: "HR and Super Admin", title: "Payroll: what changed since last month · Monday late alert",
         body: "A draft payroll now shows, before you approve, how it differs from last month: total net up or down, who's new, who's missing, and everyone whose pay moved by 1,000+ with the lines behind it (e.g. “Short hours more 6,031”). Every Monday HR and Super Admins also get a list of people who keep coming late, such as “late 4 times, 3 of them on Mondays”.",
         href: "/hr/payroll", show: m("hr.payroll", "edit"),

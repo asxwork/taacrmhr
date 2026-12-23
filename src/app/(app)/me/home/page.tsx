@@ -1,3 +1,4 @@
+import { MyMonth } from "@/components/me/my-month";
 import Link from "@/components/link";
 import { format, isToday, startOfDay, startOfMonth, subDays } from "date-fns";
 import { CalendarPlus, ClipboardCheck, FileCheck2, HeartHandshake, MessageSquarePlus, Palmtree, Receipt, User, FileText } from "lucide-react";
@@ -95,6 +96,8 @@ export default async function MyHome() {
         </div>
         <div className="ml-auto"><FeedIcon /></div>
       </div>
+
+      <MyMonth employeeId={emp.id} userId={user.id} />
 
       <Card className="mb-5 overflow-hidden">
         <div className="border-t-4 border-gold-400 p-5">

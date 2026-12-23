@@ -24,6 +24,22 @@ export async function weeklySummary() {
     db.approvalRequest.count({ where: { status: "pending" } }),
     db.deal.groupBy({ by: ["ownerId"], where: { stage: { kind: "won" }, closedAt: range, ownerId: { not: null } }, _sum: { value: true }, orderBy: { _sum: { value: "desc" } }, take: 3 }),
   ]);
+  // Cash, attendance and the things waiting on the owner.
+  const [cashIn, cashOut, draftRuns, neverCalled, overdueLeads, latePeople] = await Promise.all([
+    db.finEntry.aggregate({ where: { kind: "in", date: range }, _sum: { amount: true } }).catch(() => ({ _sum: { amount: 0 } })),
+    db.finEntry.aggregate({ where: { kind: "expense", date: range }, _sum: { amount: true } }).catch(() => ({ _sum: { amount: 0 } })),
+    db.payrollRun.findMany({ where: { status: "draft" }, select: { month: true } }),
+    db.lead.count({ where: { lastActivityAt: null, createdAt: { lt: subDays(to, 2) }, status: { kind: "open" } } }),
+    db.lead.count({ where: { status: { kind: "open" }, activities: { some: { doneAt: null, dueAt: { lt: to } } } } }),
+    import("./late-patterns").then((m) => m.latePatterns()).catch(() => []),
+  ]);
+  const needs = [
+    pendingApprovals ? { n: pendingApprovals, t: `${pendingApprovals} request(s) waiting for approval` } : null,
+    draftRuns.length ? { n: 100, t: `Payroll ${draftRuns.map((r) => format(new Date(`${r.month}-01`), "MMM yyyy")).join(", ")} still in draft — review and approve` } : null,
+    neverCalled ? { n: neverCalled, t: `${neverCalled} open lead(s) never contacted after 2+ days` } : null,
+    overdueLeads ? { n: overdueLeads / 2, t: `${overdueLeads} lead(s) with an overdue follow-up` } : null,
+    latePeople.length ? { n: latePeople.length * 3, t: `${latePeople.length} people keep coming late (${latePeople.slice(0, 3).map((x) => x.name).join(", ")})` } : null,
+  ].filter(Boolean).sort((a, b) => b!.n - a!.n).slice(0, 3).map((x) => x!.t);
   const names = new Map((await db.leadSource.findMany({ where: { id: { in: sources.map((s) => s.sourceId).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((s) => [s.id, s.name]));
   const agents = new Map((await db.user.findMany({ where: { id: { in: topAgents.map((a) => a.ownerId!) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
   const lines = [
@@ -38,6 +54,11 @@ export async function weeklySummary() {
     "PEOPLE",
     `• Headcount: ${headcount} · joined: ${joiners} · left: ${leavers}`,
     `• Requests waiting for approval: ${pendingApprovals}`,
+    latePeople.length ? `• Late pattern: ${latePeople.slice(0, 4).map((x) => `${x.name} (${x.late}×)`).join(", ")}` : null,
+    "",
+    "CASH",
+    `• In: ${fmtPKR(cashIn._sum.amount ?? 0)} · spent: ${fmtPKR(cashOut._sum.amount ?? 0)} · net ${fmtPKR((cashIn._sum.amount ?? 0) - (cashOut._sum.amount ?? 0))}`,
+    ...(needs.length ? ["", "NEEDS YOU", ...needs.map((t, i) => `${i + 1}. ${t}`)] : []),
   ].filter((l) => l !== null) as string[];
   return { title: `Weekly summary: ${leads} leads, ${won._count._all} deals won (${fmtPKR(won._sum.value ?? 0)})`, body: lines.join("\n") };
 }
