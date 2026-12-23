@@ -1,5 +1,7 @@
 // Project edits with approval: a Super Admin's edit applies straight away; anyone else's is kept as a pending change
 // until a Super Admin approves it (Inventory → project page). Either way the change is the project's history.
+import type { SessionUser } from "./auth";
+import { can } from "./permissions";
 import { db } from "./db";
 import { notify } from "./notify";
 
@@ -21,17 +23,23 @@ export function diffProject(cur: Record<string, unknown>, next: Record<string, u
 }
 
 /** Saves an edit: applied (Super Admin) or pending for approval. Returns what happened. */
-export async function recordProjectEdit(projectId: string, projectName: string, cur: Record<string, unknown>, next: Record<string, unknown>, user: { id: string; name: string; isSuperAdmin: boolean }) {
+/** Super Admins and roles with Projects → Approve (e.g. Projects Manager): their edits go live and they approve others'. */
+export const canApproveProjects = (user: SessionUser) => user.isSuperAdmin || can(user, "inventory.projects", "approve");
+
+export async function recordProjectEdit(projectId: string, projectName: string, cur: Record<string, unknown>, next: Record<string, unknown>, user: SessionUser) {
   const changes = diffProject(cur, next);
   if (!changes.length) return { kind: "none" as const };
   const data = Object.fromEntries(changes.map((c) => [c.field, next[c.field] ?? null]));
-  if (user.isSuperAdmin) {
+  if (canApproveProjects(user)) {
     await db.project.update({ where: { id: projectId }, data });
     await db.projectChange.create({ data: { projectId, byId: user.id, byName: user.name, status: "applied", changes: JSON.stringify(changes), data: JSON.stringify(data) } });
     return { kind: "applied" as const, n: changes.length };
   }
   const ch = await db.projectChange.create({ data: { projectId, byId: user.id, byName: user.name, status: "pending", changes: JSON.stringify(changes), data: JSON.stringify(data) } });
-  const admins = await db.user.findMany({ where: { isSuperAdmin: true, active: true }, select: { id: true } });
+  // Everyone who can approve: Super Admins and people whose role has Projects → Approve.
+  const { loadUserById } = await import("./auth");
+  const admins: { id: string }[] = [];
+  for (const u of await db.user.findMany({ where: { active: true }, select: { id: true } })) { const full = await loadUserById(u.id); if (full && canApproveProjects(full)) admins.push({ id: u.id }); }
   for (const a of admins) await notify(a.id, `${user.name} wants to change ${projectName}`, { body: changes.slice(0, 5).map((c) => `${c.label}: ${c.from} → ${c.to}`).join("\n"), link: `/inventory/projects/${projectId}#changes`, email: true }).catch(() => {});
   return { kind: "pending" as const, n: changes.length, id: ch.id };
 }

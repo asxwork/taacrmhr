@@ -17,7 +17,7 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
   if (!project) notFound();
   return (
     <FormPage title={`Edit ${project.name}`} backHref={path} backLabel={project.name} wide>
-      {!user.isSuperAdmin && <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Changes you save here go to a Super Admin for approval first. The project page shows them as “waiting for approval” until then.</p>}
+      {!(user.isSuperAdmin || can(user, "inventory.projects", "approve")) && <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Changes you save here go to a Super Admin or Projects Manager for approval first. The project page shows them as “waiting for approval” until then.</p>}
       <ProjectForm project={project} cancelHref={path} developers={await developerNames()} />
     </FormPage>
   );

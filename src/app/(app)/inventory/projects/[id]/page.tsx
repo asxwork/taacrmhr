@@ -39,6 +39,7 @@ const fileInput = "block w-full text-sm file:mr-3 file:rounded-md file:border-0 
 
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   const user = await requirePermission("inventory.projects");
+  const approver = (await import("@/lib/project-changes")).canApproveProjects(user);
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const project = await db.project.findUnique({
     where: { id },
@@ -135,7 +136,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   return (
     <>
       {sp.pending && <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Your {sp.pending} change{sp.pending === "1" ? "" : "s"} went to a Super Admin for approval. They show on the project once approved.</p>}
-      {user.isSuperAdmin && pendingChanges.length > 0 && <a href="#changes" className="mb-4 flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-amber-600">{pendingChanges.length} change{pendingChanges.length === 1 ? "" : "s"} waiting for your approval → review</a>}
+      {approver && pendingChanges.length > 0 && <a href="#changes" className="mb-4 flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-amber-600">{pendingChanges.length} change{pendingChanges.length === 1 ? "" : "s"} waiting for your approval → review</a>}
       <ListLink href="/inventory?tab=projects" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
         <ArrowLeft className="size-4" /> Projects
       </ListLink>
@@ -305,7 +306,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                       </tbody>
                     </table>
                     {c.note && <p className="mt-2 text-xs text-muted">Note: {c.note}</p>}
-                    {c.status === "pending" && user.isSuperAdmin && (
+                    {c.status === "pending" && approver && (
                       <div className="mt-3 flex flex-wrap items-center gap-2">
                         <form action={decideProjectChange}>
                           <input type="hidden" name="id" value={c.id} /><input type="hidden" name="projectId" value={id} /><input type="hidden" name="op" value="approve" />

@@ -84,10 +84,11 @@ export async function saveProject(_: FormState, fd: FormData): Promise<FormState
   redirect(`/inventory/projects/${project.id}${pendingNote}`);
 }
 
-/** Super Admin: approve or reject someone's project change. */
+/** Super Admin / Projects → Approve: approve or reject someone's project change. */
 export async function decideProjectChange(fd: FormData) {
   const user = await requirePermission("inventory.projects");
-  if (!user.isSuperAdmin) return;
+  const { canApproveProjects } = await import("@/lib/project-changes");
+  if (!canApproveProjects(user)) return;
   const r = await (await import("@/lib/project-changes")).decideProjectChange(str(fd, "id"), str(fd, "op") === "approve", user, str(fd, "note").slice(0, 300));
   if (r && "ok" in r) await audit(user.id, "update", "project", str(fd, "projectId"), `${str(fd, "op") === "approve" ? "Approved" : "Rejected"} a project change`);
   revalidatePath(`/inventory/projects/${str(fd, "projectId")}`);

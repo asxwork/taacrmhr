@@ -110,3 +110,16 @@ export async function ensureProjectsManagerRole() {
   await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
   return made;
 }
+
+/** Once: roles named Projects Manager get Projects → Approve (their project edits go live; they approve others'). */
+export async function projectsManagerApprove() {
+  const flag = "roles.projectsManager.approve.v1";
+  if (await db.setting.findUnique({ where: { key: flag } })) return 0;
+  let n = 0;
+  for (const r of await db.role.findMany({ where: { name: { in: ["Projects Manager", "Project Manager", "Projects manager"] } }, select: { id: true } })) {
+    await db.permission.upsert({ where: { roleId_module_action: { roleId: r.id, module: "inventory.projects", action: "approve" } }, update: { scope: "all" }, create: { roleId: r.id, module: "inventory.projects", action: "approve", scope: "all" } });
+    n++;
+  }
+  await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
+  return n;
+}

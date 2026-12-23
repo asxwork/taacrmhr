@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "projects-approve-role", who: "Projects Manager · Super Admin", title: "Projects Managers edit projects without waiting",
+        body: "Project edits by a Super Admin or anyone whose role has Projects → Approve (the Projects Manager role has it) go live straight away, and they can approve other people's pending edits. Everyone else's edits still wait for approval. Every change stays in the project's history. Give Approve to more roles in Settings → Roles & Permissions → Projects & Blocks.",
+        href: "/settings/roles", show: sa,
+        check: ["Log in as a Projects Manager, edit a project's delivery date → it changes at once and the history shows it as applied."],
+      },
+      {
         id: "meta-ads-recon", who: "Finance", title: "Meta ads reconciliation",
         body: "Finance → Meta ads reconciliation: upload Meta's “Invoice and campaign” report (all 4 ad accounts) and your bank statement. AMS matches each Meta charge to the bank debit, shows what the bank added on top (FX, fees, tax), spend per ad account and per campaign with the true cost, flags anything that doesn't match, downloads to Excel, and creates the Finance entries (Meta Ads + Bank charges & tax) in one click.",
         href: "/finance/meta-ads", show: m("finance", "create"),
