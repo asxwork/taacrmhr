@@ -461,8 +461,8 @@ a, button, label, summary, select { touch-action: manipulation; }
   .page-actions :is(input, select).input { max-width: 100%; }
   /* Any table in a card that has no scroller of its own scrolls sideways inside the card. */
   .card:has(table):not(:has(.overflow-x-auto, .overflow-auto, .overflow-x-scroll)) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  /* Long words / links / numbers never push the page wider than the screen. */
-  main { overflow-wrap: anywhere; }
+  /* Table headings stay on one line, so a wide table scrolls instead of squeezing letters into columns. */
+  .card table th { white-space: nowrap; }
 }
 @media (max-width: 639px) {
   /* Filter bars: two even columns of fields; text search takes the full width. */
