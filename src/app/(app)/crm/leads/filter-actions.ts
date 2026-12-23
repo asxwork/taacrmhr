@@ -28,3 +28,20 @@ export async function deleteLeadFilter(id: string) {
   await db.savedFilter.deleteMany({ where: { id, OR: [{ userId: user.id }, ...(manage ? [{ shared: true }] : [])] } });
   revalidatePath("/crm/leads");
 }
+
+/** Super Admin: the view every user lands on when they open Leads (like Bitrix "Set as standard layout for all users"). Empty query = none. */
+export async function pinLeadView(name: string, query: string) {
+  const user = await requirePermission("crm.leads");
+  if (!user.isSuperAdmin) return { error: "Only a Super Admin can pin a view for everyone." };
+  const q = new URLSearchParams(query.slice(0, 2000));
+  q.delete("all"); q.delete("q");
+  if (!q.size) await db.setting.deleteMany({ where: { key: "leads.pinnedView" } });
+  else {
+    const value = JSON.stringify({ name: name.trim().slice(0, 60) || "Standard view", query: q.toString() });
+    await db.setting.upsert({ where: { key: "leads.pinnedView" }, update: { value }, create: { key: "leads.pinnedView", value } });
+  }
+  const { audit } = await import("@/lib/audit");
+  await audit(user.id, "update", "setting", "leads.pinnedView", q.size ? `Pinned leads view “${name}” for everyone` : "Removed the pinned leads view");
+  revalidatePath("/crm/leads");
+  return { ok: true };
+}

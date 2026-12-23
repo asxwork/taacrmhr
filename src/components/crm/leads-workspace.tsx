@@ -24,7 +24,8 @@ import { cn } from "@/lib/utils";
 import { Avatar, LinkButton } from "@/components/ui";
 import { Kanban, ReasonDialog } from "@/components/crm/kanban";
 import { StageProgress } from "@/components/crm/bits";
-import { LeadFilterBar, type FilterPreset } from "@/components/crm/lead-filter-bar";
+import { type FilterPreset } from "@/components/crm/lead-filter-bar";
+import { SmartLeadSearch } from "@/components/crm/smart-lead-search";
 import { bulkLeadAction, changeLeadStage, fetchLeadList, quickLeadActivity, saveLeadColumns } from "@/app/(app)/crm/leads/list-actions";
 
 type Opt = { id: string; name: string };
@@ -52,7 +53,7 @@ function queryOf(f: LeadFilters) {
  * The lead list and board, working in place: filters, presets, paging, view switch, stage changes and bulk
  * actions fetch only the rows they need (list-actions.ts) and keep the address bar in sync, without a page load.
  */
-export function LeadsWorkspace({ initial, initialFilters, initialView, initialColumns, extraColumns = [], presets, filterOptions, stages, assignees, automations, perms }: {
+export function LeadsWorkspace({ initial, initialFilters, initialView, initialColumns, extraColumns = [], presets, pinnedView, filterOptions, stages, assignees, automations, perms }: {
   initial: LeadListData;
   initialFilters: LeadFilters;
   initialView: View;
@@ -60,6 +61,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
   extraColumns?: { key: string; label: string }[];
   initialColumns: string[];
   presets: FilterPreset[];
+  pinnedView?: { name: string; query: string } | null;
   filterOptions: { stages: Opt[]; sources: Opt[]; projects: Opt[]; owners: Opt[]; branches: Opt[]; canShare: boolean; csrAgents?: string[]; customFields?: { id: string; label: string; kind: string; opts: string[] }[] };
   stages: LeadStage[];
   assignees: Opt[];
@@ -270,7 +272,8 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
           </div>
         )}
         <div className="order-last w-full sm:order-none sm:w-auto sm:min-w-80 sm:flex-1">
-          <LeadFilterBar filters={filters} view={view === "board" ? "board" : undefined} presets={presets} options={filterOptions} onApply={applyFilters} busy={loading} />
+          <SmartLeadSearch filters={filters} presets={presets} options={filterOptions} onApply={applyFilters} busy={loading} total={data.total} isSuperAdmin={perms.isSuperAdmin} pinnedView={pinnedView}
+            onSelectAll={perms.canBulk || perms.canEdit ? () => { setSelected(new Set(pageIds)); setForAll(true); } : undefined} />
         </div>
         {perms.canExport && (
           <details className="group relative ml-auto sm:ml-0">

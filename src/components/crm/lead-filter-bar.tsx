@@ -14,7 +14,7 @@ export type FilterPreset = { id?: string; name: string; query: string; section?:
 const parse = (q: string): LeadFilters => Object.fromEntries(new URLSearchParams(q)) as LeadFilters;
 
 /** Bitrix-style filter: search box with the active preset as a chip; the panel holds presets (left) and fields (right). Everything applies as you change it. */
-export function LeadFilterBar({ filters, view, presets, options, onApply, busy }: {
+export function LeadFilterBar({ filters, view, presets, options, onApply, busy, panelOnly, onClose }: {
   filters: LeadFilters;
   view?: string;
   presets: FilterPreset[];
@@ -22,11 +22,15 @@ export function LeadFilterBar({ filters, view, presets, options, onApply, busy }
   /** Given: filters are handed to the caller (the in-place list) instead of navigating. */
   onApply?: (filters: LeadFilters) => void;
   busy?: boolean;
+  /** Only the panel (opened from the smart search's "All filters"); closing it calls onClose. */
+  panelOnly?: boolean;
+  onClose?: () => void;
 }) {
   const router = useRouter();
   const [navigating, startTransition] = useTransition();
   const pending = navigating || !!busy;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!panelOnly);
+  useEffect(() => { if (panelOnly && !open) onClose?.(); }, [open, panelOnly, onClose]);
   const [draft, setDraft] = useState<LeadFilters>(filters);
   const [saveName, setSaveName] = useState("");
   const [saveFolder, setSaveFolder] = useState("");
@@ -101,7 +105,7 @@ export function LeadFilterBar({ filters, view, presets, options, onApply, busy }
 
   return (
     <div ref={box} className="relative min-w-0 flex-1">
-      <div className={cn("flex h-10 items-center gap-2 rounded-lg border bg-surface pl-2 pr-1.5 shadow-xs transition-colors", open ? "border-navy-700 ring-2 ring-navy-700/10" : "border-line")}>
+      {!panelOnly && <div className={cn("flex h-10 items-center gap-2 rounded-lg border bg-surface pl-2 pr-1.5 shadow-xs transition-colors", open ? "border-navy-700 ring-2 ring-navy-700/10" : "border-line")}>
         <button type="button" onClick={() => setOpen((o) => !o)} className={cn("flex min-w-0 items-center gap-1.5 rounded-md py-1 pl-2.5 pr-1.5 text-sm font-medium", current ? "bg-navy-900 text-white hover:bg-navy-800" : "bg-navy-900/[0.07] text-navy-900 hover:bg-navy-900/10")} aria-expanded={open} aria-label="Filters">
           <span className="max-w-24 truncate sm:max-w-40">{chip}</span>
           {current ? (
@@ -123,7 +127,7 @@ export function LeadFilterBar({ filters, view, presets, options, onApply, busy }
           <button type="button" onClick={() => { setDraft({}); go({}); }} className="rounded-md p-1 text-muted hover:bg-canvas hover:text-ink" aria-label="Reset search and filters"><X className="size-4" /></button>
         )}
         <button type="button" onClick={() => setOpen((o) => !o)} className="rounded-md p-1.5 text-muted hover:bg-canvas hover:text-ink sm:hidden" aria-label="Open filters"><SlidersHorizontal className="size-4" /></button>
-      </div>
+      </div>}
 
       {open && (
         <div style={{ left: shift }} className="palette-in absolute top-12 z-40 flex max-h-[78vh] w-[min(54rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-20px_rgba(15,26,42,0.35)] sm:flex-row">

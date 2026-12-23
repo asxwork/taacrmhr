@@ -105,5 +105,22 @@ export async function leadWhere(user: SessionUser, f: LeadFilters, statuses: { i
     }
   }
 
+  // Smart search extras: phone starts with (e.g. +4420 / 0333), and NOT filters.
+  if (f.pfx?.trim()) {
+    const raw = f.pfx.trim().replace(/[\s-]/g, "");
+    const digits = raw.replace(/\D/g, "");
+    // Numbers are stored as 03xx… (Pakistan) or the bare international digits (44…, 1…): +92 333 → 0333, +4420 → 4420.
+    const intl = raw.startsWith("+") || raw.startsWith("00") ? digits.replace(/^00/, "") : null;
+    const key = intl ? (intl.startsWith("92") ? `0${intl.slice(2)}` : intl) : digits;
+    if (key) and.push({ OR: [{ phoneKey: { startsWith: key } }, { phone: { startsWith: f.pfx.trim() } }] });
+  }
+  const xs = (v?: string) => list(v);
+  if (xs(f.xstage).length) and.push({ statusId: { notIn: xs(f.xstage) } });
+  if (xs(f.xsource).length) and.push({ OR: [{ sourceId: null }, { sourceId: { notIn: xs(f.xsource) } }] });
+  if (xs(f.xowner).length) and.push({ OR: [{ ownerId: null }, { ownerId: { notIn: xs(f.xowner).map((o) => (o === "me" ? user.id : o)) } }] });
+  if (xs(f.xbranch).length) and.push({ OR: [{ branchId: null }, { branchId: { notIn: xs(f.xbranch) } }] });
+  if (xs(f.xproject).length) and.push({ OR: [{ projectId: null }, { projectId: { notIn: xs(f.xproject) } }] });
+  if (f.xq?.trim()) for (const w of f.xq.split(",").map((x) => x.trim()).filter(Boolean)) and.push({ NOT: { OR: [{ name: { contains: w } }, { sourceInfo: { contains: w } }, { location: { contains: w } }] } });
+
   return { AND: and };
 }

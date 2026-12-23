@@ -24,7 +24,11 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   if (sp.new) redirect("/crm/leads/new");
   const view = sp.view === "board" ? "board" : "list";
   const page = Math.max(1, Number(sp.page) || 1);
-  const filters = filtersFrom(sp);
+  // The view a Super Admin pinned for everyone applies when Leads is opened with no filter ("all=1" = really all leads).
+  const pinnedRaw = (await db.setting.findUnique({ where: { key: "leads.pinnedView" } }))?.value;
+  const pinned = pinnedRaw ? (JSON.parse(pinnedRaw) as { name: string; query: string }) : null;
+  const noFilter = !Object.keys(filtersFrom(sp)).length;
+  const filters = pinned && noFilter ? filtersFrom(Object.fromEntries(new URLSearchParams(pinned.query))) : filtersFrom(sp);
 
   const [statuses, sources, projects, typedProjects, owners, assignees, saved, automations, initial, branches, colRows, offFeatures] = await Promise.all([
     db.leadStatus.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
@@ -47,7 +51,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   // Same list and order as the team's Bitrix filters: quick ones, projects, sources, reports, reshuffle.
   const projectNames = [...new Set([...projects.map((x) => x.name), ...typedProjects.map((x) => x.projectName!).filter(Boolean)].map((n) => n.trim()))].sort((a, b) => a.localeCompare(b));
   const presets: FilterPreset[] = [
-    { name: "All leads", query: "", section: "Quick" },
+    { name: "All leads", query: pinned ? "all=1" : "", section: "Quick" },
+    ...(pinned ? [{ name: `${pinned.name} (standard)`, query: pinned.query, section: "Quick" }] : []),
     { name: "Reshuffle", query: "group=open&activity=none", section: "Quick" },
     { name: "My leads", query: "owner=me", section: "Quick" },
     { name: "Yesterday leads", query: "modified=yesterday", section: "Quick" },
@@ -94,6 +99,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         initialColumns={columns}
         extraColumns={(await (await import("@/lib/lead-fields")).leadFields()).filter((f) => f.showInList && (user.isSuperAdmin || !f.view.length || f.view.some((r) => user.roleIds?.includes(r)))).map((f) => ({ key: `cf_${f.id}`, label: f.label }))}
         presets={presets}
+        pinnedView={pinned}
         filterOptions={{ stages: statuses.map((s) => ({ id: s.id, name: s.name })), sources, projects, owners, branches, canShare: manageShared,
           csrAgents: (await (await import("@/lib/lead-pick-lists")).leadPickLists()).csrAgents,
           customFields: (await (await import("@/lib/lead-fields")).leadFields()).filter((f) => user.isSuperAdmin || !f.view.length || f.view.some((r) => user.roleIds?.includes(r))).map((f) => ({ id: f.id, label: f.label, kind: f.kind, opts: f.opts })) }}

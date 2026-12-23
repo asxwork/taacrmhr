@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "leads-smart-search", who: "Everyone with Leads", title: "Leads: one smart search bar",
+        body: "Type plain words in the Leads search: “haya new request dha”, “not contacted 7 days”, “budget 2-3 cr”, “+4420”, “-junk” (minus = not). Suggestions show how many leads each gives; every filter is a tag you can click to change or remove. Save a search as a view; Super Admin can set one as the standard view for everyone.",
+        href: "/crm/leads", show: m("crm.leads"),
+        check: ["Leads → type “new request” → pick the Stage suggestion → a tag appears and the count matches; type “-new request” → it's excluded."],
+      },
+      {
         id: "hr-change-log", who: "Super Admin", title: "HR change log: see every change HR makes",
         body: "HR → More → HR change log: every check-in / check-out edit with what it was before, deleted or moved punches, approved corrections, salary and payroll changes, and profile edits (old → new). Filter by who changed it, download to Excel. Only Super Admins can see it — HR no longer sees the attendance change log.",
         href: "/hr/change-log", show: sa,

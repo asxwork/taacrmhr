@@ -3,7 +3,9 @@
 export const LEAD_FILTER_KEYS = ["q", "name", "project", "pname", "group", "stage", "phone", "owner", "source", "activity", "created", "cfrom", "cto", "modified", "mfrom", "mto", "stale", "reshuffled", "branch", "sort", "broker",
   // Extra fields added with "+ Add field": source information, campaign, e-mail, location, interest, property type,
   // budget from / to, created by, and the company's own lead fields (cf = "fieldId~value;fieldId~value").
-  "sinfo", "campaign", "csr", "email", "location", "interest", "ptype", "bmin", "bmax", "cby", "cf"] as const;
+  "sinfo", "campaign", "csr", "email", "location", "interest", "ptype", "bmin", "bmax", "cby", "cf",
+  // Smart search: number starts with (pfx), exclusions (x… = NOT these), and "all" = explicitly every lead (skips the pinned view).
+  "pfx", "xstage", "xsource", "xowner", "xbranch", "xproject", "xq", "all"] as const;
 export type LeadFilters = Partial<Record<(typeof LEAD_FILTER_KEYS)[number], string>>;
 
 /** "" = every lead (the default). "all" is the old spelling of the same, still accepted in saved links. */
