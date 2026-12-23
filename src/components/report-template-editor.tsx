@@ -9,7 +9,7 @@ type Opt = { id: string; name: string };
 const KINDS: { v: FieldKind; label: string }[] = [{ v: "number", label: "Number" }, { v: "yesno", label: "Yes / No" }, { v: "time", label: "Time" }, { v: "text", label: "Text" }];
 
 /** Super Admin / HR: each department's / designation's numbered daily report. Saved as JSON in the hidden input. */
-export function ReportTemplateEditor({ initial, departments, designations }: { initial: ReportTemplate[]; departments: Opt[]; designations: Opt[] }) {
+export function ReportTemplateEditor({ initial, departments, designations, people = [] }: { initial: ReportTemplate[]; departments: Opt[]; designations: Opt[]; people?: Opt[] }) {
   const [list, setList] = useState<ReportTemplate[]>(initial);
   const [open, setOpen] = useState(0);
   const upd = (i: number, patch: Partial<ReportTemplate>) => setList((l) => l.map((t, j) => (j === i ? { ...t, ...patch } : t)));
@@ -21,7 +21,7 @@ export function ReportTemplateEditor({ initial, departments, designations }: { i
     <div className="space-y-3">
       <input type="hidden" name="templates" value={JSON.stringify(list)} />
       {list.map((t, i) => {
-        const who = [...designations.filter((d) => t.designations.includes(d.id)).map((d) => d.name), ...departments.filter((d) => t.departments.includes(d.id)).map((d) => d.name)];
+        const who = [...people.filter((p) => t.users?.includes(p.id)).map((p) => p.name), ...designations.filter((d) => t.designations.includes(d.id)).map((d) => d.name), ...departments.filter((d) => t.departments.includes(d.id)).map((d) => d.name)];
         return (
           <div key={t.id} className="rounded-xl border border-line bg-surface">
             <button type="button" onClick={() => setOpen(open === i ? -1 : i)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
@@ -36,6 +36,7 @@ export function ReportTemplateEditor({ initial, departments, designations }: { i
                   <label className="block"><span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">Also for designations / departments named…</span>
                     <input value={t.keywords.join(", ")} onChange={(e) => upd(i, { keywords: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} placeholder="e.g. sales, agent" className="input" /></label>
                 </div>
+                {people.length > 0 && <PeoplePick all={people} picked={t.users ?? []} onChange={(users) => upd(i, { users })} />}
                 {[["Designations", designations, "designations"], ["Departments", departments, "departments"]].map(([label, opts, key]) => (opts as Opt[]).length > 0 && (
                   <div key={key as string}><p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{label as string} that fill this report</p>
                     <div className="flex flex-wrap gap-1.5">{(opts as Opt[]).map((o) => {
@@ -76,6 +77,21 @@ export function ReportTemplateEditor({ initial, departments, designations }: { i
         <button type="button" onClick={() => { if (confirm("Go back to the built-in templates? Your changes here are replaced when you save.")) setList(DEFAULT_TEMPLATES); }}
           className="inline-flex h-9 items-center gap-1 rounded-lg border border-line px-3 text-sm text-muted hover:bg-canvas"><RotateCcw className="size-4" /> Built-in templates</button>
       </div>
+    </div>
+  );
+}
+
+/** Specific people who fill this report (search, tick); they get it whatever their department. */
+function PeoplePick({ all, picked, onChange }: { all: Opt[]; picked: string[]; onChange: (ids: string[]) => void }) {
+  const [q, setQ] = useState("");
+  const hits = q.trim() ? all.filter((p) => !picked.includes(p.id) && p.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8) : [];
+  return (
+    <div><p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Specific people <span className="font-normal normal-case">(get this report whatever their department)</span></p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {picked.map((id) => <button key={id} type="button" onClick={() => onChange(picked.filter((x) => x !== id))} className="rounded-full bg-navy-900 px-2.5 py-1 text-xs text-white">{all.find((p) => p.id === id)?.name ?? "Someone"} ✕</button>)}
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Add a person…" className="input h-8 w-44 text-xs" />
+      </div>
+      {hits.length > 0 && <div className="mt-1 flex flex-wrap gap-1.5">{hits.map((p) => <button key={p.id} type="button" onClick={() => { onChange([...picked, p.id]); setQ(""); }} className="rounded-full border border-line px-2.5 py-1 text-xs hover:bg-canvas">+ {p.name}</button>)}</div>}
     </div>
   );
 }

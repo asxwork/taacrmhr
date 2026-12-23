@@ -24,13 +24,14 @@ export default async function ReportQuestions() {
   if (!user.isSuperAdmin && !can(user, "hr.employees", "edit")) redirect("/no-access");
   const [qs, depts, desigs, templates] = await Promise.all([allQuestions(), db.department.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, _count: { select: { employees: true } } } }),
     db.designation.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }), reportTemplates()]);
+  const people = await db.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   return (
     <>
       <PageHeader title="Daily report templates" description="Each department and designation fills its own numbered report (the list sent on WhatsApp). Lines marked AMS are filled in from the day's attendance, calls and leads; people can correct them." />
       <Card className="mb-6 max-w-4xl p-5">
         <ActionForm action={saveReportTemplates} review={false} className="space-y-4">
-          <ReportTemplateEditor initial={templates} departments={depts.map((d) => ({ id: d.id, name: d.name }))} designations={desigs} />
-          <p className="text-xs text-muted">Who gets which: a designation picked on a template first, then a department picked, then a designation or department whose name has one of the words, otherwise “Everyone else”.</p>
+          <ReportTemplateEditor initial={templates} departments={depts.map((d) => ({ id: d.id, name: d.name }))} designations={desigs} people={people} />
+          <p className="text-xs text-muted">Who gets which: a person picked on a template first, then a designation picked, then a department picked, then a designation or department whose name has one of the words, otherwise “Everyone else”.</p>
           <SubmitButton>Save templates</SubmitButton>
         </ActionForm>
       </Card>

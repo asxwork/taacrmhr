@@ -32,7 +32,7 @@ export async function reportTemplates(): Promise<ReportTemplate[]> {
 }
 export async function templateFor(userId: string) {
   const [list, emp] = await Promise.all([reportTemplates(), db.employee.findUnique({ where: { userId }, select: { departmentId: true, designationId: true, department: { select: { name: true } }, designation: { select: { name: true } } } })]);
-  return pickTemplate(list, { departmentId: emp?.departmentId, designationId: emp?.designationId, department: emp?.department?.name, designation: emp?.designation?.name });
+  return pickTemplate(list, { userId, departmentId: emp?.departmentId, designationId: emp?.designationId, department: emp?.department?.name, designation: emp?.designation?.name });
 }
 /** The day's numbers keyed the way templates ask for them. */
 export function templateTotals(t: Awaited<ReturnType<typeof dayTimeline>>["totals"]): Totals {

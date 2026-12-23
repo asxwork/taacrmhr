@@ -29,6 +29,8 @@ export type ReportTemplate = {
   id: string; name: string;
   /** Who fills it: department / designation ids picked in the editor. */
   departments: string[]; designations: string[];
+  /** Specific people (user ids) — beats department and designation. */
+  users?: string[];
   /** Fallback until someone picks: a designation or department whose name contains one of these words. */
   keywords: string[];
   fields: ReportField[];
@@ -129,9 +131,10 @@ export function shown(field: ReportField, value: string) {
 }
 
 /** Template for a person: designation picked > department picked > name keywords (designation, then department) > Everyone else. */
-export function pickTemplate(list: ReportTemplate[], who: { departmentId?: string | null; designationId?: string | null; department?: string | null; designation?: string | null }) {
+export function pickTemplate(list: ReportTemplate[], who: { userId?: string | null; departmentId?: string | null; designationId?: string | null; department?: string | null; designation?: string | null }) {
   const has = (name: string | null | undefined, t: ReportTemplate) => !!name && t.keywords.some((k) => k && name.toLowerCase().includes(k.toLowerCase()));
-  return (who.designationId && list.find((t) => t.designations.includes(who.designationId!)))
+  return (who.userId && list.find((t) => t.users?.includes(who.userId!)))
+    || (who.designationId && list.find((t) => t.designations.includes(who.designationId!)))
     || (who.departmentId && list.find((t) => t.departments.includes(who.departmentId!)))
     || list.find((t) => has(who.designation, t))
     || list.find((t) => has(who.department, t))

@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "report-templates-people", who: "Super Admin · HR", title: "Daily report templates for specific people",
+        body: "Reports → Day reports → Report templates: besides departments and designations, you can now give a template to specific people (e.g. a Sales format for one marketing person who also sells). A person picked by name gets that template first. Every report sent stays saved in AMS.",
+        href: "/reports/day-reports/questions", show: sa,
+        check: ["Open a template → Specific people → add someone → Save; that person's My Space → Daily report shows that template's lines."],
+      },
+      {
         id: "backup-shrink-alarm", who: "Super Admin", title: "Backups: alarm when data disappears",
         body: "Each backup now records how many rows every table has. If leads, deals, call numbers, employees, punches, payslips, finance entries or users drop sharply since the backup before, Super Admins get a notification and an email at once, with how to bring them back. Settings → Backup shows each backup's row counts and what changed.",
         href: "/settings/backup", show: sa,

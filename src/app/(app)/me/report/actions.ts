@@ -180,6 +180,7 @@ export async function saveReportTemplates(_: FormState, fd: FormData): Promise<F
     id: String(t.id || `t${i}`).slice(0, 40), name: String(t.name || "Template").slice(0, 60),
     departments: (Array.isArray(t.departments) ? t.departments : []).map(String).slice(0, 50),
     designations: (Array.isArray(t.designations) ? t.designations : []).map(String).slice(0, 100),
+    users: (Array.isArray(t.users) ? t.users : []).map(String).slice(0, 200),
     keywords: (Array.isArray(t.keywords) ? t.keywords : []).map((k: unknown) => String(k).trim().toLowerCase()).filter(Boolean).slice(0, 20),
     notes: !!t.notes,
     fields: (Array.isArray(t.fields) ? t.fields : []).filter((f: { label?: string }) => f?.label?.trim()).slice(0, 25).map((f: { label: string; kind?: string; auto?: string; target?: number }) => ({
