@@ -456,8 +456,13 @@ a, button, label, summary, select { touch-action: manipulation; }
   .card:has(> table), .card:has(> form > table) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .card table th, .card table td { padding-left: 0.625rem; padding-right: 0.625rem; }
   .card table { font-size: 0.8125rem; }
-  /* Page header buttons: one swipeable row. */
-  .page-actions > * { flex-shrink: 0; }
+  /* Page header buttons and filters wrap onto more lines instead of pushing the page sideways. */
+  .page-actions > * { flex-shrink: 0; max-width: 100%; min-width: 0; }
+  .page-actions :is(input, select).input { max-width: 100%; }
+  /* Any table in a card that has no scroller of its own scrolls sideways inside the card. */
+  .card:has(table):not(:has(.overflow-x-auto, .overflow-auto, .overflow-x-scroll)) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  /* Long words / links / numbers never push the page wider than the screen. */
+  main { overflow-wrap: anywhere; }
 }
 @media (max-width: 639px) {
   /* Filter bars: two even columns of fields; text search takes the full width. */

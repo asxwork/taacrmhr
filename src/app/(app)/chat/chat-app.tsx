@@ -242,7 +242,7 @@ export function ChatApp({ me, threads: initialThreads, people, active, initial }
   );
 
   return (
-    <div className="-mx-4 -my-4 flex h-[calc(100dvh-11.5rem)] overflow-hidden border-line bg-surface sm:mx-0 sm:my-0 sm:rounded-xl sm:border lg:h-[calc(100dvh-7rem)]">
+    <div className="-mx-3 -my-4 flex h-[calc(100dvh-11.5rem)] overflow-hidden border-line bg-surface sm:mx-0 sm:my-0 sm:rounded-xl sm:border lg:h-[calc(100dvh-7rem)]">
       {list}
       {panel === "new" || panel === "group" ? <div className={cn("flex min-h-0 flex-1 flex-col", !active && "fixed inset-0 z-30 bg-surface md:static")}>{picker(panel)}</div> : conversation}
     </div>

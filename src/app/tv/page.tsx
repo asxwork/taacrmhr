@@ -36,11 +36,11 @@ export default async function BossTv({ searchParams }: { searchParams: Promise<{
   ];
 
   return (
-    <main className="min-h-dvh bg-navy-950 p-6 text-white xl:p-8">
-      <header className="mb-6 flex items-start justify-between gap-6">
+    <main className="min-h-dvh overflow-x-hidden bg-navy-950 p-4 text-white sm:p-6 xl:p-8">
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-6">
         <div>
           <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-gold-400"><span className="size-2.5 animate-pulse rounded-full bg-emerald-400" /> Live</p>
-          <h1 className="mt-1 font-display text-4xl font-semibold">The Advisor Associates</h1>
+          <h1 className="mt-1 font-display text-2xl font-semibold sm:text-4xl">The Advisor Associates</h1>
         </div>
         <div className="flex items-start gap-4"><FullscreenButton /><TvRefresher /></div>
       </header>

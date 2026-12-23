@@ -372,7 +372,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
               <summary className="flex size-10 cursor-pointer list-none items-center justify-center rounded-xl border border-line bg-surface shadow-xs hover:bg-canvas [&::-webkit-details-marker]:hidden" title="More actions" aria-label="More actions">
                 <MoreHorizontal className="size-4" />
               </summary>
-              <nav className="anim-fade absolute right-0 top-12 z-30 w-72 divide-y divide-line rounded-xl border border-line bg-surface py-1 text-sm shadow-xl" aria-label="More actions">
+              <nav className="anim-fade absolute right-0 top-12 z-30 w-72 divide-y divide-line rounded-xl border border-line bg-surface py-1 text-sm shadow-xl max-sm:fixed max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-20 max-sm:w-auto" aria-label="More actions">
                 {view === "list" && (
                   <div className="flex items-center gap-1 px-4 py-2">
                     <span className="mr-auto text-xs text-muted">Rows</span>

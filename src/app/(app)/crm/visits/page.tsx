@@ -186,7 +186,7 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
         ))}
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex rounded-xl bg-black/5 p-1 text-sm" role="tablist" aria-label="Visits">
+        <div className="flex max-w-full overflow-x-auto rounded-xl bg-black/5 p-1 text-sm [scrollbar-width:none]" role="tablist" aria-label="Visits">
           {tabs.map(([k, label, n]) => (
             <Link key={k} href={link({ tab: k })} scroll={false} role="tab" aria-selected={tab === k} className={cn("inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5", tab === k ? "bg-surface font-semibold shadow-sm" : "text-muted hover:text-ink")}>
               {label}<span className={cn("rounded-full px-1.5 text-[11px] tabular-nums", tab === k ? "bg-navy-900 text-white" : "bg-black/5")}>{n}</span>

@@ -51,7 +51,7 @@ export function HrReportLibrary({ items, categories, builder = true }: { items: 
   return (
     <div className="grid gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
       {/* Categories: a sidebar on desktop, a scrolling chip row on phones. */}
-      <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
+      <nav className="-mx-3 flex gap-1 overflow-x-auto px-3 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
         {cats.map(([c, n]) => (
           <button key={c} type="button" onClick={() => setCat(c)} className={cn("flex shrink-0 items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm", cat === c ? "bg-surface font-medium shadow-sm ring-1 ring-line" : "text-muted hover:bg-black/5 hover:text-ink")}>
             <span className="flex items-center gap-2">{c === "Starred" && <Star className="size-3.5" />}{c === "Saved & custom" && <Bookmark className="size-3.5" />}{c}</span>

@@ -22,7 +22,7 @@ export function ReportButtons({ month }: { month: string }) {
       <a href={`/print/finance/${month}?auto=pdf`} target="_blank" rel="noreferrer" className={cls}><Download className="size-4" /> Download PDF</a>
       <details className="relative">
         <summary className={`${cls} cursor-pointer list-none`}><CalendarRange className="size-4" /> Year / range</summary>
-        <div className="absolute right-0 z-30 mt-2 w-72 rounded-xl border border-line bg-surface p-3 shadow-xl">
+        <div className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border border-line bg-surface p-3 shadow-xl max-lg:fixed max-lg:inset-x-3 max-lg:top-auto max-lg:bottom-20 max-lg:w-auto">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Report for</p>
           <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-black/5 p-0.5 text-xs">
             {([["month", "This month"], ["year", "Whole year"], ["range", "Months"]] as const).map(([k, l]) => (
