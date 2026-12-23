@@ -117,6 +117,7 @@ export const FEATURES = [
   { key: "crm-layouts", label: "CRM layouts", group: "CRM", app: "crm", paths: ["/crm/settings/layouts"], about: "Menus per role" },
   { key: "hr-dashboard", label: "HR dashboard", group: "HR", app: "hr", paths: ["/hr"], exact: true, about: "HR start page with widgets" },
   { key: "hr-employees", label: "Employees", group: "HR", app: "hr", paths: ["/hr/employees"], about: "Employee list and profiles" },
+  { key: "hr-change-log", label: "HR change log", group: "HR", app: "hr", paths: ["/hr/change-log", "/api/export/hr-change-log"], about: "Super Admin: who changed attendance, salary, payroll or profiles, with before / after" },
   { key: "hr-organization", label: "Organization & reporting lines", group: "HR", app: "hr", paths: ["/hr/organization"], about: "Departments, heads and who reports to whom" },
   { key: "hr-salaryrev", label: "Salary revisions", group: "HR", app: "hr", paths: ["/hr/salary-revisions"], about: "Increments and promotions" },
   { key: "hr-encashment", label: "Leave encashment", group: "HR", app: "hr", paths: ["/hr/leave-encashment"], about: "Unused leave paid out" },

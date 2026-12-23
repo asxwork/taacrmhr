@@ -194,6 +194,7 @@ export const APPS: AppDef[] = [
           { href: "/hr/leave", label: "Leave", icon: "plane", module: "hr.leave" },
           sub("More", [
             { href: "/hr/attendance/logs", label: "Attendance Logs", icon: "history", module: "hr.attendance" },
+            { href: "/hr/change-log", label: "HR change log", icon: "history", superAdmin: true },
             { href: "/hr/attendance/anomalies", label: "Anomalies", icon: "alert", module: "hr.attendance" },
             { href: "/hr/attendance/device-changes", label: "Device Change Approvals", icon: "filecheck", module: "hr.attendance" },
             { href: "/hr/leave/planner", label: "Leave Planner", icon: "calendar", module: "hr.leaveplanner" },

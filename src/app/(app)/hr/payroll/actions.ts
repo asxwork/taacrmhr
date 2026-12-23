@@ -98,7 +98,8 @@ export async function addAdjustment(_: FormState, fd: FormData): Promise<FormSta
   if (note.length < 5) return { error: "Give a reason (it's shown on the payslip and kept in the history)." };
   await db.payrollAdjustment.create({ data: { runId: run.id, employeeId, label, amount, taxable: fd.get("taxable") === "on", note: `${note} — by ${user.name}`, createdById: user.id } });
   await generateRun(run.id, employeeId);
-  await audit(user.id, "update", "payrollRun", run.id, `Adjustment “${label}” ${amount} for employee ${employeeId}`);
+  const who = await db.employee.findUnique({ where: { id: employeeId }, select: { fullName: true } });
+  await audit(user.id, "update", "payrollRun", run.id, `Adjustment “${label}” ${amount} for ${who?.fullName ?? employeeId} (${run.month}): ${note}`);
   revalidatePath(`/hr/payroll/${run.month}`);
   return { ok: true, message: "Adjustment added." };
 }
@@ -127,7 +128,7 @@ export async function saveSalary(_: FormState, fd: FormData): Promise<FormState>
     await db.employeeEvent.create({ data: { employeeId, type: "note", date: data.effectiveFrom, title: `Salary changed: ${emp.salary.gross.toLocaleString("en-PK")} → ${gross.toLocaleString("en-PK")}`, byId: user.id } });
     await recordRevision({ employeeId, oldGross: emp.salary.gross, newGross: gross, effectiveFrom: data.effectiveFrom, kind: gross > emp.salary.gross ? "adjustment" : "decrement", reason: "Edited in payroll", actorId: user.id });
   }
-  await audit(user.id, "update", "salary", employeeId, `Salary for ${emp.fullName} set to ${gross}`);
+  await audit(user.id, "update", "salary", employeeId, `Salary for ${emp.fullName} set to ${gross.toLocaleString("en-PK")}${emp.salary ? ` (was ${emp.salary.gross.toLocaleString("en-PK")})` : " (first salary)"}, from ${str(fd, "effectiveFrom") || "today"}`);
   revalidatePath("/hr/payroll");
   return { ok: true, message: "Salary saved." };
 }

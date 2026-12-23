@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 
 /** Machines → Logs: every punch read from the machines (like ResourceInn's Logs), with who it belongs to in AMS. */
 export default async function MachineLogsPage({ searchParams }: { searchParams: Promise<{ machine?: string; from?: string; to?: string; show?: string; page?: string }> }) {
-  await requirePermission("hr.attendance");
+  const user = await requirePermission("hr.attendance");
   const sp = await searchParams;
   // No dates chosen = all dates (old machine logs must show without hunting for them).
   const from = sp.from ?? "";
@@ -54,7 +54,7 @@ export default async function MachineLogsPage({ searchParams }: { searchParams: 
   return (
     <>
       <PageHeader title="Raw machine punches" description={`Every punch read from the machines${total > all.length ? ` (latest ${all.length.toLocaleString()} of ${total.toLocaleString()} shown)` : ""}. Punches of users not mapped yet wait here and count as soon as they are mapped.`} />
-      <div className="mb-4"><LogsTabs active="raw" /></div>
+      <div className="mb-4"><LogsTabs active="raw" showChanges={user.isSuperAdmin} /></div>
       {/* Each machine: was it read, how many punches are saved here, or why not. */}
       <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2">
         {machines.filter((m) => m.status !== "blocked").map((m) => {

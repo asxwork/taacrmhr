@@ -38,7 +38,7 @@ export async function savePayItem(_: FormState, fd: FormData): Promise<FormState
   if (!emp) return { error: "Choose the employee." };
   await db.payItem.create({ data: { employeeId: emp.id, month, kind, label: kind === "reward" ? `Reward: ${label}` : `Commission: ${label}`, amount, taxable: fd.get("taxable") === "on", note: str(fd, "note") || null, createdById: user.id } });
   if (kind === "reward") await addEvent(emp.id, "note", `Reward: ${label} (PKR ${Math.round(amount).toLocaleString("en-PK")})`, { byId: user.id });
-  await audit(user.id, "create", "payItem", emp.id, `${kind} ${amount} for ${emp.fullName} (${month})`);
+  await audit(user.id, "create", "payItem", emp.id, `${kind} ${amount} for ${emp.fullName} (${month}): ${label}`);
   revalidatePath(`/hr/payroll/${kind === "reward" ? "rewards" : "items/commission"}`);
   return { ok: true, message: `Added to ${month} payroll.` };
 }

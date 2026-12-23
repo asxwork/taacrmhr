@@ -23,17 +23,22 @@ type Row = { id: string; at: Date; action: string; summary: string; who: string;
 export default async function ActivityLogPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requirePermission("settings.audit");
   const sp = await searchParams;
-  const cat = ACTIVITY_CATEGORIES.find((c) => c.key === sp.cat)?.key;
+  // HR, attendance and payroll changes (who edited what) are for Super Admins only.
+  const HIDDEN: ActivityCategory[] = user.isSuperAdmin ? [] : ["hr", "attendance", "payroll"];
+  const cats = ACTIVITY_CATEGORIES.filter((c) => !HIDDEN.includes(c.key));
+  const cat = cats.find((c) => c.key === sp.cat)?.key;
   const page = Math.max(1, Number(sp.page) || 1);
   const q = sp.q?.trim();
   const range = { ...(sp.from && { gte: startOfDay(parse(sp.from, "yyyy-MM-dd", new Date())) }), ...(sp.to && { lte: endOfDay(parse(sp.to, "yyyy-MM-dd", new Date())) }) };
+  const hiddenEntities: string[] = ACTIVITY_CATEGORIES.filter((c) => HIDDEN.includes(c.key)).flatMap((c) => [...c.entities]);
   const auditWhere: Prisma.AuditLogWhereInput = {
     ...(cat && entityFilter(cat)),
+    ...(hiddenEntities.length && { NOT: { entity: { in: hiddenEntities } } }),
     ...(q && { summary: { contains: q } }),
     ...(sp.who && { userId: sp.who }),
     ...((sp.from || sp.to) && { createdAt: range }),
   };
-  const withAttendance = !cat || cat === "attendance";
+  const withAttendance = user.isSuperAdmin && (!cat || cat === "attendance");
   const attWhere: Prisma.AttendanceLogWhereInput = { ...(q && { summary: { contains: q } }), ...(sp.who && { byId: sp.who }), ...((sp.from || sp.to) && { createdAt: range }) };
   const take = page * PAGE;
 
@@ -41,7 +46,7 @@ export default async function ActivityLogPage({ searchParams }: { searchParams: 
     db.auditLog.findMany({ where: auditWhere, include: { user: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take }),
     withAttendance ? db.attendanceLog.findMany({ where: attWhere, orderBy: { createdAt: "desc" }, take }) : [],
     db.auditLog.groupBy({ by: ["entity"], _count: true }),
-    db.attendanceLog.count(),
+    user.isSuperAdmin ? db.attendanceLog.count() : 0,
     db.user.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   const rows: Row[] = [
@@ -51,7 +56,7 @@ export default async function ActivityLogPage({ searchParams }: { searchParams: 
   const shown = rows.slice((page - 1) * PAGE, page * PAGE);
   const more = rows.length > page * PAGE;
   const catCount = (k: ActivityCategory) => counts.filter((c) => categoryOf(c.entity) === k).reduce((s, c) => s + c._count, 0) + (k === "attendance" ? attCount : 0);
-  const total = counts.reduce((s, c) => s + c._count, 0) + attCount;
+  const total = counts.filter((c) => !hiddenEntities.includes(c.entity)).reduce((s, c) => s + c._count, 0) + attCount;
   const link = (patch: Partial<SP>) => {
     const p = new URLSearchParams(Object.entries({ cat: sp.cat, q: sp.q, who: sp.who, from: sp.from, to: sp.to, ...patch }).filter(([, v]) => v) as [string, string][]);
     return `/settings/audit${p.size ? `?${p}` : ""}`;
@@ -63,7 +68,7 @@ export default async function ActivityLogPage({ searchParams }: { searchParams: 
       <PageHeader title="Activity Log" description="Everything that happens in AMS: who did what, and when, by category." />
       <div className="mb-4 flex flex-wrap gap-1.5">
         <Link href={link({ cat: undefined, page: undefined })} className={cn("rounded-full border px-3 py-1.5 text-sm", !cat ? "border-navy-900 bg-navy-900 text-white" : "border-line bg-surface text-muted hover:text-ink")}>All <span className="tabular-nums opacity-70">{total}</span></Link>
-        {ACTIVITY_CATEGORIES.map((c) => (
+        {cats.map((c) => (
           <Link key={c.key} href={link({ cat: c.key, page: undefined })} className={cn("rounded-full border px-3 py-1.5 text-sm", cat === c.key ? "border-navy-900 bg-navy-900 text-white" : "border-line bg-surface text-muted hover:text-ink")}>
             {c.label} <span className="tabular-nums opacity-70">{catCount(c.key)}</span>
           </Link>

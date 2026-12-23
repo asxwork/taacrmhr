@@ -32,7 +32,8 @@ const day = (v: string | undefined, fallback: Date) => {
 export default async function AttendanceLogsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requirePermission("hr.attendance");
   const sp = await searchParams;
-  const tab = sp.tab === "changes" ? "changes" : "machine";
+  // Change log (who edited attendance, before / after): Super Admin only.
+  const tab = sp.tab === "changes" && user.isSuperAdmin ? "changes" : "machine";
   const to = day(sp.to, startOfDay(new Date()));
   const from = day(sp.from, subDays(to, 6));
   const range = { gte: from, lt: addDays(to, 1) };
@@ -71,7 +72,7 @@ export default async function AttendanceLogsPage({ searchParams }: { searchParam
     tab === "machine" ? db.attendancePunch.findMany({ where: punchWhere, include: { employee: { select: { fullName: true } } }, orderBy: { at: "desc" }, take: LIMIT }) : [],
     db.attendancePunch.count({ where: punchWhere }),
     tab === "changes" ? db.attendanceLog.findMany({ where: logWhere, include: { employee: { select: { fullName: true } } }, orderBy: { createdAt: "desc" }, take: LIMIT }) : [],
-    db.attendanceLog.count({ where: logWhere }),
+    user.isSuperAdmin ? db.attendanceLog.count({ where: logWhere }) : 0,
     sp.editPunch ? db.attendancePunch.findUnique({ where: { id: sp.editPunch }, include: { employee: { select: { fullName: true } } } }) : null,
     machineStatusP,
   ]);
@@ -85,7 +86,7 @@ export default async function AttendanceLogsPage({ searchParams }: { searchParam
 
   return (
     <>
-      <PageHeader title="Attendance logs" description="Every machine punch and web check-in, and every change to attendance: who did it, when, and what it was before. Entries can't be edited; only a Super Admin can delete one, and that is recorded too."
+      <PageHeader title="Attendance logs" description={user.isSuperAdmin ? "Every machine punch and web check-in, and every change to attendance: who did it, when, and what it was before. Only you (Super Admin) see the change log." : "Every machine punch and web check-in."}
         actions={user.isSuperAdmin ? <Link href="/hr/attendance/logs/resourceinn" className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:bg-canvas">Import from ResourceInn</Link> : undefined} />
       {machineStatus && (machineStatus.failing.length > 0 || machineStatus.unmapped > 0 || (machineStatus.total > 0 && machineStatus.read === 0)) && (
         <div className="mb-4 space-y-2">
@@ -102,7 +103,7 @@ export default async function AttendanceLogsPage({ searchParams }: { searchParam
       )}
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <LogsTabs active={tab} counts={{ machine: punchCount, changes: logCount }} />
+        <LogsTabs active={tab} counts={{ machine: punchCount, ...(user.isSuperAdmin ? { changes: logCount } : {}) }} showChanges={user.isSuperAdmin} />
         <AutoFilterForm className="flex flex-wrap items-center gap-2">
           {sp.tab && <input type="hidden" name="tab" value={sp.tab} />}
           <input type="date" name="from" defaultValue={format(from, "yyyy-MM-dd")} className="input h-9 min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="From" />

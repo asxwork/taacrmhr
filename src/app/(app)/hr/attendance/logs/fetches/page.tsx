@@ -13,7 +13,7 @@ const PAGE = 50;
 
 /** Machines → Fetch history: every attempt to read a machine (every 10 minutes by cron, or Fetch now), like ResourceInn. */
 export default async function MachineFetchesPage({ searchParams }: { searchParams: Promise<{ machine?: string; page?: string; errors?: string }> }) {
-  await requirePermission("hr.attendance");
+  const user = await requirePermission("hr.attendance");
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   const machines = await db.attendanceMachine.findMany({ select: { id: true, name: true, serial: true }, orderBy: { name: "asc" } });
@@ -34,7 +34,7 @@ export default async function MachineFetchesPage({ searchParams }: { searchParam
   return (
     <>
       <PageHeader title="Fetch history" description="Every time AMS tried to read a machine: automatically every 10 minutes (cron) or when someone clicked Fetch now. Read = punches on the machine, Saved = new in Logs, Added = new in attendance." />
-      <div className="mb-4"><LogsTabs active="fetches" /></div>
+      <div className="mb-4"><LogsTabs active="fetches" showChanges={user.isSuperAdmin} /></div>
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card className="p-4"><p className="text-xs text-muted">Fetches, last 24 h</p><p className="mt-1 text-2xl font-semibold tabular-nums">{day}</p></Card>
         <Card className="p-4"><p className="text-xs text-muted">Success rate</p><p className={cn("mt-1 text-2xl font-semibold tabular-nums", day && dayErr / day > 0.2 ? "text-red-600" : "text-emerald-700")}>{day ? `${Math.round(((day - dayErr) / day) * 100)}%` : "—"}</p></Card>

@@ -53,7 +53,14 @@ export async function saveEmployee(_: FormState, fd: FormData): Promise<FormStat
     const joiningDate = date(fd, "joiningDate") ?? emp.joiningDate;
     await db.employee.update({ where: { id }, data: { ...common, joiningDate } });
     if (emp.userId && p.phone !== emp.phone) await db.user.update({ where: { id: emp.userId }, data: { phone: p.phone, name: p.fullName } });
-    await audit(user.id, "update", "employee", id, `Updated employee ${p.fullName}`);
+    // Record exactly what changed (old → new). ID and bank numbers are masked; the Super Admin sees that they changed.
+    const SECRET = new Set(["cnic", "passportNo", "accountNumber"]);
+    const fmtV = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : v == null || v === "" ? "—" : String(v));
+    const mask = (k: string, v: string) => (SECRET.has(k) && v !== "—" ? `…${v.slice(-4)}` : v);
+    const before = emp as unknown as Record<string, unknown>;
+    const after: Record<string, unknown> = { ...common, joiningDate };
+    const diffs = Object.keys(after).filter((k) => fmtV(before[k]) !== fmtV(after[k])).map((k) => `${k}: ${mask(k, fmtV(before[k]))} → ${mask(k, fmtV(after[k]))}`);
+    await audit(user.id, "update", "employee", id, `Updated employee ${p.fullName}${diffs.length ? ` — ${diffs.join("; ")}` : " (no field changed)"}`);
     revalidatePath(path(id));
     redirect(path(id));
   }

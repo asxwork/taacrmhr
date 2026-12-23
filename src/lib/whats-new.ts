@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "hr-change-log", who: "Super Admin", title: "HR change log: see every change HR makes",
+        body: "HR → More → HR change log: every check-in / check-out edit with what it was before, deleted or moved punches, approved corrections, salary and payroll changes, and profile edits (old → new). Filter by who changed it, download to Excel. Only Super Admins can see it — HR no longer sees the attendance change log.",
+        href: "/hr/change-log", show: sa,
+        check: ["As HR, edit someone's check-out → as Super Admin open HR change log: the edit shows with before / after and HR's name. As HR, Attendance logs has no Change log tab."],
+      },
+      {
         id: "payslip-why", who: "Everyone", title: "Payslips explain every deduction",
         body: "Each deduction on a payslip now says why: the dates absent or late, the days short and by how much, and the rate used. Adjustments need a reason, shown on the payslip. Payroll settings can also show one Basic salary line and switch income tax off.",
         href: "/me/payslips", show: () => true,
