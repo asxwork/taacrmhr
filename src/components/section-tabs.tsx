@@ -27,6 +27,8 @@ export function SectionTabs({ sections, app }: { sections: Section[]; app?: stri
   const section = hits.find((s) => s.app && path.startsWith("/me")) ?? hits.find((s) => !s.app || s.app === app) ?? hits[0];
   const tabs: SectionTab[] = section?.tabs ?? [];
   const active = activeTab(tabs, path, params);
+  // The Leads list has its own views switcher (All / My leads / Follow-ups … More), so no tab strip there.
+  const hideHere = path === "/crm/leads";
   // Arrows at the ends when the tabs don't fit, so hidden tabs can be reached with a click (not only a swipe).
   const nav = useRef<HTMLElement | null>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
@@ -44,7 +46,7 @@ export function SectionTabs({ sections, app }: { sections: Section[]; app?: stri
     return () => ro.disconnect();
   }, [path, tabs.length, measure]);
   const slide = (dir: number) => nav.current?.scrollBy({ left: dir * Math.max(200, (nav.current.clientWidth ?? 400) * 0.6), behavior: "smooth" });
-  if (tabs.length < 2) return null;
+  if (tabs.length < 2 || hideHere) return null;
   // Small arrows inside the bar over a soft fade (no half-circle over the tabs); the page-wide edge helper is off here.
   const arrow = "absolute top-1/2 z-10 grid size-7 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface/95 text-ink/70 shadow-sm transition hover:bg-surface hover:text-ink";
   return (

@@ -210,8 +210,9 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
       for (const it of vocab) {
         const l = norm(it.label);
         if (!(l.startsWith(g) || l.includes(` ${g}`))) continue;
-        const id = `${it.kind}:${it.value}`;
-        if (seen.has(id) || out.length > 12) continue;
+        const id = `${neg ? "-" : ""}${it.kind}:${it.value}`;
+        // "Not …" only for things that can be excluded; one line per value.
+        if (seen.has(id) || out.length > 12 || (neg && !it.not)) continue;
         seen.add(id);
         const before = t.split(" ").slice(0, -n).join(" ");
         const pre = parse(before);

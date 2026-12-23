@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { format } from "date-fns";
 import {
   AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, KanbanSquare,
-  List, Loader2, MessageCircle, Pencil, Phone, Play, Plus, Settings, Trash2, Upload, X,
+  List, Loader2, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, Settings, Trash2, Upload, X,
   ArrowDown, ArrowUp, ArrowUpDown,
   Mail, ArrowUpRight,
 } from "lucide-react";
@@ -229,6 +229,35 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
       {label}
     </button>
   );
+  // Views (design 1): All / My leads / Converted / Closed change the list in place; the others open their pages.
+  type LeadView = { key: string; label: string; apply?: LeadFilters; href?: string };
+  const keepSort = filters.sort ? { sort: filters.sort } : {};
+  const leadViews: LeadView[] = [
+    { key: "all", label: "All leads", apply: { ...keepSort, ...(pinnedView ? { all: "1" } : {}) } },
+    { key: "mine", label: "My leads", apply: { ...keepSort, owner: "me" } },
+    { key: "followups", label: "Follow-ups", href: "/crm/follow-ups" },
+    { key: "visits", label: "Site visits", href: "/crm/visits" },
+    { key: "focus", label: "Focus", href: "/crm/focus" },
+  ];
+  const moreViews: LeadView[] = [
+    { key: "converted", label: "Converted", apply: { ...keepSort, group: "converted" } },
+    { key: "closed", label: "Closed", apply: { ...keepSort, group: "junk" } },
+    { key: "matches", label: "Matches", href: "/crm/matches" },
+    { key: "tasks", label: "Tasks & calendar", href: "/crm/tasks" },
+    { key: "templates", label: "Templates", href: "/crm/templates" },
+    ...(perms.isSuperAdmin ? [{ key: "dupes", label: "Duplicates", href: "/crm/duplicates" }] : []),
+  ];
+  const onlyKeys = Object.keys(filters).filter((k) => !["sort", "all", "q"].includes(k));
+  const activeView = onlyKeys.length === 1 && filters.owner === "me" ? "mine" : onlyKeys.length === 1 && filters.group === "converted" ? "converted" : onlyKeys.length === 1 && filters.group === "junk" ? "closed" : "all";
+  const attention = (label: string, n: number, activity: string, dot: string, tone: string) => {
+    const on = filters.activity === activity;
+    return (
+      <button type="button" onClick={() => applyFilters({ ...filters, activity: on ? undefined : activity })} aria-pressed={on}
+        className={cn("flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border py-1.5 pl-2.5 pr-3 text-[13px] transition", on ? "border-navy-900 bg-navy-900 text-white" : "border-white/80 bg-surface/70 text-ink/80 hover:bg-surface")}>
+        <span className={cn("size-2 rounded-full", dot)} />{label}<span className={cn("font-bold tabular-nums", on ? "text-white" : n ? tone : "text-muted")}>{n.toLocaleString("en-PK")}</span>
+      </button>
+    );
+  };
   const viewTab = (v: View, Icon: typeof List, label: string) => (
     <button type="button" onClick={() => { setView(v); load(filters, v, 1); }} className={cn("flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm", view === v ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-ink")}>
       <Icon className="size-4" /><span className="hidden sm:inline">{label}</span>
@@ -263,46 +292,50 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <h1 className="font-display text-[22px] font-semibold tracking-tight sm:text-2xl">Leads</h1>
-        {perms.canCreate && (
-          <div className="flex">
-            <LinkButton href="/crm/leads/new" className={perms.canImport ? "rounded-r-none" : undefined} prefetch><Plus className="size-4" /> Create</LinkButton>
-            {perms.canImport && <LinkButton href={exportHref("/crm/leads", { import: "1" })} scroll={false} className="rounded-l-none border-l border-white/15 px-3" title="Import leads from Excel/CSV"><Upload className="size-4" /> Import</LinkButton>}
-          </div>
-        )}
-        <div className="order-last w-full sm:order-none sm:w-auto sm:min-w-80 sm:flex-1">
-          <SmartLeadSearch filters={filters} presets={presets} options={filterOptions} onApply={applyFilters} busy={loading} total={data.total} isSuperAdmin={perms.isSuperAdmin} pinnedView={pinnedView}
-            onSelectAll={perms.canBulk || perms.canEdit ? () => { setSelected(new Set(pageIds)); setForAll(true); } : undefined} />
-        </div>
-        {perms.canExport && (
-          <details className="group relative ml-auto sm:ml-0">
-            <summary className="flex h-10 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm shadow-xs hover:bg-canvas [&::-webkit-details-marker]:hidden" title="Export">
-              <Download className="size-4" /> <span className="hidden sm:inline">Export</span>
-            </summary>
-            <div className="anim-fade absolute right-0 top-12 z-30 w-72 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
-              <a href={exportHref("/api/export/leads-full")} className="block rounded-lg px-3 py-2 hover:bg-canvas">
-                <span className="block text-sm font-medium">Excel with activities</span>
-                <span className="block text-xs text-muted">Every field and every call, note and task for the leads in this filter. Imports back.</span>
-              </a>
-              <a href={FULL_BACKUP_HREF} className="block rounded-lg px-3 py-2 hover:bg-canvas">
-                <span className="block text-sm font-medium">Everything (full backup)</span>
-                <span className="block text-xs text-muted">All leads you can see, any stage, with activities.</span>
-              </a>
-              <a href={exportHref("/api/export/leads")} className="block rounded-lg px-3 py-2 hover:bg-canvas">
-                <span className="block text-sm font-medium">CSV (leads only)</span>
-                <span className="block text-xs text-muted">Simple spreadsheet of this list.</span>
-              </a>
-            </div>
-          </details>
-        )}
-        {(perms.canImport || perms.canExport || perms.canMerge || perms.canTrash || perms.canConfigure || perms.canRoles) && (
-          // CRM settings (like Bitrix's gear): import, export, duplicates and setup, each only for people who may use it.
-          <details className="group relative">
-            <summary className="flex size-10 cursor-pointer list-none items-center justify-center rounded-lg border border-line bg-surface shadow-xs hover:bg-canvas [&::-webkit-details-marker]:hidden" title="CRM settings" aria-label="CRM settings">
-              <Settings className="size-4" />
-            </summary>
-            <nav className="anim-fade absolute right-0 top-12 z-30 w-64 divide-y divide-line rounded-xl border border-line bg-surface py-1 text-sm shadow-xl" aria-label="CRM settings">
+      {/* Header (design 1): title + count, actions; smart search; views with counts, attention toggles, Kanban / List. */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <h1 className="font-display text-[26px] font-semibold tracking-tight sm:text-[28px]">Leads</h1>
+        <span className="rounded-full bg-surface/70 px-2.5 py-0.5 text-xs font-medium tabular-nums text-muted ring-1 ring-line">{data.total.toLocaleString("en-PK")}</span>
+        {loading && <Loader2 className="size-4 animate-spin text-muted" aria-label="Loading" />}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {perms.canImport && <LinkButton href={exportHref("/crm/leads", { import: "1" })} scroll={false} variant="secondary" className="max-sm:hidden"><Upload className="size-4" /> Import</LinkButton>}
+          {/* Reshuffle: run the chosen automation on the ticked leads · ▾ pick another. */}
+          {perms.canEdit && perms.canBulk && automations.length > 0 && <div className="max-sm:hidden">
+            {auto && (
+              <div className="relative flex">
+                <button
+                  type="button"
+                  onClick={() => (count ? setDialog({ kind: "automation", id: auto.id }) : setToast({ tone: "error", text: "Tick the leads first, then run the automation." }))}
+                  className="flex h-9 max-w-64 items-center gap-1.5 rounded-l-lg border border-line bg-surface px-3 text-sm shadow-xs hover:bg-canvas"
+                  title={`Run “${auto.name}” on the selected leads`}
+                >
+                  <Play className="size-3.5 shrink-0 text-gold-600" /><span className="truncate">{auto.name}</span>
+                </button>
+                <details className="relative">
+                  <summary className="flex h-9 cursor-pointer list-none items-center rounded-r-lg border border-l-0 border-line bg-surface px-2 shadow-xs hover:bg-canvas [&::-webkit-details-marker]:hidden" aria-label="Choose automation"><ChevronDown className="size-4" /></summary>
+                  <div className="anim-fade absolute right-0 top-11 z-30 w-72 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
+                    {automations.map((a) => (
+                      <button key={a.id} type="button" onClick={(e) => { setAutoId(a.id); e.currentTarget.closest("details")?.removeAttribute("open"); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-canvas">
+                        <Check className={cn("size-4 shrink-0", a.id === autoId ? "text-navy-900" : "invisible")} />{a.name}
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              </div>
+            )}
+          </div>}
+          {(perms.canImport || perms.canExport || perms.canMerge || perms.canTrash || perms.canConfigure || perms.canRoles) && (
+            // Everything else in one menu: export, import, duplicates, trash, setup.
+            <details className="group relative">
+              <summary className="flex size-10 cursor-pointer list-none items-center justify-center rounded-xl border border-line bg-surface shadow-xs hover:bg-canvas [&::-webkit-details-marker]:hidden" title="More actions" aria-label="More actions">
+                <MoreHorizontal className="size-4" />
+              </summary>
+              <nav className="anim-fade absolute right-0 top-12 z-30 w-72 divide-y divide-line rounded-xl border border-line bg-surface py-1 text-sm shadow-xl" aria-label="More actions">
+                {perms.canExport && (
+                  <div className="py-1">
+                    <a href={FULL_BACKUP_HREF} className="block px-4 py-2 hover:bg-canvas">Everything (full backup)</a>
+                  </div>
+                )}
               {(perms.canImport || perms.isSuperAdmin) && (
                 <div className="py-1">
                   {perms.canImport && <Link href={exportHref("/crm/leads", { import: "1" })} scroll={false} className="block px-4 py-2 hover:bg-canvas">Import leads</Link>}
@@ -330,50 +363,46 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                 </div>
               )}
             </nav>
-          </details>
-        )}
+            </details>
+          )}
+          {perms.canCreate && <LinkButton href="/crm/leads/new" prefetch className="shadow-[0_6px_16px_-8px_rgba(10,34,60,0.9)]"><Plus className="size-4" /> New lead</LinkButton>}
+        </div>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2 max-sm:flex-nowrap">
-        <div className="flex max-w-full shrink-0 overflow-x-auto rounded-lg bg-black/5 p-0.5">
-          {viewTab("board", KanbanSquare, "Kanban")}
-          {viewTab("list", List, "List")}
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none]">
-          {counter("Overdue", data.counters.overdue, "overdue", "bg-red-500 text-white")}
-          {counter("Today", data.counters.today, "today", "bg-gold-600 text-white")}
-          {counter("Nothing planned", data.counters.none, "none", "bg-navy-900 text-white")}
-        </div>
-        {loading && <Loader2 className="size-4 animate-spin text-muted" aria-label="Loading" />}
+      <div className="mb-3">
+        <SmartLeadSearch filters={filters} presets={presets} options={filterOptions} onApply={applyFilters} busy={loading} total={data.total} isSuperAdmin={perms.isSuperAdmin} pinnedView={pinnedView}
+          onSelectAll={perms.canBulk || perms.canEdit ? () => { setSelected(new Set(pageIds)); setForAll(true); } : undefined} />
+      </div>
 
-        {/* Top right: automation rules + quick run on the selection */}
-        {/* Automations act on many leads at once: only for people with Bulk actions (rules live in Settings). */}
-        {perms.canEdit && perms.canBulk && automations.length > 0 && (
-          <div className="ml-auto flex items-center gap-2 max-sm:hidden">
-            {auto && (
-              <div className="relative flex">
-                <button
-                  type="button"
-                  onClick={() => (count ? setDialog({ kind: "automation", id: auto.id }) : setToast({ tone: "error", text: "Tick the leads first, then run the automation." }))}
-                  className="flex h-9 max-w-64 items-center gap-1.5 rounded-l-lg border border-line bg-surface px-3 text-sm shadow-xs hover:bg-canvas"
-                  title={`Run “${auto.name}” on the selected leads`}
-                >
-                  <Play className="size-3.5 shrink-0 text-gold-600" /><span className="truncate">{auto.name}</span>
-                </button>
-                <details className="relative">
-                  <summary className="flex h-9 cursor-pointer list-none items-center rounded-r-lg border border-l-0 border-line bg-surface px-2 shadow-xs hover:bg-canvas [&::-webkit-details-marker]:hidden" aria-label="Choose automation"><ChevronDown className="size-4" /></summary>
-                  <div className="anim-fade absolute right-0 top-11 z-30 w-72 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
-                    {automations.map((a) => (
-                      <button key={a.id} type="button" onClick={(e) => { setAutoId(a.id); e.currentTarget.closest("details")?.removeAttribute("open"); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-canvas">
-                        <Check className={cn("size-4 shrink-0", a.id === autoId ? "text-navy-900" : "invisible")} />{a.name}
-                      </button>
-                    ))}
-                  </div>
-                </details>
-              </div>
-            )}
+      <div className="mb-3 flex flex-wrap items-center gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none]">
+        {/* Views: the screens used most, with the count of the one you're on; the rest under More. */}
+        <div className="flex shrink-0 items-center gap-0.5 rounded-xl border border-white/70 bg-surface/60 p-1 backdrop-blur">
+          {leadViews.map((v) => {
+            const on = v.key === activeView;
+            const cls = cn("flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition", on ? "bg-surface font-semibold text-ink shadow-sm" : "text-muted hover:text-ink");
+            const inner = <>{v.label}{on && <span className="text-xs font-medium tabular-nums text-muted">{data.total.toLocaleString("en-PK")}</span>}</>;
+            return v.apply ? <button key={v.key} type="button" onClick={() => applyFilters(v.apply!)} className={cls}>{inner}</button> : <Link key={v.key} href={v.href!} className={cls}>{inner}</Link>;
+          })}
+          <details className="relative">
+            <summary className={cn("flex cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm [&::-webkit-details-marker]:hidden", moreViews.some((v) => v.key === activeView) ? "bg-surface font-semibold shadow-sm" : "text-muted hover:text-ink")}>
+              {moreViews.find((v) => v.key === activeView)?.label ?? "More"} <ChevronDown className="size-3.5" />
+            </summary>
+            <div className="anim-fade absolute left-0 top-10 z-30 w-56 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
+              {moreViews.map((v) => v.apply
+                ? <button key={v.key} type="button" onClick={(e) => { applyFilters(v.apply!); e.currentTarget.closest("details")?.removeAttribute("open"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-canvas">{v.label}</button>
+                : <Link key={v.key} href={v.href!} className="block rounded-lg px-3 py-2 text-sm hover:bg-canvas">{v.label}</Link>)}
+            </div>
+          </details>
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          {attention("Overdue", data.counters.overdue, "overdue", "bg-red-500", "text-red-600")}
+          {attention("Due today", data.counters.today, "today", "bg-amber-500", "text-amber-700")}
+          {attention("Nothing planned", data.counters.none, "none", "bg-slate-400", "text-ink")}
+          <div className="flex shrink-0 rounded-xl border border-white/70 bg-surface/60 p-0.5 backdrop-blur">
+            {viewTab("board", KanbanSquare, "Kanban")}
+            {viewTab("list", List, "List")}
           </div>
-        )}
+        </div>
       </div>
 
       <div className={cn("transition-opacity", loading && "opacity-60")}>
