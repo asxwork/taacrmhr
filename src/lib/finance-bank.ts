@@ -33,16 +33,20 @@ function csvRows(text: string): string[][] {
   return rows;
 }
 
+/** The rows of a CSV or the first sheet of an Excel file, as plain cell values. */
+export async function readSheetRows(name: string, buf: ArrayBuffer): Promise<unknown[][]> {
+  if (/\.csv$/i.test(name)) return csvRows(new TextDecoder().decode(buf).replace(/^\uFEFF/, ""));
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
+  const ws = wb.worksheets[0]!;
+  const rows: unknown[][] = [];
+  ws.eachRow({ includeEmpty: false }, (r) => rows.push((r.values as ExcelJS.CellValue[]).slice(1).map((v) => (v && typeof v === "object" && !(v instanceof Date) ? ("result" in v ? v.result : "text" in v ? v.text : "richText" in v ? v.richText.map((t) => t.text).join("") : "") : v))));
+  return rows;
+}
+export { toDate as sheetDate, num as sheetNum };
+
 /** Reads the statement's table: finds the header row (date + debit/credit or amount) and returns its lines. */
 export async function readStatement(name: string, buf: ArrayBuffer): Promise<Line[]> {
-  let rows: unknown[][];
-  if (/\.csv$/i.test(name)) rows = csvRows(new TextDecoder().decode(buf));
-  else {
-    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
-    const ws = wb.worksheets[0]!;
-    rows = [];
-    ws.eachRow({ includeEmpty: false }, (r) => rows.push((r.values as ExcelJS.CellValue[]).slice(1).map((v) => (v && typeof v === "object" && !(v instanceof Date) ? ("result" in v ? v.result : "text" in v ? v.text : "richText" in v ? v.richText.map((t) => t.text).join("") : "") : v))));
-  }
+  const rows = await readSheetRows(name, buf);
   const low = (r: unknown[]) => r.map((c) => String(c ?? "").toLowerCase().trim());
   const hi = rows.findIndex((r) => { const l = low(r); return l.some((c) => c.includes("date")) && l.some((c) => /debit|withdraw|credit|deposit|amount|paid out|paid in/.test(c)); });
   if (hi < 0) throw new Error("Could not find the header row (needs a Date column and Debit/Credit or Amount).");

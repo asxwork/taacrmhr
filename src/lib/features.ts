@@ -199,6 +199,7 @@ export const FEATURES = [
   { key: "fin-bills", label: "Monthly bills", group: "Finance", app: "finance", paths: ["/finance/bills"], about: "Rent, utilities and other repeating bills with reminders" },
   { key: "fin-vendors", label: "Supplier bills", group: "Finance", app: "finance", paths: ["/finance/vendors", "/finance/payees"], about: "Suppliers, what is owed and payees" },
   { key: "fin-checks", label: "Checks", group: "Finance", app: "finance", paths: ["/finance/checks"], about: "Cheques given and received, due dates" },
+  { key: "fin-meta-ads", label: "Meta ads reconciliation", group: "Finance", app: "finance", paths: ["/finance/meta-ads"], about: "Meta invoices and campaigns against the bank statement, bank charges split out, entries created" },
   { key: "fin-bank", label: "Bank matching", group: "Finance", app: "finance", paths: ["/finance/bank"], about: "Match the bank statement to entries" },
   { key: "fin-bankrules", label: "Bank matching: suggestions & learned categories", group: "Finance", app: "finance", paths: [], about: "Likely matches to confirm with one click, and categories / payees remembered for similar bank lines" },
   { key: "fin-budgets", label: "Budgets", group: "Finance", app: "finance", paths: ["/finance/budgets"], about: "Monthly limits per category with alerts" },

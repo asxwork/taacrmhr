@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "meta-ads-recon", who: "Finance", title: "Meta ads reconciliation",
+        body: "Finance → Meta ads reconciliation: upload Meta's “Invoice and campaign” report (all 4 ad accounts) and your bank statement. AMS matches each Meta charge to the bank debit, shows what the bank added on top (FX, fees, tax), spend per ad account and per campaign with the true cost, flags anything that doesn't match, downloads to Excel, and creates the Finance entries (Meta Ads + Bank charges & tax) in one click.",
+        href: "/finance/meta-ads", show: m("finance", "create"),
+        check: ["Upload one Meta invoice report and the bank statement → the totals and per-account table show; Create Finance entries → Entries list shows them with tag Meta Ads; running it again says “already entered”."],
+      },
+      {
         id: "lead-bulk-editor", who: "People with Leads bulk actions", title: "Bulk editor for leads",
         body: "Tick leads (or “For all” the whole filter) → Select action → Edit fields: set Source, Source info (replace or add a line), Project, Branch, Area, Interest, Property type, Budget, Campaign, CSR agent or Broker on all of them at once — or clear the field. Each lead's history notes the change.",
         href: "/crm/leads", show: m("crm.leads", "bulk"),

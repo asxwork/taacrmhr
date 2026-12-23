@@ -359,6 +359,7 @@ export const APPS: AppDef[] = [
           { href: "/finance/pnl", label: "Profit & loss", icon: "trending", module: "finance.pnl" },
           { href: "/finance/forecast", label: "Cash forecast", icon: "chart", module: "finance.forecast" },
           { href: "/finance/marketing", label: "Marketing cost per lead", icon: "target", module: "finance.marketing" },
+          { href: "/finance/meta-ads", label: "Meta ads reconciliation", icon: "target", module: "finance", action: "create" },
         ],
       },
       {
