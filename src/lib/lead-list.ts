@@ -45,6 +45,8 @@ export type LeadRow = {
   isBroker?: boolean;
   editable: boolean;
   next: NextActivity | null;
+  contactDays?: number | null;
+  ageDays?: number;
   /** Lead score 0–100 (lib/lead-score.ts) and why. */
   score: number;
   scoreWhy: string[];
@@ -62,10 +64,12 @@ export type LeadRow = {
   modified: string;
 };
 
-export type NextActivity = { subject: string; due: string; late: boolean; owner: string | null };
+export type NextActivity = { subject: string; due: string; late: boolean; owner: string | null; today?: boolean; type?: string | null };
 
 export function nextActivity(a: { subject: string; dueAt: Date | null; owner: { name: string } | null }): NextActivity {
-  return { subject: a.subject, due: format(a.dueAt!, "d MMM yyyy, h:mm a"), late: a.dueAt! < new Date(), owner: a.owner?.name ?? null };
+  const now = new Date();
+  const today = a.dueAt!.toDateString() === now.toDateString() && a.dueAt! >= now;
+  return { subject: a.subject, due: format(a.dueAt!, "d MMM yyyy, h:mm a"), late: a.dueAt! < now, owner: a.owner?.name ?? null, today, type: (a as { type?: string | null }).type ?? null };
 }
 
 export type LeadListData = {
@@ -135,7 +139,7 @@ export async function loadLeadList(user: SessionUser, filters: LeadFilters, view
   const [planned, rates, doneCounts, visits] = await Promise.all([
     db.activity.findMany({
       where: { leadId: { in: ids }, doneAt: null, dueAt: { not: null } },
-      select: { leadId: true, subject: true, dueAt: true, owner: { select: { name: true } } },
+      select: { leadId: true, subject: true, dueAt: true, type: true, owner: { select: { name: true } } },
       orderBy: { dueAt: "asc" },
     }),
     import("./lead-score-data").then((m) => m.sourceRates()),
@@ -187,6 +191,9 @@ export async function loadLeadList(user: SessionUser, filters: LeadFilters, view
       campaign: l.campaign, location: l.location, interest: l.interest, propertyType: l.propertyType,
       createdBy: l.createdBy?.name ?? null,
       lastActivity: l.lastActivityAt ? format(l.lastActivityAt, "d MMM yyyy, h:mm a") : null,
+      // Days since the lead was last contacted (null = never; then days since it came in).
+      contactDays: l.lastActivityAt ? Math.floor((Date.now() - +l.lastActivityAt) / 864e5) : null,
+      ageDays: Math.floor((Date.now() - +l.createdAt) / 864e5),
       modified: format(l.updatedAt, "d MMM yyyy"),
       ...(() => { const r = leadScoreParts({
         kind: statuses.find((s) => s.id === l.statusId)?.kind ?? "open", stageIndex: Math.max(0, openIds.indexOf(l.statusId)), stageCount: openIds.length,

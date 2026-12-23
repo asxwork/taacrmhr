@@ -9,7 +9,7 @@ import { ScrollRow } from "@/components/scroll-row";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { format } from "date-fns";
 import {
-  AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, KanbanSquare,
+  AlertTriangle, Check, CheckSquare, ChevronDown, Clock, ChevronLeft, ChevronRight, ChevronUp, Download, KanbanSquare,
   List, Loader2, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, Settings, Trash2, Upload, X,
   ArrowDown, ArrowUp, ArrowUpDown,
   Mail, ArrowUpRight,
@@ -40,6 +40,8 @@ const HOLD_PROMPT = (name: string) => ({ title: `Why is this going ${name}?`, pl
 const PAGE_SIZE = 50;
 const PAGE_SIZES = [10, 20, 50, 100, 200, 500] as const;
 // A download, not a page: plain <a>, built so the "use Link" lint rule leaves it alone.
+/** "+92 300 5550008" → "+92 300 555 0008" (easier to read out on a call). */
+const spacedPhone = (p: string) => p.replace(/^(\+92 \d{3}) (\d{3})(\d{4})$/, "$1 $2 $3");
 const FULL_BACKUP_HREF = ["/api/export/leads-full", "everything=1"].join("?");
 const ON_HOLD_HINT = "Set by automations when a new lead isn't contacted in time.";
 
@@ -79,6 +81,10 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
   const [menu, setMenu] = useState<Menu>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [autoId, setAutoId] = useState(automations[0]?.id ?? "");
+  // Row height: compact (default) or comfortable, remembered on this device.
+  const [dense, setDense] = useState(true);
+  useEffect(() => { try { setDense(localStorage.getItem("leads:density") !== "comfy"); } catch { /* private mode */ } }, []);
+  const setDensity = (d: boolean) => { setDense(d); try { localStorage.setItem("leads:density", d ? "compact" : "comfy"); } catch { /* private mode */ } };
   const request = useRef(0);
   // Columns (gear button / drag headers): saved per person.
   const [cols, setCols] = useState<string[]>(initialColumns);
@@ -398,6 +404,13 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
           {attention("Overdue", data.counters.overdue, "overdue", "bg-red-500", "text-red-600")}
           {attention("Due today", data.counters.today, "today", "bg-amber-500", "text-amber-700")}
           {attention("Nothing planned", data.counters.none, "none", "bg-slate-400", "text-ink")}
+          {view === "list" && (
+            <div className="flex shrink-0 rounded-xl border border-white/70 bg-surface/60 p-0.5 text-xs backdrop-blur max-md:hidden" role="group" aria-label="Row height">
+              {([[true, "Compact"], [false, "Comfortable"]] as const).map(([d, label]) => (
+                <button key={label} type="button" onClick={() => setDensity(d)} aria-pressed={dense === d} className={cn("h-8 rounded-md px-2.5", dense === d ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-ink")}>{label}</button>
+              ))}
+            </div>
+          )}
           <div className="flex shrink-0 rounded-xl border border-white/70 bg-surface/60 p-0.5 backdrop-blur">
             {viewTab("board", KanbanSquare, "Kanban")}
             {viewTab("list", List, "List")}
@@ -500,7 +513,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
               <div className="relative hidden sm:block">
               <EdgeScroll target={tableBox} />
               <div ref={tableBox} className="thin-scroll no-x-bar overflow-auto">
-                <table className="w-full [&_td]:px-2.5 [&_th]:px-2.5 2xl:[&_td]:px-4 2xl:[&_th]:px-4">
+                <table className={cn("w-full [&_td]:px-2.5 [&_th]:px-2.5 2xl:[&_td]:px-4 2xl:[&_th]:px-4", dense ? "[&_td]:py-2" : "[&_td]:py-3.5")}>
                   <thead className="sticky top-0 z-10 border-b border-line bg-[color-mix(in_srgb,var(--color-canvas)_100%,var(--color-line)_35%)] shadow-[0_1px_0_var(--color-line)] [&_.th]:bg-transparent [&_.th]:text-ink/70">
                     <tr>
                       <th className="th w-14">
@@ -514,7 +527,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                       </th>
                       {cols.map((k, i) => (
                         <th key={k} draggable onDragStart={() => setDragCol(i)} onDragOver={(e) => { e.preventDefault(); }} onDrop={() => { if (dragCol !== null && dragCol !== i) { const a = [...cols]; const [x] = a.splice(dragCol, 1); a.splice(i, 0, x!); void applyCols(a, "me"); } setDragCol(null); }}
-                          className={cn("th cursor-grab select-none whitespace-nowrap", k === "id" && "w-12", dragCol === i && "opacity-50")} title="Drag to move this column">
+                          className={cn("th cursor-grab select-none whitespace-nowrap", k === "id" && "w-12", k === "lead" && "sticky left-0 z-[2] bg-[color-mix(in_srgb,var(--color-canvas)_100%,var(--color-line)_35%)]", dragCol === i && "opacity-50")} title="Drag to move this column">
                           {canSort(k) ? (
                             <button type="button" onClick={() => sortBy(k)} className={cn("group inline-flex items-center gap-1 uppercase hover:text-ink", sort.key === k && "text-ink")}
                               title={`Sort by ${colLabel(k)}`} aria-label={`Sort by ${colLabel(k)}${sort.key === k ? `, ${sortWords(k)[sort.desc ? 0 : 1]} first` : ""}`}>
@@ -524,7 +537,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                           ) : colLabel(k)}
                         </th>
                       ))}
-                      <th className="th text-right">Actions</th>
+                      <th className="th text-right"><span className="sr-only">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
@@ -535,14 +548,14 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                         switch (k) {
                           case "id": return <td key={k} className="td text-xs tabular-nums text-muted">{l.number ?? "—"}{l.reshuffleCount != null && !cols.includes("reshuffle") && <span title={`Reshuffled ${l.reshuffleCount}×`} className="mt-1 block w-fit rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-700">Reshuffled</span>}</td>;
                           case "lead": return (
-                            <td key={k} className="td min-w-[13rem] max-w-72">
+                            <td key={k} className="td sticky left-0 z-[1] min-w-[13rem] max-w-72 bg-surface shadow-[6px_0_10px_-8px_rgba(10,34,60,0.25)] group-hover:bg-[color-mix(in_srgb,var(--color-surface)_97%,var(--color-navy-900))]">
                               <div className="flex items-start gap-2.5">
                                 <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white shadow-sm", l.score >= 60 ? "bg-red-500" : l.score >= 35 ? "bg-amber-500" : "bg-navy-800")} title={`Lead score ${l.score}/100`}>{l.name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase()}</span>
                                 <div className="min-w-0">
                                   <Link href={`/crm/leads/${l.id}`} className="font-semibold text-ink [overflow-wrap:anywhere] hover:text-navy-900 hover:underline">{l.name}</Link>
                                   {l.score >= 35 && <span title={`Lead score ${l.score}/100\n${l.scoreWhy.join("\n")}`} className={cn("ml-1.5 rounded-full px-1.5 py-px align-middle text-[10px] font-bold ring-1 ring-inset", l.score >= 60 ? "bg-red-50 text-red-800 ring-red-200" : "bg-amber-50 text-amber-800 ring-amber-200")}>{scoreLabel(l.score)}</span>}
 {l.isBroker && <span title="Broker / dealer" className="ml-1.5 inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-px align-middle text-[10px] font-bold text-amber-800 ring-1 ring-inset ring-amber-200">✓ Broker</span>}{l.dupIds && <Link href={`/crm/duplicates/review?ids=${[l.id, ...l.dupIds].slice(0, 10).join(",")}`} title={`Same phone as ${l.dupIds.length} other lead(s) — review and merge`} className="ml-1.5 inline-flex shrink-0 rounded-full bg-violet-50 px-1.5 py-px align-middle text-[10px] font-bold text-violet-700 ring-1 ring-inset ring-violet-200 hover:bg-violet-100">Duplicate{l.dupIds.length > 1 ? ` ×${l.dupIds.length + 1}` : ""}</Link>}
-                                  <p className="truncate text-xs font-medium text-ink/60">{[l.source, l.project].filter(Boolean).join(" · ") || "—"}</p>
+                                  <p className="truncate text-xs text-muted">{[l.number && !cols.includes("id") ? `#${l.number}` : null, l.source, l.project, l.created.replace(new RegExp(` ${new Date().getFullYear()}$`), "")].filter(Boolean).join(" · ") || "—"}</p>
                                 </div>
                               </div>
                             </td>
@@ -560,28 +573,44 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                           case "phone": return (
                             <td key={k} className="td whitespace-nowrap text-sm">
                               {l.phone ? (
-                                <a href={l.phoneTel ?? "#"} className="flex items-center gap-1.5 hover:text-navy-900 hover:underline"><Phone className="size-3.5 text-muted" />{l.phone.includes("•") ? l.phone : fmtPhone(l.phone)}</a>
+                                <a href={l.phoneTel ?? "#"} className="flex items-center gap-1.5 hover:text-navy-900 hover:underline"><Phone className="size-3.5 text-muted" />{l.phone.includes("•") ? l.phone : spacedPhone(fmtPhone(l.phone))}</a>
                               ) : <span className="text-muted">—</span>}
                               {l.email && !cols.includes("email") && <a href={l.email.includes("•") ? undefined : `mailto:${l.email}`} className="mt-0.5 flex max-w-52 items-center gap-1.5 truncate text-xs text-muted hover:text-ink"><Mail className="size-3.5 shrink-0" /><span className="truncate">{l.email}</span></a>}
                             </td>
                           );
-                          case "activity": return (
-                            <td key={k} className="td min-w-[11.5rem] max-w-60">
-                              {l.next ? (
-                                <div className={cn("rounded-lg border px-2 py-1", l.next.late ? "border-red-300 bg-red-50" : "border-line bg-canvas")}>
-                                  <p className={cn("whitespace-nowrap text-[11px] font-bold", l.next.late ? "text-red-700" : "text-ink/80")}>{l.next.late ? "Overdue · " : ""}{l.next.due.replace(new RegExp(` ${new Date().getFullYear()},`), ",")}</p>
-                                  <p className="line-clamp-1 text-sm" title={l.next.subject}>{l.next.subject}</p>
-                                  {l.next.owner && <p className="truncate text-[11px] text-muted">for {l.next.owner}</p>}
-                                </div>
-                              ) : <p className="text-xs font-semibold text-amber-800">Nothing planned</p>}
-                              {perms.canAddActivity && <button type="button" onClick={(e) => openMenu("activity", l, e.currentTarget)} className="mt-0.5 whitespace-nowrap text-xs text-muted hover:text-navy-900 hover:underline">+ Add activity</button>}
-                            </td>
-                          );
+                          case "activity": {
+                            // One chip that says what to do, and how long since anyone spoke to the lead.
+                            const due = l.next ? l.next.due.replace(new RegExp(` ${new Date().getFullYear()},`), ",") : "";
+                            const hm = due.split(", ")[1] ?? "";
+                            const chip = l.next
+                              ? l.next.late ? { cls: "bg-red-50 text-red-700 ring-red-200", Icon: Clock, text: `Overdue · ${due.split(",")[0]}` }
+                                : l.next.today ? { cls: "bg-orange-50 text-orange-700 ring-orange-200", Icon: Clock, text: `Today · ${hm}` }
+                                : { cls: "bg-emerald-50 text-emerald-700 ring-emerald-200", Icon: l.next.type === "call" ? Phone : CheckSquare, text: `${l.next.type ? l.next.type[0]!.toUpperCase() + l.next.type.slice(1) : "Task"} · ${due.split(",")[0]}` }
+                              : null;
+                            const ago = l.contactDays == null ? (l.ageDays != null ? `never contacted · ${l.ageDays === 0 ? "today" : `${l.ageDays} day${l.ageDays === 1 ? "" : "s"}`}` : "") : l.contactDays === 0 ? "contacted today" : l.contactDays === 1 ? "contacted yesterday" : `last contact ${l.contactDays} days ago`;
+                            const stale = l.contactDays == null ? (l.ageDays ?? 0) >= 2 : l.contactDays >= 7;
+                            return (
+                              <td key={k} className="td min-w-[11.5rem] max-w-64">
+                                {chip ? (
+                                  <span className={cn("inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold ring-1 ring-inset", chip.cls)} title={`${l.next!.subject}${l.next!.owner ? ` · for ${l.next!.owner}` : ""} · ${l.next!.due}`}>
+                                    <chip.Icon className="size-3.5 shrink-0" /><span className="truncate">{chip.text}</span>
+                                  </span>
+                                ) : perms.canAddActivity && canChange ? (
+                                  <button type="button" onClick={(e) => openMenu("activity", l, e.currentTarget)} className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-dashed border-amber-300 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100"><Plus className="size-3.5" /> Plan a call</button>
+                                ) : <span className="inline-flex rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">Nothing planned</span>}
+                                {ago && <p className={cn("mt-1 whitespace-nowrap text-[11.5px]", stale ? "text-red-600" : "text-muted")}>{ago}</p>}
+                              </td>
+                            );
+                          }
                           case "owner": return <td key={k} className="td whitespace-nowrap">{l.owner ? <span className="flex max-w-40 items-center gap-2 text-sm" title={l.owner}><Avatar name={l.owner} src={l.ownerPhoto} className="size-7 shrink-0 text-[10px]" /><span className="truncate">{l.owner}</span></span> : <span className="text-muted">—</span>}</td>;
                           case "reshuffle": return <td key={k} className="td whitespace-nowrap text-sm">{l.reshuffleCount != null ? <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700">Yes · {l.reshuffleCount}×</span> : <span className="text-muted">No</span>}</td>;
                           case "score": return <td key={k} className="td whitespace-nowrap text-sm tabular-nums" title={l.scoreWhy.join("\n")}>{l.score}<span className="text-muted">/100</span></td>;
                           case "budget": return <td key={k} className="td whitespace-nowrap text-sm tabular-nums">{l.budget ? fmtPKR(l.budget) : <span className="text-muted">—</span>}</td>;
-                          case "sourceInfo": return <td key={k} className="td min-w-40 max-w-64 text-xs text-muted"><span className="line-clamp-3 whitespace-pre-line [overflow-wrap:anywhere]">{l.sourceInfo ?? "—"}</span></td>;
+                          case "sourceInfo": {
+                            // One line (full text on hover); a second, quieter line when there's more.
+                            const parts = (l.sourceInfo ?? "").split(/\n| · /).map((x) => x.trim()).filter(Boolean);
+                            return <td key={k} className="td min-w-40 max-w-72 text-[13px]" title={l.sourceInfo ?? undefined}>{parts.length ? <><span className="block truncate text-ink/75">{parts.slice(0, 2).join(" · ")}</span>{parts.length > 2 && <span className="block truncate text-xs text-muted">{parts.slice(2).join(" · ")}</span>}</> : <span className="text-muted">—</span>}</td>;
+                          }
                           default: {
                             if (k.startsWith("cf_")) return <td key={k} className="td max-w-56 text-sm"><span className="line-clamp-2">{l.custom?.[k.slice(3)] || <span className="text-muted">—</span>}</span></td>;
                             const v = (l as unknown as Record<string, string | null>)[k];
@@ -590,13 +619,14 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                         }
                       };
                       return (
-                        <tr key={l.id} className={cn("group align-middle transition-colors hover:bg-navy-900/[0.025]", (forAll || selected.has(l.id)) && "bg-navy-900/[0.03]")}>
+                        <tr key={l.id} className={cn("group relative align-middle transition-colors hover:bg-navy-900/[0.025]", (forAll || selected.has(l.id)) && "bg-navy-900/[0.04] shadow-[inset_3px_0_0_var(--color-navy-900)]")}>
                           <td className="td">{perms.canEdit && perms.canBulk && l.editable && <input type="checkbox" checked={forAll || selected.has(l.id)} disabled={forAll} onChange={() => {}} onClick={(e) => toggle(l.id, e)} onMouseDown={(e) => e.shiftKey && e.preventDefault()} className="accent-navy-900" aria-label={`Select ${l.name}`} title="Shift + click to select a range" />}</td>
                           {cols.map(cell)}
                           <td className="td w-28 whitespace-nowrap text-right">
-                            <span className="inline-flex items-center gap-0.5 opacity-50 transition group-hover:opacity-100">
-                              {l.phoneTel && <a href={l.phoneTel} className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-sky-50 hover:text-sky-700" title={`Call ${l.name}`} aria-label={`Call ${l.name}`}><Phone className="size-4" /></a>}
-                              {l.phoneWa && <a href={l.phoneWa} target="_blank" rel="noopener noreferrer" className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-emerald-50 hover:text-emerald-600" title="WhatsApp" aria-label={`WhatsApp ${l.name}`}><MessageCircle className="size-4" /></a>}
+                            <span className={cn("inline-flex items-center gap-1 transition group-hover:opacity-100", forAll || selected.has(l.id) ? "opacity-100" : "opacity-0 focus-within:opacity-100")}>
+                              {l.phoneTel && <a href={l.phoneTel} className="flex size-8 items-center justify-center rounded-lg border border-line bg-surface text-muted hover:bg-sky-50 hover:text-sky-700" title={`Call ${l.name}`} aria-label={`Call ${l.name}`}><Phone className="size-4" /></a>}
+                              {l.phoneWa && <a href={l.phoneWa} target="_blank" rel="noopener noreferrer" className="flex size-8 items-center justify-center rounded-lg border border-line bg-surface text-[#128C7E] hover:bg-emerald-50" title="WhatsApp" aria-label={`WhatsApp ${l.name}`}><MessageCircle className="size-4" /></a>}
+                              {perms.canAddActivity && canChange && <button type="button" onClick={(e) => openMenu("activity", l, e.currentTarget)} className="flex size-8 items-center justify-center rounded-lg border border-line bg-surface text-muted hover:text-ink" title="Add activity" aria-label={`Add activity for ${l.name}`}><Plus className="size-4" /></button>}
                               <Link href={`/crm/leads/${l.id}`} className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-ink" title="Open lead" aria-label={`Open ${l.name}`}><ArrowUpRight className="size-4" /></Link>
                             </span>
                           </td>
