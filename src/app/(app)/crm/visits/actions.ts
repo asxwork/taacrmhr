@@ -18,6 +18,10 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
   const forWho = s("for");
   const place = s("place").slice(0, 160), notes = s("notes").slice(0, 2000);
   const done = s("when") !== "later";
+  // A visit done just now: the person saving it must share where they are (their phone's location).
+  const myLat = Number(s("myLat")), myLng = Number(s("myLng")), myAcc = Number(s("myAcc")) || null;
+  const iAmThere = Number.isFinite(myLat) && Number.isFinite(myLng) && myLat !== 0 && Math.abs(myLat) <= 90 && Math.abs(myLng) <= 180;
+  if (done && !iAmThere) return { error: "Tap “Share my location” — everyone on a site visit checks in with their current location." };
   const due = done ? new Date() : s("dueAt") ? new Date(s("dueAt")) : null;
   if (!done && (!due || Number.isNaN(due.getTime()))) return { error: "Pick the date and time of the visit." };
   let leadId: string | null = null, onBehalfOfId: string | null = null;
@@ -47,9 +51,16 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
     const lead = id && scope ? await db.lead.findFirst({ where: { id, ...scope }, select: { id: true } }) : null;
     if (!lead) return { error: "Pick one of your leads." };
     leadId = lead.id; clientName = clientPhone = null;
+  } else if (forWho === "colleague" && !clientName && !clientPhone) {
+    // A colleague's client: their name and number can be left out — the colleague is asked to fill them in.
+    const c = await db.user.findFirst({ where: { id: s("colleagueId"), active: true }, select: { id: true } });
+    if (!c) return { error: "Pick whose client it is." };
+    if (c.id === user.id) return { error: "That's you — pick one of your leads or enter the client's details." };
+    onBehalfOfId = c.id;
+    note = " Their agent has been asked to fill in the client's details.";
   } else if (forWho === "colleague" || forWho === "client") {
-    // Client name and phone are always needed (a new number becomes a lead below).
-    if (!clientName || !clientPhone || (phoneKey(clientPhone) ?? "").length < 7) return { error: "Enter the client's name and phone number." };
+    // Your own client: pick one of your leads, or enter name and phone (a new number becomes a lead below).
+    if (!clientName || !clientPhone || (phoneKey(clientPhone) ?? "").length < 7) return { error: forWho === "colleague" ? "Enter the client's name and phone number, or leave both empty for their agent to fill in." : "Your own client: pick one of your leads, or enter the client's name and phone number." };
     if (forWho === "colleague") {
       const c = await db.user.findFirst({ where: { id: s("colleagueId"), active: true }, select: { id: true } });
       if (!c) return { error: "Pick the colleague you went for." };
@@ -87,6 +98,8 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
     dueAt: due, doneAt: done ? due : null, leadId, onBehalfOfId, clientName, clientPhone, clientEmail, clientNote,
     meetPlace: meetPlace ?? (pinOk ? "Pinned location" : null), meetLat: pinOk ? meetLat : null, meetLng: pinOk ? meetLng : null,
     ownerId: goer.id, createdById: user.id, branchId: goer.branchId,
+    // Done now and I'm the one who went: my location is the visit's check-in.
+    ...(done && iAmThere && goer.id === user.id ? { checkInAt: due, checkInLat: myLat, checkInLng: myLng, checkInAcc: myAcc } : {}),
   } });
   if (leadId && done) await db.lead.update({ where: { id: leadId }, data: { lastActivityAt: new Date() } });
   // Going together: each colleague is asked to confirm (they see it in Site visits and get a notification).
@@ -94,12 +107,13 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
   if (companions.length) {
     const ok = await db.user.findMany({ where: { id: { in: companions }, active: true }, select: { id: true } });
     for (const c of ok) {
-      await db.visitCompanion.create({ data: { activityId: visit.id, userId: c.id, status: c.id === user.id ? "confirmed" : "pending", respondedAt: c.id === user.id ? new Date() : null } });
+      const me = c.id === user.id;
+      await db.visitCompanion.create({ data: { activityId: visit.id, userId: c.id, status: me ? "confirmed" : "pending", respondedAt: me ? new Date() : null, ...(me && done && iAmThere ? { checkInAt: due, checkInLat: myLat, checkInLng: myLng, checkInAcc: myAcc } : {}) } });
       if (c.id !== user.id) await notify(c.id, `${user.name} added you to a site visit — are you going?`, { body: `${who}${place ? ` · ${place}` : ""}${due ? ` · ${due.toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}. Open Site visits to confirm.`, link: "/crm/visits?confirm=1", watch: true });
     }
   }
   if (goer.id !== user.id) await notify(goer.id, `${user.name} booked a site visit for you`, { body: `${who}${place ? ` · ${place}` : ""}${due ? ` · ${due.toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}${meetPlace ? ` · meet at ${meetPlace}` : ""}`, link: "/crm/visits", watch: true });
-  if (onBehalfOfId && onBehalfOfId !== goer.id) await notify(onBehalfOfId, `${user.name} ${done ? "did" : "will do"} a site visit for you`, { body: `${who}${place ? ` · ${place}` : ""}`, link: leadId ? `/crm/leads/${leadId}` : "/crm/visits", watch: true });
+  if (onBehalfOfId && onBehalfOfId !== goer.id) await notify(onBehalfOfId, `${user.name} ${done ? "did" : "will do"} a site visit for your client${!leadId && !clientName ? " — please fill in the client's details" : ""}`, { body: `${who}${place ? ` · ${place}` : ""}`, link: leadId ? `/crm/leads/${leadId}` : `/crm/visits?edit=${visit.id}`, watch: true });
   revalidatePath("/crm/visits");
   return { ok: true, message: `Visit saved${goer.id !== user.id ? ` for ${goer.name} (they've been told)` : ""}.${note}`};
 }
@@ -109,10 +123,18 @@ export async function checkInVisit(activityId: string, lat: number, lng: number,
   const user = await requirePermission("crm.visits", "create");
   if (![lat, lng].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return { error: "Couldn't read your location." };
   const a = await db.activity.findUnique({ where: { id: activityId }, select: { id: true, type: true, ownerId: true, branchId: true, leadId: true, checkInAt: true } });
-  const goingToo = a ? !!(await db.visitCompanion.findFirst({ where: { activityId: a.id, userId: user.id, status: "confirmed" }, select: { id: true } })) : false;
+  const goingToo = a ? !!(await db.visitCompanion.findFirst({ where: { activityId: a.id, userId: user.id, status: { not: "declined" } }, select: { id: true } })) : false;
   if (!a || a.type !== "visit" || !(goingToo || (await scopeMatcher(user, "crm.visits", "create"))(a))) return { error: "You can't check in to this visit." };
-  if (a.checkInAt) return { error: "Already checked in." };
   const now = new Date();
+  // A colleague on the visit (asked or confirmed): their own check-in, which also confirms they went.
+  const comp = await db.visitCompanion.findFirst({ where: { activityId: a.id, userId: user.id, status: { not: "declined" } } });
+  if (comp && a.ownerId !== user.id) {
+    if (comp.checkInAt) return { error: "Already checked in." };
+    await db.visitCompanion.update({ where: { id: comp.id }, data: { status: "confirmed", respondedAt: comp.respondedAt ?? now, checkInAt: now, checkInLat: lat, checkInLng: lng, checkInAcc: acc } });
+    revalidatePath("/crm/visits");
+    return { ok: true, message: "Checked in." };
+  }
+  if (a.checkInAt) return { error: "Already checked in." };
   await db.activity.update({ where: { id: a.id }, data: { checkInAt: now, checkInLat: lat, checkInLng: lng, checkInAcc: acc, doneAt: now } });
   if (a.leadId) await db.lead.update({ where: { id: a.leadId }, data: { lastActivityAt: now } });
   revalidatePath("/crm/visits");
@@ -122,9 +144,9 @@ export async function checkInVisit(activityId: string, lat: number, lng: number,
 /** Who may change a visit: its agent, the person who booked it, or anyone whose access covers it. */
 async function editableVisit(id: string) {
   const user = await requirePermission("crm.visits", "edit").catch(async () => requirePermission("crm.visits", "create"));
-  const a = await db.activity.findUnique({ where: { id }, select: { id: true, type: true, ownerId: true, createdById: true, branchId: true, leadId: true, subject: true } });
+  const a = await db.activity.findUnique({ where: { id }, select: { id: true, type: true, ownerId: true, createdById: true, onBehalfOfId: true, branchId: true, leadId: true, subject: true } });
   if (!a || a.type !== "visit") return { user, a: null };
-  const ok = user.isSuperAdmin || a.ownerId === user.id || a.createdById === user.id || (await scopeMatcher(user, "crm.visits", "edit").catch(() => () => false))(a);
+  const ok = user.isSuperAdmin || a.ownerId === user.id || a.createdById === user.id || a.onBehalfOfId === user.id || (await scopeMatcher(user, "crm.visits", "edit").catch(() => () => false))(a);
   return { user, a: ok ? a : null };
 }
 
@@ -149,8 +171,17 @@ export async function updateVisit(_: FormState, fd: FormData): Promise<FormState
     const m = link.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) ?? link.match(/[?&](?:q|ll|query|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/) ?? link.match(/^(-?\d+\.\d+),\s*(-?\d+\.\d+)$/);
     if (m) { meetLat = Number(m[1]); meetLng = Number(m[2]); }
   }
+  // Client's phone filled in later (e.g. by the agent whose client it is): an existing lead gets the visit.
+  const newPhone = s("clientPhone").slice(0, 30);
+  let linkLead: string | null = null;
+  if (newPhone && !a.leadId) {
+    const key = phoneKey(newPhone);
+    if (!key || key.length < 7) return { error: "Enter a valid phone number." };
+    linkLead = (await db.lead.findFirst({ where: { phoneKey: key }, select: { id: true }, orderBy: { createdAt: "desc" } }))?.id ?? null;
+  }
   await db.activity.update({ where: { id: a.id }, data: {
     ...(due && { dueAt: due }), ownerId,
+    ...(newPhone && !a.leadId ? { clientPhone: newPhone, ...(linkLead ? { leadId: linkLead } : {}) } : {}),
     ...(fd.has("clientName") && !a.leadId && { clientName: client || null }),
     subject: `Site visit${place ? ` · ${place}` : ""}${client || a.subject.includes(" with ") ? ` with ${client || a.subject.replace(/^.* with /, "")}` : ""}`.slice(0, 190),
     meetPlace: s("meetPlace").slice(0, 200) || null, ...(meetLat != null && { meetLat, meetLng }),

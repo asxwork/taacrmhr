@@ -22,7 +22,7 @@ type V = {
   id: string; subject: string; dueAt: Date | null; checkInAt: Date | null; checkInLat: number | null; checkInLng: number | null; checkInAcc: number | null;
   ownerId: string | null; clientName: string | null; clientPhone: string | null; clientEmail: string | null; clientNote: string | null;
   meetPlace: string | null; meetLat: number | null; meetLng: number | null; createdById: string | null; body: string | null; leadId: string | null; archivedAt: Date | null;
-  companions: { userId: string; status: string }[];
+  companions: { userId: string; status: string; checkInAt: Date | null; checkInLat: number | null; checkInLng: number | null }[];
   owner: { name: string; phone: string | null } | null; createdBy: { name: string } | null; onBehalfOf: { id: string; name: string } | null; lead: { id: string; name: string; phone: string | null; project: { name: string } | null } | null;
 };
 
@@ -44,7 +44,7 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
   const today = startOfDay(new Date());
   const canCheckIn = can(user, "crm.visits", "create");
   const select = { id: true, subject: true, dueAt: true, checkInAt: true, checkInLat: true, checkInLng: true, checkInAcc: true, ownerId: true, clientName: true, clientPhone: true, clientEmail: true, clientNote: true, meetPlace: true, meetLat: true, meetLng: true, createdById: true, body: true, leadId: true, archivedAt: true,
-    companions: { select: { userId: true, status: true } },
+    companions: { select: { userId: true, status: true, checkInAt: true, checkInLat: true, checkInLng: true } },
     owner: { select: { name: true, phone: true } }, createdBy: { select: { name: true } }, onBehalfOf: { select: { id: true, name: true } }, lead: { select: { id: true, name: true, phone: true, project: { select: { name: true } } } } } as const;
   const [planned, done] = await Promise.all([
     db.activity.findMany({ where: { AND: [mine], type: "visit", ...(archivedView ? {} : { doneAt: null, dueAt: { lt: addDays(today, 31) } }) }, select, orderBy: { dueAt: archivedView ? "desc" : "asc" }, take: 120 }),
@@ -117,7 +117,7 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
           <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-canvas py-0.5 pl-0.5 pr-2.5"><span className="grid size-5 place-items-center rounded-full bg-navy-900 text-[9px] font-semibold text-white">{initials(v.owner?.name)}</span>{v.owner?.name ?? "—"}</span>
             {v.createdById && v.createdById !== v.ownerId && v.createdBy && <span>booked by {v.createdBy.name}</span>}
-            {v.companions.map((c) => <span key={c.userId} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5", c.status === "confirmed" ? "bg-emerald-50 text-emerald-800" : c.status === "declined" ? "bg-red-50 text-red-700 line-through" : "bg-amber-50 text-amber-800")} title={c.status === "confirmed" ? "Going (confirmed)" : c.status === "declined" ? "Not going" : "Asked — not answered yet"}>+ {nameOf.get(c.userId) ?? "Colleague"}{c.status === "confirmed" ? " ✓" : c.status === "pending" ? " ?" : ""}</span>)}
+            {v.companions.map((c) => <span key={c.userId} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5", c.status === "confirmed" ? "bg-emerald-50 text-emerald-800" : c.status === "declined" ? "bg-red-50 text-red-700 line-through" : "bg-amber-50 text-amber-800")} title={c.status === "confirmed" ? "Going (confirmed)" : c.status === "declined" ? "Not going" : "Asked — not answered yet"}>+ {nameOf.get(c.userId) ?? "Colleague"}{c.status === "confirmed" ? " ✓" : c.status === "pending" ? " ?" : ""}{c.checkInLat != null && c.checkInLng != null ? <a href={map(c.checkInLat, c.checkInLng)} target="_blank" rel="noreferrer" title="Their check-in location" className="ml-0.5"><Crosshair className="inline size-3" /></a> : c.status !== "declined" && kind === "done" ? <span className="ml-0.5 text-[10px] text-red-600">no GPS</span> : null}</span>)}
             {kind === "done" && (v.checkInAt ? <span className="inline-flex items-center gap-1 text-emerald-700"><Crosshair className="size-3" />GPS{v.checkInAcc ? ` ~${Math.round(v.checkInAcc)} m` : ""}</span> : <span>no GPS check-in</span>)}
             {kind === "done" && v.checkInAcc && v.checkInAcc > 200 && <Badge tone="amber">Rough location</Badge>}
           </p>
@@ -127,7 +127,8 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
             <form action={answerVisitCompanion}><input type="hidden" name="activityId" value={v.id} /><input type="hidden" name="answer" value="yes" /><button className={cn(btn, "border-emerald-300 bg-emerald-600 text-white hover:bg-emerald-700")}>I&apos;m going</button></form>
             <form action={answerVisitCompanion}><input type="hidden" name="activityId" value={v.id} /><input type="hidden" name="answer" value="no" /><button className={btn}>Not me</button></form>
           </>}
-          {kind === "plan" && canCheckIn && (v.ownerId === user.id || v.companions.some((c) => c.userId === user.id && c.status === "confirmed")) && <CheckInButton id={v.id} />}
+          {kind === "plan" && canCheckIn && (v.ownerId === user.id || v.companions.some((c) => c.userId === user.id && c.status === "confirmed" && !c.checkInAt)) && <CheckInButton id={v.id} />}
+          {kind === "done" && v.companions.some((c) => c.userId === user.id && c.status !== "declined" && !c.checkInAt) && <CheckInButton id={v.id} label="I was there — check in" />}
           {meetUrl(v) && <a href={meetUrl(v)!} target="_blank" rel="noreferrer" className={btn}><Navigation className="size-3.5" />Directions</a>}
           {kind === "plan" && waLink(v) && <a href={waLink(v)!} target="_blank" rel="noreferrer" className={cn(btn, "border-[#25D366]/40 text-[#128C7E] hover:bg-[#25D366]/10")}><MessageCircle className="size-3.5" />WhatsApp client</a>}
           {kind === "done" && v.checkInLat != null && v.checkInLng != null && <a href={map(v.checkInLat, v.checkInLng)} target="_blank" rel="noreferrer" className={btn}><Crosshair className="size-3.5" />Check-in map</a>}
@@ -218,6 +219,7 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
           <ActionForm action={updateVisit} className="space-y-4">
             <input type="hidden" name="id" value={editing.id} />
             {!editing.leadId && <label className="block text-sm"><span className="mb-1 block font-medium">Client name</span><input name="clientName" defaultValue={editing.clientName ?? ""} className="input" /></label>}
+            {!editing.leadId && <label className="block text-sm"><span className="mb-1 block font-medium">Client phone</span><input name="clientPhone" defaultValue={editing.clientPhone ?? ""} inputMode="tel" className="input" placeholder="0300 1234567" /><span className="mt-1 block text-xs text-muted">If this number is already a lead, the visit goes on it.</span></label>}
             <label className="block text-sm"><span className="mb-1 block font-medium">Project or location</span><input name="place" defaultValue={editing.subject.replace(/^Site visit( · )?/, "").replace(/ with .*$/, "")} className="input" /></label>
             <label className="block text-sm"><span className="mb-1 block font-medium">Date and time</span><input type="datetime-local" name="dueAt" defaultValue={editing.dueAt ? format(editing.dueAt, "yyyy-MM-dd'T'HH:mm") : ""} className="input" /></label>
             <label className="block text-sm"><span className="mb-1 block font-medium">Who does the visit</span><select name="agentId" defaultValue={editing.ownerId ?? ""} className="input">{agentsForEdit.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>

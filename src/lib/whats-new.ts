@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "visits-location-colleague", who: "Agents", title: "Site visits: everyone checks in with location; colleague's client details optional",
+        body: "Logging a visit done just now needs your current location (tap “Share my location”). Colleagues under “Also going” check in from their own phone (“I was there — check in”), and each person's location shows on the visit. Visiting a colleague's client? You can leave the client's name and phone empty — their agent is asked to fill them in. For your own client you still pick one of your leads or enter the details.",
+        href: "/crm/visits", show: m("crm.visits", "create"),
+        check: ["Log a visit “Done just now” without sharing location → AMS asks for it.", "Pick “Whose client: <colleague>”, leave name/phone empty → saves; the colleague gets a notification to fill in the details."],
+      },
+      {
         id: "calls-numbers-tools", who: "Calling supervisors", title: "Calls: country filters, new named batches, best time by country",
         body: "Calls → Numbers: filter by country code or starting digits (+44, +4420, 0300; put a minus in front to leave them out), see counts per country in one click, and tick numbers (or all matching) → “Make a new batch (named)” — unassigned or straight to an agent, ready to call. Every batch report has “Manage numbers”. Reports → “Best time by country” shows, per country code, the hours when people pick up most.",
         href: "/calls/numbers?show=all", show: m("calls", "edit"),

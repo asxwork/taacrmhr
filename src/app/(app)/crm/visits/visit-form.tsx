@@ -30,6 +30,15 @@ export function VisitForm({ leads, colleagues, projects, me }: { leads: Opt[]; c
   const [due, setDue] = useState("");
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [pinMsg, setPinMsg] = useState("");
+  const [here, setHere] = useState<{ lat: number; lng: number; acc: number } | null>(null);
+  const [hereMsg, setHereMsg] = useState("");
+  const shareHere = () => {
+    if (!navigator.geolocation) { setHereMsg("This browser can't share its location. Open AMS on your phone."); return; }
+    setHereMsg("Finding you…");
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setHere({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }); setHereMsg(`Location shared (~${Math.round(p.coords.accuracy)} m).`); },
+      () => setHereMsg("Location blocked — allow location for AMS and try again."), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  };
   const suggestions = useMemo(() => {
     const q = (name || phone).trim().toLowerCase();
     if (!q || picked) return [];
@@ -78,10 +87,11 @@ export function VisitForm({ leads, colleagues, projects, me }: { leads: Opt[]; c
           </div>
         ) : (
           <div className="relative grid gap-3 sm:grid-cols-2">
-            <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">Client name *</span>
-              <input name="clientName" required value={name} onChange={(e) => { setName(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} autoComplete="off" className="input" placeholder="e.g. Ahmed Siddiqui" /></label>
-            <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">Phone *</span>
-              <input name="clientPhone" required value={phone} onChange={(e) => { setPhone(e.target.value); setOpen(true); }} inputMode="tel" autoComplete="off" className="input" placeholder="0300 1234567" /></label>
+            {colleague && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 sm:col-span-2">A colleague&apos;s client: you can leave name and phone empty — their agent is asked to fill them in.</p>}
+            <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">Client name{colleague ? "" : " *"}</span>
+              <input name="clientName" required={!colleague} value={name} onChange={(e) => { setName(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} autoComplete="off" className="input" placeholder="e.g. Ahmed Siddiqui" /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">Phone{colleague ? "" : " *"}</span>
+              <input name="clientPhone" required={!colleague} value={phone} onChange={(e) => { setPhone(e.target.value); setOpen(true); }} inputMode="tel" autoComplete="off" className="input" placeholder="0300 1234567" /></label>
             {open && suggestions.length > 0 && (
               <ul className="absolute left-0 right-0 top-[4.4rem] z-20 overflow-hidden rounded-xl border border-line bg-surface shadow-lg sm:col-span-2">
                 <li className="border-b border-line bg-canvas/60 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">Your leads</li>
@@ -153,7 +163,16 @@ export function VisitForm({ leads, colleagues, projects, me }: { leads: Opt[]; c
           <button type="button" onClick={() => setWhen("later")} className={cn("rounded-full border px-3 py-1.5", when === "later" ? "border-navy-900/50" : "border-line hover:bg-canvas")}>Other time…</button>
         </div>
         {when === "later" && <input type="datetime-local" name="dueAt" required value={due} onChange={(e) => setDue(e.target.value)} className="input mt-3" />}
-        {when === "later" && <p className="mt-1 text-xs text-muted">On the day, open Site visits on your phone and tap “Check in here”.</p>}
+        {when === "later" && <p className="mt-1 text-xs text-muted">On the day, everyone on the visit opens Site visits on their phone and taps “Check in here” (their location is required).</p>}
+        {when === "now" && (
+          <div className="mt-3 rounded-xl border border-line bg-canvas/50 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={shareHere} className={cn("inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium", here ? "bg-emerald-600 text-white" : "bg-navy-900 text-white")}><MapPin className="size-4" /> {here ? "Location shared ✓" : "Share my location *"}</button>
+              <span className="text-xs text-muted">{hereMsg || "Required: everyone on a site visit checks in with their current location. Colleagues under “Also going” check in from their own phone."}</span>
+            </div>
+            {here && <><input type="hidden" name="myLat" value={here.lat} /><input type="hidden" name="myLng" value={here.lng} /><input type="hidden" name="myAcc" value={here.acc} /></>}
+          </div>
+        )}
       </div>
 
       <div className={section}>

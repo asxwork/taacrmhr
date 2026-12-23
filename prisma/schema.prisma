@@ -3555,6 +3555,11 @@ model VisitCompanion {
   /// pending | confirmed | declined
   status      String    @default("pending")
   respondedAt DateTime?
+  /// Each person on the visit checks in with their phone's location.
+  checkInAt   DateTime?
+  checkInLat  Float?
+  checkInLng  Float?
+  checkInAcc  Float?
   createdAt   DateTime  @default(now())
 
   @@index([activityId])
