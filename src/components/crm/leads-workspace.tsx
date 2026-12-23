@@ -264,12 +264,29 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
   ];
   const onlyKeys = Object.keys(filters).filter((k) => !["sort", "all", "q"].includes(k));
   const activeView = onlyKeys.length === 1 && filters.owner === "me" ? "mine" : onlyKeys.length === 1 && filters.group === "converted" ? "converted" : onlyKeys.length === 1 && filters.group === "junk" ? "closed" : "all";
+  const currentView = [...leadViews, ...moreViews].find((v) => v.key === activeView) ?? leadViews[0]!;
+  const viewPicker = (
+    <details className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+      <summary className="flex h-8 cursor-pointer list-none items-center gap-1.5 whitespace-nowrap rounded-lg bg-navy-900/[0.06] px-2.5 text-[13px] font-semibold text-navy-900 hover:bg-navy-900/10 [&::-webkit-details-marker]:hidden">
+        {currentView.label} <ChevronDown className="size-3.5" />
+      </summary>
+      <div className="anim-fade absolute left-0 top-10 z-50 w-60 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
+        {[...leadViews, ...moreViews].map((v) => {
+          const cls = cn("flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-canvas", v.key === activeView && "bg-canvas font-semibold");
+          const inner = <>{v.label}{v.key === activeView && <span className="text-xs tabular-nums text-muted">{data.total.toLocaleString("en-PK")}</span>}</>;
+          return v.apply
+            ? <button key={v.key} type="button" onClick={(e) => { applyFilters(v.apply!); e.currentTarget.closest("details")?.removeAttribute("open"); }} className={cls}>{inner}</button>
+            : <Link key={v.key} href={v.href!} className={cls}>{inner}</Link>;
+        })}
+      </div>
+    </details>
+  );
   const attention = (label: string, n: number, activity: string, dot: string, tone: string) => {
     const on = filters.activity === activity;
     return (
       <button type="button" onClick={() => applyFilters({ ...filters, activity: on ? undefined : activity })} aria-pressed={on}
-        className={cn("flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border py-1.5 pl-2.5 pr-3 text-[13px] transition", on ? "border-navy-900 bg-navy-900 text-white" : "border-white/80 bg-surface/70 text-ink/80 hover:bg-surface")}>
-        <span className={cn("size-2 rounded-full", dot)} />{label}<span className={cn("font-bold tabular-nums", on ? "text-white" : n ? tone : "text-muted")}>{n.toLocaleString("en-PK")}</span>
+        className={cn("flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border pl-2 pr-2.5 text-[12.5px] transition", on ? "border-navy-900 bg-navy-900 text-white" : "border-transparent bg-canvas/70 text-ink/75 hover:bg-canvas")}>
+        <span className={cn("size-1.5 rounded-full", dot)} />{label}<span className={cn("font-bold tabular-nums", on ? "text-white" : n ? tone : "text-muted")}>{n.toLocaleString("en-PK")}</span>
       </button>
     );
   };
@@ -307,13 +324,23 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
 
   return (
     <>
-      {/* Header (design 1): title + count, actions; smart search; views with counts, attention toggles, Kanban / List. */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      {/* Header (design A): one line — title + count, smart search with the view picker (left) and the attention
+          counters (right) inside it, then Kanban / List, Reshuffle, ⋯ and New lead. Stage chips below. */}
+      <div className="mb-3 flex flex-wrap items-center gap-2 lg:flex-nowrap">
         <h1 className="font-display text-[26px] font-semibold tracking-tight sm:text-[28px]">Leads</h1>
         <span className="rounded-full bg-surface/70 px-2.5 py-0.5 text-xs font-medium tabular-nums text-muted ring-1 ring-line">{data.total.toLocaleString("en-PK")}</span>
-        {loading && <Loader2 className="size-4 animate-spin text-muted" aria-label="Loading" />}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {perms.canImport && <LinkButton href={exportHref("/crm/leads", { import: "1" })} scroll={false} variant="secondary" className="max-sm:hidden"><Upload className="size-4" /> Import</LinkButton>}
+        <div className="order-last w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
+          <SmartLeadSearch filters={filters} presets={presets} options={filterOptions} onApply={applyFilters} busy={loading} total={data.total} isSuperAdmin={perms.isSuperAdmin} pinnedView={pinnedView}
+            onSelectAll={perms.canBulk || perms.canEdit ? () => { setSelected(new Set(pageIds)); setForAll(true); } : undefined}
+            leftSlot={viewPicker}
+            rightSlot={<span className="flex items-center gap-1 max-md:hidden">{attention("Overdue", data.counters.overdue, "overdue", "bg-red-500", "text-red-600")}{attention("Today", data.counters.today, "today", "bg-amber-500", "text-amber-700")}{attention("Nothing planned", data.counters.none, "none", "bg-slate-400", "text-ink")}</span>} />
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 rounded-xl border border-white/70 bg-surface/60 p-0.5 backdrop-blur" role="group" aria-label="View">
+            {viewTab("board", KanbanSquare, "Kanban")}
+            {viewTab("list", List, "List")}
+          </div>
+
           {/* Reshuffle: run the chosen automation on the ticked leads · ▾ pick another. */}
           {perms.canEdit && perms.canBulk && automations.length > 0 && <div className="max-sm:hidden">
             {auto && (
@@ -346,6 +373,14 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                 <MoreHorizontal className="size-4" />
               </summary>
               <nav className="anim-fade absolute right-0 top-12 z-30 w-72 divide-y divide-line rounded-xl border border-line bg-surface py-1 text-sm shadow-xl" aria-label="More actions">
+                {view === "list" && (
+                  <div className="flex items-center gap-1 px-4 py-2">
+                    <span className="mr-auto text-xs text-muted">Rows</span>
+                    {([[true, "Compact"], [false, "Comfortable"]] as const).map(([d, label]) => (
+                      <button key={label} type="button" onClick={() => setDensity(d)} aria-pressed={dense === d} className={cn("rounded-md px-2 py-1 text-xs", dense === d ? "bg-navy-900 text-white" : "text-muted hover:bg-canvas")}>{label}</button>
+                    ))}
+                  </div>
+                )}
                 {perms.canExport && (
                   <div className="py-1">
                     <a href={FULL_BACKUP_HREF} className="block px-4 py-2 hover:bg-canvas">Everything (full backup)</a>
@@ -383,48 +418,9 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
           {perms.canCreate && <LinkButton href="/crm/leads/new" prefetch className="shadow-[0_6px_16px_-8px_rgba(10,34,60,0.9)]"><Plus className="size-4" /> New lead</LinkButton>}
         </div>
       </div>
-
-      <div className="mb-3">
-        <SmartLeadSearch filters={filters} presets={presets} options={filterOptions} onApply={applyFilters} busy={loading} total={data.total} isSuperAdmin={perms.isSuperAdmin} pinnedView={pinnedView}
-          onSelectAll={perms.canBulk || perms.canEdit ? () => { setSelected(new Set(pageIds)); setForAll(true); } : undefined} />
-      </div>
-
-      <div className="mb-3 flex flex-wrap items-center gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none]">
-        {/* Views: the screens used most, with the count of the one you're on; the rest under More. */}
-        <div className="flex shrink-0 items-center gap-0.5 rounded-xl border border-white/70 bg-surface/60 p-1 backdrop-blur">
-          {leadViews.map((v) => {
-            const on = v.key === activeView;
-            const cls = cn("flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition", on ? "bg-surface font-semibold text-ink shadow-sm" : "text-muted hover:text-ink");
-            const inner = <>{v.label}{on && <span className="text-xs font-medium tabular-nums text-muted">{data.total.toLocaleString("en-PK")}</span>}</>;
-            return v.apply ? <button key={v.key} type="button" onClick={() => applyFilters(v.apply!)} className={cls}>{inner}</button> : <Link key={v.key} href={v.href!} className={cls}>{inner}</Link>;
-          })}
-          <details className="relative">
-            <summary className={cn("flex cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm [&::-webkit-details-marker]:hidden", moreViews.some((v) => v.key === activeView) ? "bg-surface font-semibold shadow-sm" : "text-muted hover:text-ink")}>
-              {moreViews.find((v) => v.key === activeView)?.label ?? "More"} <ChevronDown className="size-3.5" />
-            </summary>
-            <div className="anim-fade absolute left-0 top-10 z-30 w-56 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
-              {moreViews.map((v) => v.apply
-                ? <button key={v.key} type="button" onClick={(e) => { applyFilters(v.apply!); e.currentTarget.closest("details")?.removeAttribute("open"); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-canvas">{v.label}</button>
-                : <Link key={v.key} href={v.href!} className="block rounded-lg px-3 py-2 text-sm hover:bg-canvas">{v.label}</Link>)}
-            </div>
-          </details>
-        </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {attention("Overdue", data.counters.overdue, "overdue", "bg-red-500", "text-red-600")}
-          {attention("Due today", data.counters.today, "today", "bg-amber-500", "text-amber-700")}
-          {attention("Nothing planned", data.counters.none, "none", "bg-slate-400", "text-ink")}
-          {view === "list" && (
-            <div className="flex shrink-0 rounded-xl border border-white/70 bg-surface/60 p-0.5 text-xs backdrop-blur max-md:hidden" role="group" aria-label="Row height">
-              {([[true, "Compact"], [false, "Comfortable"]] as const).map(([d, label]) => (
-                <button key={label} type="button" onClick={() => setDensity(d)} aria-pressed={dense === d} className={cn("h-8 rounded-md px-2.5", dense === d ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-ink")}>{label}</button>
-              ))}
-            </div>
-          )}
-          <div className="flex shrink-0 rounded-xl border border-white/70 bg-surface/60 p-0.5 backdrop-blur">
-            {viewTab("board", KanbanSquare, "Kanban")}
-            {viewTab("list", List, "List")}
-          </div>
-        </div>
+      {/* Phones: the attention counters under the search. */}
+      <div className="mb-3 flex gap-1.5 overflow-x-auto md:hidden [scrollbar-width:none]">
+        {attention("Overdue", data.counters.overdue, "overdue", "bg-red-500", "text-red-600")}{attention("Today", data.counters.today, "today", "bg-amber-500", "text-amber-700")}{attention("Nothing planned", data.counters.none, "none", "bg-slate-400", "text-ink")}
       </div>
 
       <div className={cn("transition-opacity", loading && "opacity-60")}>

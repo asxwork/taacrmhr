@@ -50,7 +50,7 @@ const money = (n: number) => (n >= 1e7 ? `${+(n / 1e7).toFixed(2)} Cr` : n >= 1e
  * "budget 2-3 cr", "+4420", "-junk"), shows suggestions with how many leads each would give, and keeps every
  * filter as a tag you can change or remove. Saved views, recent searches and the full filter panel sit behind it.
  */
-export function SmartLeadSearch({ filters, presets, options, onApply, busy, total, isSuperAdmin, pinnedView, onSelectAll }: {
+export function SmartLeadSearch({ filters, presets, options, onApply, busy, total, isSuperAdmin, pinnedView, onSelectAll, leftSlot, rightSlot }: {
   filters: LeadFilters;
   presets: FilterPreset[];
   options: Options;
@@ -60,6 +60,9 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
   isSuperAdmin?: boolean;
   pinnedView?: { name: string; query: string } | null;
   onSelectAll?: () => void;
+  /** Shown inside the bar: the view picker (left) and the attention counters (right). */
+  leftSlot?: React.ReactNode;
+  rightSlot?: React.ReactNode;
 }) {
   const router = useRouter();
   const [text, setText] = useState(filters.q ?? "");
@@ -286,6 +289,7 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
     <div ref={box} className="relative min-w-0 flex-1">
       <div className={cn("flex min-h-10 flex-wrap items-center gap-1.5 rounded-xl border bg-surface py-1 pl-2.5 pr-1.5 shadow-xs transition-colors", open ? "border-navy-700 ring-2 ring-navy-700/10" : "border-line")}
         onClick={() => input.current?.focus()}>
+        {leftSlot}
         <Search className="size-4 shrink-0 text-muted" />
         {chips.map((c) => (
           <span key={c.id} className={cn("inline-flex max-w-full items-center gap-1 rounded-full py-0.5 pl-2.5 pr-1 text-xs font-medium", c.neg ? "bg-red-50 text-red-800 ring-1 ring-red-200" : "bg-navy-900 text-white")}>
@@ -307,22 +311,23 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
             else if (e.key === "Escape") { if (text) { setText(""); apply(base); } setOpen(false); input.current?.blur(); }
             else if (e.key === "Backspace" && !text && chips.length) { const last = chips[chips.length - 1]!; apply(last.remove(filters)); }
           }}
-          placeholder={chips.length ? "Add more…" : "Search or type: haya new request dha, not contacted 7 days, budget 2-3 cr, +4420, -junk"}
+          placeholder={chips.length ? "Add more…" : "Search or type: haya new request, budget 2-3 cr, -junk"}
           aria-label="Search leads"
           className="palette-input h-8 min-w-[8rem] flex-1 bg-transparent text-sm outline-none placeholder:text-muted/70"
         />
         {busy && <Loader2 className="size-4 shrink-0 animate-spin text-muted" />}
+        {rightSlot && <span onClick={(e) => e.stopPropagation()} className="contents">{rightSlot}</span>}
         {(text || activeCount > 0) && <button type="button" onClick={(e) => { e.stopPropagation(); setText(""); apply({}); }} className="rounded-md p-1 text-muted hover:bg-canvas hover:text-ink" aria-label="Clear all" title="Clear all"><X className="size-4" /></button>}
         <button type="button" onClick={(e) => { e.stopPropagation(); setPanel(true); setOpen(false); }} className="rounded-md p-1.5 text-muted hover:bg-canvas hover:text-ink" aria-label="All filters" title="All filters"><SlidersHorizontal className="size-4" /></button>
       </div>
 
       {/* Result line: count, save, select all. */}
-      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted">
+      {(activeCount > 0 || !!filters.q) && <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted">
         <span className="tabular-nums"><b className="font-semibold text-ink">{total.toLocaleString("en-PK")}</b> lead{total === 1 ? "" : "s"}{pinnedView && !filters.all && filterQuery(base) === filterQuery(parseQs(pinnedView.query)) && <> · standard view <b className="font-medium text-ink/80">{pinnedView.name}</b></>}</span>
         {activeCount > 0 && <button type="button" onClick={() => { setSaving(saving ? null : "form"); setOpen(false); }} className="inline-flex items-center gap-1 hover:text-ink"><Star className="size-3" /> Save as view</button>}
         {onSelectAll && total > 0 && <button type="button" onClick={onSelectAll} className="hover:text-ink">Select all {total.toLocaleString("en-PK")}</button>}
         {activeCount > 0 && <button type="button" onClick={() => { setText(""); apply({}); }} className="hover:text-ink">Clear all</button>}
-      </div>
+      </div>}
 
       {open && !panel && suggestions.length > 0 && (
         <div className="anim-fade absolute left-0 top-12 z-40 max-h-[70vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 shadow-[0_24px_60px_-20px_rgba(15,26,42,0.35)] sm:min-w-[26rem]">
