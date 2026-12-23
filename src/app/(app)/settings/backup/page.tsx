@@ -4,7 +4,7 @@ import { format, formatDistanceToNowStrict } from "date-fns";
 import { CheckCircle2, CloudUpload, XCircle } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { BACKUP_GROUPS, backupConfig, backupKey, driveFromServer, googleKeysOnServer, keyId, lastRestoreTest, redirectUri } from "@/lib/backup";
+import { BACKUP_GROUPS, backupConfig, backupKey, driveFromServer, googleKeysOnServer, keyId, lastRestoreTest, redirectUri, shrinkage } from "@/lib/backup";
 import { localSnapshots } from "@/lib/file-safety";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Button, Card, EmptyState, Field, PageHeader } from "@/components/ui";
@@ -248,6 +248,17 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
                 <span className="text-xs text-muted">{r.trigger === "manual" ? "by hand" : "daily"} · {formatDistanceToNowStrict(r.startedAt, { addSuffix: true })}</span>
                 <span className="flex-1" />
                 {r.status === "ok" && <span className="text-xs text-muted">{mb(r.sizeBytes)}</span>}
+                {(() => {
+                  // Rows compared with the backup before it: a drop in leads, payslips, punches… is shown in red.
+                  const i = runs.indexOf(r); const prev = runs.slice(i + 1).find((x) => x.status === "ok" && x.counts);
+                  if (r.status !== "ok" || !r.counts) return null;
+                  const now = JSON.parse(r.counts) as Record<string, number>;
+                  const drops = prev?.counts ? shrinkage(JSON.parse(prev.counts) as Record<string, number>, now) : [];
+                  const total = Object.values(now).reduce((t, n) => t + n, 0);
+                  return <details className="w-full text-xs"><summary className={drops.length ? "cursor-pointer font-medium text-red-700" : "cursor-pointer text-muted"}>{drops.length ? `⚠ Rows dropped since the backup before: ${drops.map((d) => `${d.label} −${d.lost.toLocaleString()}`).join(", ")}` : `${total.toLocaleString()} rows · nothing important dropped`}</summary>
+                    <div className="mt-1 grid grid-cols-2 gap-x-6 gap-y-0.5 rounded-lg bg-canvas/60 p-2 sm:grid-cols-4">{Object.entries(now).filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]).slice(0, 40).map(([m, n]) => { const p = prev?.counts ? (JSON.parse(prev.counts) as Record<string, number>)[m] ?? 0 : null; const d = p == null ? 0 : n - p; return <span key={m} className="flex justify-between gap-2"><span className="truncate text-muted">{m}</span><span className={d < 0 ? "tabular-nums text-red-700" : "tabular-nums"}>{n.toLocaleString()}{d ? ` (${d > 0 ? "+" : ""}${d})` : ""}</span></span>; })}</div>
+                  </details>;
+                })()}
                 {r.status === "ok" && r.fileName?.startsWith("folder:") && <span className="flex flex-wrap gap-1">{r.fileName.slice(7).split(",").map((k) => <span key={k} className="rounded bg-canvas px-1.5 py-0.5 text-[11px] text-muted">{BACKUP_GROUPS.find((g) => g.key === k)?.label ?? "Files"}</span>)}</span>}
                 {r.status === "ok" && r.driveFileId && <a href={r.fileName?.startsWith("folder:") ? `https://drive.google.com/drive/folders/${r.driveFileId}` : `https://drive.google.com/file/d/${r.driveFileId}/view`} target="_blank" rel="noreferrer" className="text-xs font-medium text-navy-900 hover:underline">Open in Drive</a>}
                 {r.error && <span className="w-full text-xs text-red-600">{r.error}</span>}

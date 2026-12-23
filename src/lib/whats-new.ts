@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "backup-shrink-alarm", who: "Super Admin", title: "Backups: alarm when data disappears",
+        body: "Each backup now records how many rows every table has. If leads, deals, call numbers, employees, punches, payslips, finance entries or users drop sharply since the backup before, Super Admins get a notification and an email at once, with how to bring them back. Settings → Backup shows each backup's row counts and what changed.",
+        href: "/settings/backup", show: sa,
+        check: ["Settings → Backup → Back up now; the new row shows “… rows · nothing important dropped”, and opening it lists every table's count."],
+      },
+      {
         id: "visits-location-colleague", who: "Agents", title: "Site visits: everyone checks in with location; colleague's client details optional",
         body: "Logging a visit done just now needs your current location (tap “Share my location”). Colleagues under “Also going” check in from their own phone (“I was there — check in”), and each person's location shows on the visit. Visiting a colleague's client? You can leave the client's name and phone empty — their agent is asked to fill them in. For your own client you still pick one of your leads or enter the details.",
         href: "/crm/visits", show: m("crm.visits", "create"),

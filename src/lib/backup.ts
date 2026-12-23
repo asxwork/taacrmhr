@@ -483,7 +483,10 @@ export async function runBackup(trigger: "auto" | "manual") {
     const up = { id: folderId };
     const dbFile = `folder:${names.join(",")}`;
     await prune(token, root, c.keepDays ?? 30);
-    await db.backupRun.update({ where: { id: run.id }, data: { status: "ok", fileName: dbFile, sizeBytes: size, driveFileId: up.id, finishedAt: new Date() } });
+    // Shrink alarm: compare with the previous good backup before saving this one's counts.
+    const prev = await db.backupRun.findFirst({ where: { status: "ok", counts: { not: null }, id: { not: run.id } }, orderBy: { startedAt: "desc" }, select: { counts: true, startedAt: true } });
+    await db.backupRun.update({ where: { id: run.id }, data: { status: "ok", fileName: dbFile, sizeBytes: size, driveFileId: up.id, finishedAt: new Date(), counts: JSON.stringify(manifest.counts) } });
+    if (prev?.counts) await shrinkAlarm(JSON.parse(prev.counts) as Record<string, number>, manifest.counts, prev.startedAt).catch(() => {});
     await (await import("./heartbeat")).beat("backup");
     await safety.pingDeadman(true);
     return { ok: true };
@@ -499,6 +502,30 @@ export async function runBackup(trigger: "auto" | "manual") {
     return { error: (e as Error).message };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+// Tables whose rows should only grow (or barely shrink). A big drop between two backups means a mass delete or damage.
+const WATCH: Record<string, string> = {
+  Lead: "Leads", Deal: "Deals", Contact: "Contacts", Activity: "Activities & notes", Unit: "Listings", Project: "Projects",
+  CallTarget: "Call numbers", CallLog: "Call history", Employee: "Employees", AttendancePunch: "Attendance punches", AttendanceDay: "Attendance days",
+  Payslip: "Payslips", SalaryProfile: "Salary profiles", LeaveRequest: "Leave requests", FinEntry: "Finance entries", User: "Users", AuditLog: "Change history",
+};
+/** Rows lost between two backups for the watched tables (≥ 5% and ≥ 20 rows, or every row of a table). */
+export function shrinkage(before: Record<string, number>, after: Record<string, number>) {
+  return Object.entries(WATCH).flatMap(([m, label]) => {
+    const a = before[m] ?? 0, b = after[m] ?? 0, lost = a - b;
+    return a > 0 && lost > 0 && ((lost >= 20 && lost / a >= 0.05) || (b === 0 && a >= 5)) ? [{ model: m, label, before: a, after: b, lost }] : [];
+  });
+}
+async function shrinkAlarm(before: Record<string, number>, after: Record<string, number>, since: Date) {
+  const drops = shrinkage(before, after);
+  if (!drops.length) return;
+  const { notify } = await import("./notify");
+  const when = since.toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  const body = `Since the backup of ${when}:\n${drops.map((d) => `• ${d.label}: ${d.before.toLocaleString()} → ${d.after.toLocaleString()} (−${d.lost.toLocaleString()})`).join("\n")}\n\nIf this wasn't on purpose, open Settings → Backup → the earlier backup → “Restore missing records”. Settings → Recycle bin also has recently deleted records.`;
+  for (const a of await db.user.findMany({ where: { isSuperAdmin: true, active: true }, select: { id: true } })) {
+    await notify(a.id, `⚠️ Data dropped since the last backup: ${drops.map((d) => d.label).join(", ")}`, { body, link: "/settings/backup", email: true }).catch(() => {});
   }
 }
 
