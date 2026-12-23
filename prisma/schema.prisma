@@ -324,6 +324,7 @@ model Lead {
   @@index([email])
   @@index([bitrixId])
   @@index([ownerId, lastActivityAt])
+  @@index([lastActivityAt])
 }
 
 model Company {
@@ -1253,6 +1254,7 @@ model CallLog {
   @@index([agentId, startedAt])
   @@index([campaignId])
   @@index([pbxCallId])
+  @@index([startedAt])
 }
 
 /**

@@ -61,9 +61,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
 
   // "What's new": the newest release this person hasn't seen (once), and menu dots for things changed this week.
-  const [whatsNew, fresh] = user.viewAs ? [null, [] as string[]] : await Promise.all([unseenRelease(user, off).catch(() => null), freshPaths(user, off).catch(() => [] as string[])]);
+  // Run side by side (each was its own wait on the database before).
+  const [[whatsNew, fresh], popupPosts, terms] = await Promise.all([
+    user.viewAs ? Promise.resolve([null, [] as string[]] as const) : Promise.all([unseenRelease(user, off).catch(() => null), freshPaths(user, off).catch(() => [] as string[])]),
+    popupPostsFor(user, off),
+    off.has("hr-terms") ? Promise.resolve(null) : termsSettings(),
+  ]);
   // "We just posted" pop-ups: live posts this person hasn't acted on (Later = asked again after 4 hours).
-  const popupPosts = user.viewAs || off.has("app-marketing") || off.has("mkt-posts") ? [] : await (async () => {
+  void 0;
+  async function popupPostsFor(user: Awaited<ReturnType<typeof requireUser>>, off: Set<string>) { return user.viewAs || off.has("app-marketing") || off.has("mkt-posts") ? [] : await (async () => {
     const live = await memo("mktPosts:live", 30_000, () => db.mktPost.findMany({ where: { until: { gt: new Date() } }, orderBy: { createdAt: "asc" }, take: 5 }));
     const mine = live.filter((p) => p.createdById !== user.id);
     if (!mine.length) return [];
@@ -72,7 +78,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const due = mine.filter((p) => { const a = acks.find((x) => x.postId === p.id); return !a || (!a.doneAt && !a.openedAt && (!a.laterAt || +a.laterAt < later)); });
     const names = due.length ? await db.user.findMany({ where: { id: { in: due.map((p) => p.createdById).filter((x): x is string => !!x) } }, select: { id: true, name: true } }) : [];
     return due.map((p) => ({ id: p.id, url: p.url, title: p.title, note: p.note, image: p.image ? fileUrl(p.image, 800) : null, platform: p.platform, by: names.find((n) => n.id === p.createdById)?.name ?? null }));
-  })().catch(() => []);
+  })().catch(() => []); }
   const collapsed = jar.get("sidebar")?.value === "collapsed";
   const myPhoto = me?.photo ?? null;
   const last = apps.find((a) => a.key === jar.get("app")?.value);
@@ -88,7 +94,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Password given from a format (Settings → Users): choose your own first.
   if (!needs2fa && !user.viewAs && user.mustChangePassword && (h.get("x-pathname") ?? "") !== "/me") redirect("/me?password=change");
   // Company terms (HR → Settings → Terms on first login): accepted once per version, before anything else.
-  if (!needs2fa && !user.mustChangePassword && !off.has("hr-terms") && needsTerms(user, await termsSettings())) redirect("/accept-terms");
+  if (!needs2fa && !user.mustChangePassword && terms && needsTerms(user, terms)) redirect("/accept-terms");
   // Section tabs (CRM: Leads / Deals / Calls / Contacts / Inventory / Reports), filtered by permission and features.
   const tabAllowed = (t: SectionTab) => (!t.module || can(user, t.module, t.action ?? "view")) && (!t.superAdmin || user.isSuperAdmin) && (!t.callSupervisor || isCallSupervisor(user)) && !featureForPath(t.href, off);
   // Every page with where it lives (App › Section › Sub-menu), for search and the back links. The same name in two
