@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "calls-numbers-tools", who: "Calling supervisors", title: "Calls: country filters, new named batches, best time by country",
+        body: "Calls → Numbers: filter by country code or starting digits (+44, +4420, 0300; put a minus in front to leave them out), see counts per country in one click, and tick numbers (or all matching) → “Make a new batch (named)” — unassigned or straight to an agent, ready to call. Every batch report has “Manage numbers”. Reports → “Best time by country” shows, per country code, the hours when people pick up most.",
+        href: "/calls/numbers?show=all", show: m("calls", "edit"),
+        check: ["Numbers → type +971 in the code box → only UAE numbers; tick 3 → Make a new batch “Test” → it appears in the campaign's batches, unassigned.", "Reports → Best time by country → a row per country with hours coloured by pick-up rate."],
+      },
+      {
         id: "projects-approve-role", who: "Projects Manager · Super Admin", title: "Projects Managers edit projects without waiting",
         body: "Project edits by a Super Admin or anyone whose role has Projects → Approve (the Projects Manager role has it) go live straight away, and they can approve other people's pending edits. Everyone else's edits still wait for approval. Every change stays in the project's history. Give Approve to more roles in Settings → Roles & Permissions → Projects & Blocks.",
         href: "/settings/roles", show: sa,

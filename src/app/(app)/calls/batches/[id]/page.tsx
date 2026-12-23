@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { notFound, redirect } from "next/navigation";
 import { format } from "date-fns";
-import { ArrowLeft, Download, MessageCircle, Plus } from "lucide-react";
+import { ArrowLeft, Download, ListChecks, MessageCircle, Plus } from "lucide-react";
 import { requirePermission } from "@/lib/permissions";
 import { isCallSupervisor, outcome } from "@/lib/calls";
 import { batchReport, batchReportText, rootBatch, type RoundStats } from "@/lib/call-batch-report";
@@ -58,6 +58,7 @@ export default async function BatchReportPage({ params }: { params: Promise<{ id
           <CopyReport target="report-snap" text={text} fileName={`Batch report ${r.batch.name}`} />
           <CopyLink url={text} label="Copy text" />
           <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-sm font-medium text-white hover:bg-[#1ebe5b]"><MessageCircle className="size-4" /> WhatsApp</a>
+          {sup && <Link href={`/calls/numbers?batch=${root.id}`} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><ListChecks className="size-4" /> Manage numbers</Link>}
           <a href={`/api/export/calls?batch=${root.id}&all=1`} download className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><Download className="size-4" /> Excel</a>
         </>} />
 

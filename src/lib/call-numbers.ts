@@ -4,8 +4,32 @@ import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { phoneKey } from "./crm-shared";
 
-export type NumberFilters = { campaign?: string; batch?: string; agent?: string; status?: string; outcome?: string; round?: string; q?: string };
-export const FILTER_KEYS = ["campaign", "batch", "agent", "status", "outcome", "round", "q"] as const;
+export type NumberFilters = { campaign?: string; batch?: string; agent?: string; status?: string; outcome?: string; round?: string; q?: string; pfx?: string };
+export const FILTER_KEYS = ["campaign", "batch", "agent", "status", "outcome", "round", "q", "pfx"] as const;
+
+// Country codes, longest first when matching. Pakistani numbers are stored as 03…/021… (no +92).
+const CODES: Record<string, string> = {
+  "1": "USA / Canada", "7": "Russia / Kazakhstan", "20": "Egypt", "27": "South Africa", "30": "Greece", "31": "Netherlands", "32": "Belgium", "33": "France", "34": "Spain", "39": "Italy", "41": "Switzerland", "43": "Austria", "44": "UK", "45": "Denmark", "46": "Sweden", "47": "Norway", "48": "Poland", "49": "Germany",
+  "60": "Malaysia", "61": "Australia", "62": "Indonesia", "63": "Philippines", "64": "New Zealand", "65": "Singapore", "66": "Thailand", "81": "Japan", "82": "South Korea", "86": "China", "90": "Turkey", "91": "India", "92": "Pakistan", "93": "Afghanistan", "94": "Sri Lanka", "98": "Iran",
+  "212": "Morocco", "234": "Nigeria", "254": "Kenya", "353": "Ireland", "880": "Bangladesh", "960": "Maldives", "961": "Lebanon", "962": "Jordan", "963": "Syria", "964": "Iraq", "965": "Kuwait", "966": "Saudi Arabia", "967": "Yemen", "968": "Oman", "970": "Palestine", "971": "UAE", "972": "Israel", "973": "Bahrain", "974": "Qatar", "977": "Nepal",
+};
+/** “+971 UAE” for a stored number key (03… is Pakistan). */
+export function countryOf(key: string): { code: string; name: string } {
+  let d = key.replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  else if (d.startsWith("0")) return { code: "92", name: "Pakistan" };
+  for (const len of [3, 2, 1]) { const c = d.slice(0, len); if (CODES[c]) return { code: c, name: CODES[c] }; }
+  return { code: d.slice(0, 3) || "?", name: "Other" };
+}
+/** “+4420, +971, 0300” → stored-key starts. +92… and 0… are Pakistan (stored 0…). */
+export function prefixStarts(p: string): string[] {
+  let d = p.replace(/\D/g, "");
+  if (!d) return [];
+  if (/^\s*00/.test(p)) d = d.replace(/^00/, "");
+  if (d.startsWith("92")) return ["0" + d.slice(2), "92" + d.slice(2), "0092" + d.slice(2)];
+  if (d.startsWith("0")) return [d];
+  return [d, "00" + d];
+}
 
 export function numbersWhere(f: NumberFilters): Prisma.CallTargetWhereInput {
   const and: Prisma.CallTargetWhereInput[] = [];
@@ -16,6 +40,15 @@ export function numbersWhere(f: NumberFilters): Prisma.CallTargetWhereInput {
   if (f.status) and.push({ status: f.status });
   if (f.outcome === "none") and.push({ outcome: null }); else if (f.outcome) and.push({ outcome: f.outcome });
   if (f.round === "1" || f.round === "2") and.push({ round: Number(f.round) });
+  // Country code / starting digits: “+44, +971” any of; “-+92” = not those.
+  if (f.pfx) {
+    const parts = f.pfx.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
+    const inc = parts.filter((x) => !x.startsWith("-")).flatMap(prefixStarts), exc = parts.filter((x) => x.startsWith("-")).flatMap((x) => prefixStarts(x.slice(1)));
+    // Pakistan "0…" must not catch "00…" international numbers.
+    const cond = (st: string): Prisma.CallTargetWhereInput => (st === "0" ? { AND: [{ phoneKey: { startsWith: "0" } }, { NOT: { phoneKey: { startsWith: "00" } } }] } : { phoneKey: { startsWith: st } });
+    if (inc.length) and.push({ OR: inc.map(cond) });
+    for (const st of exc) and.push({ NOT: cond(st) });
+  }
   const q = f.q?.trim();
   if (q) {
     const digits = q.replace(/\D/g, "");
@@ -62,6 +95,21 @@ export async function applyToNumbers(op: string, value: string, sel: { ids?: str
     const ids = rows.filter((r) => r.campaignId !== c.id && !there.has(r.phoneKey)).map((r) => r.id);
     n = (await db.callTarget.updateMany({ where: { id: { in: ids } }, data: { campaignId: c.id, batchId: null, assigneeId: null, status: "new", outcome: null, attempts: 0, callbackAt: null, round: 1 } })).count;
     msg = `moved to ${c.name} (unassigned, ready to call)${rows.length - ids.length ? ` · ${rows.length - ids.length} were already in it` : ""}`;
+  } else if (op === "new_batch") {
+    // A new named batch from these numbers (per campaign), unassigned or straight to an agent; ready to call again.
+    const [rawName, agentId] = value.split("|");
+    const name = (rawName ?? "").trim().slice(0, 120);
+    if (!name) return { error: "Type a name for the new batch." };
+    const agent = agentId ? await db.user.findFirst({ where: { id: agentId, active: true }, select: { id: true } }) : null;
+    const rows = await db.callTarget.findMany({ where: { AND: [where, { status: { not: "dnc" } }] }, select: { id: true, campaignId: true } });
+    const byCamp = new Map<string, string[]>();
+    for (const t of rows) byCamp.set(t.campaignId, [...(byCamp.get(t.campaignId) ?? []), t.id]);
+    const camps = new Map((await db.callCampaign.findMany({ where: { id: { in: [...byCamp.keys()] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+    for (const [cid, ids] of byCamp) {
+      const b = await db.callBatch.create({ data: { campaignId: cid, name: byCamp.size > 1 ? `${name} · ${camps.get(cid) ?? ""}` : name, assigneeId: agent?.id ?? null, givenById: agent ? by.id : null } });
+      for (let i = 0; i < ids.length; i += 1000) n += (await db.callTarget.updateMany({ where: { id: { in: ids.slice(i, i + 1000) } }, data: { batchId: b.id, assigneeId: agent?.id ?? null, status: "new", outcome: null, attempts: 0, callbackAt: null, round: 1, ...(agent ? { givenById: by.id, givenAt: new Date() } : { givenById: null, givenAt: null }) } })).count;
+    }
+    msg = `put in the new batch “${name}”${byCamp.size > 1 ? ` (${byCamp.size} batches, one per campaign)` : ""}${agent ? "" : ", unassigned"}, ready to call`;
   } else return { error: "Choose what to do." };
   return { n, message: `${n.toLocaleString()} number(s) ${msg}.` };
 }

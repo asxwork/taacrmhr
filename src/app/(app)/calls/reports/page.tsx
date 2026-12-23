@@ -52,6 +52,7 @@ export default async function CallReports({ searchParams }: { searchParams: Prom
     <>
       <PageHeader title="Call Reports" actions={
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          {(viewer.isSuperAdmin || supervisor) && <Link href="/calls/reports/best-time" className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas">Best time by country</Link>}
           <AutoFilterForm className="flex min-w-0 flex-1 gap-2">
             <input type="hidden" name="tab" value={tab} />
             <input type="date" name="from" defaultValue={range.from} className="input h-9 min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="From" />

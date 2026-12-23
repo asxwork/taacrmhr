@@ -726,7 +726,8 @@ export async function numbersAction(_: FormState, fd: FormData): Promise<FormSta
   if (all && ["delete", "dnc"].includes(str(fd, "op")) && str(fd, "sure").trim().toUpperCase() !== "DELETE") return { error: "Type DELETE in the box to remove or DNC every matching number." };
   if (all || ids.length >= 5) await (await import("@/lib/data-safety")).safetySnapshot("calls", `numbers ${str(fd, "op")}`);
   const filters = all ? pickFilters(Object.fromEntries([...fd.entries()].filter(([k]) => k.startsWith("f_")).map(([k, v]) => [k.slice(2), String(v)]))) : undefined;
-  const r = await applyToNumbers(str(fd, "op"), str(fd, "value"), all ? { filters } : { ids }, { id: user.id, name: user.name });
+  const value = str(fd, "op") === "new_batch" ? (all ? `${str(fd, "batchName")}|${str(fd, "value")}` : `${str(fd, "value")}|${str(fd, "value2")}`) : str(fd, "value");
+  const r = await applyToNumbers(str(fd, "op"), value, all ? { filters } : { ids }, { id: user.id, name: user.name });
   if ("error" in r) return { error: r.error };
   await audit(user.id, "update", "callTarget", null, `Numbers: ${str(fd, "op")} on ${r.n} number(s)${all ? " (all matching a filter)" : ""}`);
   refresh(); revalidatePath("/calls/numbers"); revalidatePath("/calls/campaigns/[id]", "page");

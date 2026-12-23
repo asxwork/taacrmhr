@@ -5,7 +5,7 @@ import { Download } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/permissions";
 import { dialerOutcomes, isCallSupervisor, outcome } from "@/lib/calls";
-import { FILTER_KEYS, numbersWhere, pickFilters } from "@/lib/call-numbers";
+import { FILTER_KEYS, countryOf, numbersWhere, pickFilters } from "@/lib/call-numbers";
 import { fmtPhone } from "@/lib/crm-shared";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { BulkAll, BulkBar, BulkTick } from "@/components/calls/bulk-bar";
@@ -33,6 +33,10 @@ export default async function NumbersPage({ searchParams }: { searchParams: Prom
     db.callTarget.findMany({ where, orderBy: [{ lastCalledAt: { sort: "desc", nulls: "last" } }, { createdAt: "asc" }], take: 200, select: { id: true, name: true, phone: true, status: true, outcome: true, attempts: true, lastCalledAt: true, round: true, assigneeId: true, campaign: { select: { name: true } }, batch: { select: { name: true } } } }),
   ]);
   const names = new Map(agents.map((a) => [a.id, a.name]));
+  // Numbers by country code (of what's filtered, ignoring the country filter itself), for the quick chips.
+  const { pfx: _pfx, ...noPfx } = f; void _pfx;
+  const countries = Object.keys(noPfx).length || sp.show === "all" ? [...(await db.callTarget.findMany({ where: numbersWhere(noPfx), select: { phoneKey: true }, take: 100_000 })).reduce((m, t) => { const c = countryOf(t.phoneKey); const k = `${c.code}|${c.name}`; m.set(k, (m.get(k) ?? 0) + 1); return m; }, new Map<string, number>())].sort((a, b) => b[1] - a[1]).slice(0, 12) : [];
+  const withPfx = (code: string | null) => { const q = new URLSearchParams(Object.entries(noPfx) as [string, string][]); if (code) q.set("pfx", `+${code}`); if (!Object.keys(noPfx).length && sp.show === "all" && !code) q.set("show", "all"); return `/calls/numbers?${q}`; };
   const campName = new Map(campaigns.map((c) => [c.id, c.name]));
   // "Every number" (?show=all): list and download all campaigns; changes still need a filter, so nothing is moved by mistake.
   const showAll = sp.show === "all" && !Object.keys(f).length;
@@ -44,6 +48,7 @@ export default async function NumbersPage({ searchParams }: { searchParams: Prom
     { value: "move_campaign", label: "Move to a campaign", choices: campaigns, choiceLabel: "Choose campaign…" },
     { value: "assign", label: "Give to an agent", needsPerson: true },
     { value: "unassign", label: "Back to unassigned" },
+    { value: "new_batch", label: "Make a new batch (named)…", needsText: "New batch name", optionalPerson: "Unassigned (or give to…)" },
     { value: "reset", label: "Call again (reset)" },
     { value: "dnc", label: "Do not call", danger: true },
     { value: "delete", label: "Remove", danger: true },
@@ -69,7 +74,15 @@ export default async function NumbersPage({ searchParams }: { searchParams: Prom
         {sel("outcome", f.outcome, [{ id: "none", name: "Never called" }, ...outcomes.map((o) => ({ id: o.value, name: o.label }))], "Any last result")}
         {sel("round", f.round, [{ id: "1", name: "1st round" }, { id: "2", name: "2nd round" }], "Both rounds")}
         <input name="q" defaultValue={f.q ?? ""} placeholder="Name, number or remark" className="input h-9 w-52" aria-label="Search" />
+        <input name="pfx" defaultValue={f.pfx ?? ""} placeholder="Code / starts with: +44, +4420, 0300, -+92" className="input h-9 w-72" aria-label="Country code or starting digits" title="Comma for several (+44, +971). A minus in front leaves them out (-+92 = everyone except Pakistan)." />
       </AutoFilterForm>
+      {countries.length > 1 && (
+        <div className="mb-4 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-muted">By country:</span>
+          {f.pfx && <Link href={withPfx(null)} className="rounded-full border border-line bg-surface px-2.5 py-1 hover:border-navy-900/40">All countries ✕</Link>}
+          {countries.map(([k, n]) => { const [code, name] = k.split("|"); return <Link key={k} href={withPfx(code!)} className={`rounded-full border px-2.5 py-1 ${f.pfx === `+${code}` ? "border-navy-900 bg-navy-900 text-white" : "border-line bg-surface hover:border-navy-900/40"}`}>+{code} {name} <b className="tabular-nums">{n.toLocaleString()}</b></Link>; })}
+        </div>
+      )}
 
       {filtered && !showAll && total > 0 && (
         <Card className="mb-4 p-4">
@@ -78,6 +91,7 @@ export default async function NumbersPage({ searchParams }: { searchParams: Prom
             {FILTER_KEYS.map((k) => f[k] && <input key={k} type="hidden" name={`f_${k}`} value={f[k]} />)}
             <span className="text-sm">All <b>{total.toLocaleString()}</b> matching numbers:</span>
             <AllOps ops={ops} agents={agents} />
+            <input name="batchName" placeholder="New batch name (for “Make a new batch”)" className="input h-9 w-64" aria-label="New batch name" />
             <label className="flex items-center gap-1.5 text-xs text-muted">To remove or DNC all {total.toLocaleString()}, type DELETE <input name="sure" autoComplete="off" className="input h-8 w-24" /></label>
             <SubmitButton variant="secondary">Apply to all {total.toLocaleString()}</SubmitButton>
           </ActionForm>
@@ -125,7 +139,7 @@ function AllOps({ ops, agents }: { ops: { value: string; label: string; choices?
       <select name="value" className="input h-9 w-60" aria-label="Where to / who" defaultValue="">
         <option value="">Batch / campaign / agent (if needed)…</option>
         {ops.filter((o) => o.choices).map((o) => <optgroup key={o.value} label={o.label}>{o.choices!.map((c) => <option key={`${o.value}-${c.id}`} value={c.id}>{c.name}</option>)}</optgroup>)}
-        <optgroup label="Give to an agent">{agents.map((a) => <option key={`a-${a.id}`} value={a.id}>{a.name}</option>)}</optgroup>
+        <optgroup label="Give to an agent (or the new batch's agent)">{agents.map((a) => <option key={`a-${a.id}`} value={a.id}>{a.name}</option>)}</optgroup>
       </select>
     </>
   );
