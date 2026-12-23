@@ -56,7 +56,7 @@ export async function payrollEmployeeWhere(user: SessionUser, action: Action = "
 
 type Line = { kind: "earning" | "deduction"; label: string; amount: number; source: string; refId?: string; note?: string };
 const dd = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Karachi" });
-const hm = (m: number) => `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`;
+const hm = (m: number) => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`);
 
 /** Builds one payslip (not saved). Expenses picked up are returned so the caller can attach them to the run. */
 export async function computePayslip(employeeId: string, month: string, runId: string) {
@@ -128,7 +128,7 @@ export async function computePayslip(employeeId: string, month: string, runId: s
       const shortDays = due.filter((x) => x.workedMin < needMin).sort((x, y) => x.workedMin - y.workedMin);
       const longDays = due.filter((x) => x.workedMin > needMin);
       const note = `Needed ${hm(due.length * needMin)} (${due.length} days worked × ${hm(needMin)}), worked ${hm(worked)} → ${hm(shortMin)} short × PKR ${Math.round(hourly).toLocaleString("en-PK")}/hour (salary ÷ ${monthDays} working days ÷ ${hm(needMin)}). `
-        + `Short on ${shortDays.length} day${shortDays.length === 1 ? "" : "s"}: ${shortDays.slice(0, 12).map((x) => `${dd(x.date)} ${hm(x.workedMin)}`).join(", ")}${shortDays.length > 12 ? "…" : ""}.`
+        + `Short on ${shortDays.length} day${shortDays.length === 1 ? "" : "s"}: ${shortDays.slice(0, 12).map((x) => `${dd(x.date)} ${hm(x.workedMin)}`).join(", ")}${shortDays.length > 12 ? " …" : "."}`
         + (longDays.length ? ` Extra hours on ${longDays.length} day${longDays.length === 1 ? "" : "s"} already counted against it.` : "");
       lines.push({ kind: "deduction", label: `Short hours (${hm(shortMin)})`, amount: r0((shortMin / 60) * hourly), source: "absence", note });
     }
