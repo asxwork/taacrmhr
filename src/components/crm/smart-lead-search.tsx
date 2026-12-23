@@ -287,10 +287,11 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
 
   return (
     <div ref={box} className="relative min-w-0 flex-1">
-      <div className={cn("flex min-h-10 flex-wrap items-center gap-1.5 rounded-xl border bg-surface py-1 pl-2.5 pr-1.5 shadow-xs transition-colors", open ? "border-navy-700 ring-2 ring-navy-700/10" : "border-line")}
+      <div className={cn("flex min-h-10 items-center gap-1.5 rounded-xl border bg-surface py-1 pl-1.5 pr-1.5 shadow-xs transition-colors", rightSlot || leftSlot ? "flex-nowrap" : "flex-wrap pl-2.5", open ? "border-navy-700 ring-2 ring-navy-700/10" : "border-line")}
         onClick={() => input.current?.focus()}>
         {leftSlot}
         <Search className="size-4 shrink-0 text-muted" />
+        <span className={cn("flex min-w-0 items-center gap-1.5", (rightSlot || leftSlot) && "max-w-[45%] shrink overflow-x-auto [scrollbar-width:none]")}>
         {chips.map((c) => (
           <span key={c.id} className={cn("inline-flex max-w-full items-center gap-1 rounded-full py-0.5 pl-2.5 pr-1 text-xs font-medium", c.neg ? "bg-red-50 text-red-800 ring-1 ring-red-200" : "bg-navy-900 text-white")}>
             <button type="button" onClick={(e) => { e.stopPropagation(); setEditChip(editChip === c.id ? null : c.id); setOpen(false); }} className="truncate" title="Change">
@@ -299,6 +300,7 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
             <button type="button" aria-label={`Remove ${c.kind} ${c.label}`} onClick={(e) => { e.stopPropagation(); apply(c.remove(filters), text.trim() || undefined); }} className="rounded-full p-0.5 hover:bg-white/20"><X className="size-3" /></button>
           </span>
         ))}
+        </span>
         <input
           ref={input}
           value={text}
@@ -313,7 +315,7 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
           }}
           placeholder={chips.length ? "Add more…" : "Search or type: haya new request, budget 2-3 cr, -junk"}
           aria-label="Search leads"
-          className="palette-input h-8 min-w-[8rem] flex-1 bg-transparent text-sm outline-none placeholder:text-muted/70"
+          className="palette-input h-8 min-w-[6rem] flex-1 bg-transparent text-sm outline-none placeholder:text-muted/70"
         />
         {busy && <Loader2 className="size-4 shrink-0 animate-spin text-muted" />}
         {rightSlot && <span onClick={(e) => e.stopPropagation()} className="contents">{rightSlot}</span>}

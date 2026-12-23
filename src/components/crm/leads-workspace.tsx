@@ -281,18 +281,18 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
       </div>
     </details>
   );
-  const attention = (label: string, n: number, activity: string, dot: string, tone: string) => {
+  const attention = (label: string, n: number, activity: string, dot: string, tone: string, compact = false) => {
     const on = filters.activity === activity;
     return (
-      <button type="button" onClick={() => applyFilters({ ...filters, activity: on ? undefined : activity })} aria-pressed={on}
+      <button type="button" onClick={() => applyFilters({ ...filters, activity: on ? undefined : activity })} aria-pressed={on} title={`${label}: ${n.toLocaleString("en-PK")}`}
         className={cn("flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border pl-2 pr-2.5 text-[12.5px] transition", on ? "border-navy-900 bg-navy-900 text-white" : "border-transparent bg-canvas/70 text-ink/75 hover:bg-canvas")}>
-        <span className={cn("size-1.5 rounded-full", dot)} />{label}<span className={cn("font-bold tabular-nums", on ? "text-white" : n ? tone : "text-muted")}>{n.toLocaleString("en-PK")}</span>
+        <span className={cn("size-1.5 rounded-full", dot)} /><span className={compact ? "hidden 2xl:inline" : undefined}>{label}</span><span className={cn("font-bold tabular-nums", on ? "text-white" : n ? tone : "text-muted")}>{n.toLocaleString("en-PK")}</span>
       </button>
     );
   };
   const viewTab = (v: View, Icon: typeof List, label: string) => (
     <button type="button" onClick={() => { setView(v); load(filters, v, 1); }} className={cn("flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm", view === v ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-ink")}>
-      <Icon className="size-4" /><span className="hidden sm:inline">{label}</span>
+      <Icon className="size-4" /><span className="hidden 2xl:inline">{label}</span>
     </button>
   );
   const exportHref = (path: string, extra?: Record<string, string>) => {
@@ -333,7 +333,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
           <SmartLeadSearch filters={filters} presets={presets} options={filterOptions} onApply={applyFilters} busy={loading} total={data.total} isSuperAdmin={perms.isSuperAdmin} pinnedView={pinnedView}
             onSelectAll={perms.canBulk || perms.canEdit ? () => { setSelected(new Set(pageIds)); setForAll(true); } : undefined}
             leftSlot={viewPicker}
-            rightSlot={<span className="flex items-center gap-1 max-md:hidden">{attention("Overdue", data.counters.overdue, "overdue", "bg-red-500", "text-red-600")}{attention("Today", data.counters.today, "today", "bg-amber-500", "text-amber-700")}{attention("Nothing planned", data.counters.none, "none", "bg-slate-400", "text-ink")}</span>} />
+            rightSlot={<span className="flex shrink-0 items-center gap-1 max-md:hidden">{attention("Overdue", data.counters.overdue, "overdue", "bg-red-500", "text-red-600", true)}{attention("Today", data.counters.today, "today", "bg-amber-500", "text-amber-700", true)}{attention("Nothing planned", data.counters.none, "none", "bg-slate-400", "text-ink", true)}</span>} />
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <div className="flex shrink-0 rounded-xl border border-white/70 bg-surface/60 p-0.5 backdrop-blur" role="group" aria-label="View">
@@ -348,7 +348,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                 <button
                   type="button"
                   onClick={() => (count ? setDialog({ kind: "automation", id: auto.id }) : setToast({ tone: "error", text: "Tick the leads first, then run the automation." }))}
-                  className="flex h-9 max-w-64 items-center gap-1.5 rounded-l-lg border border-line bg-surface px-3 text-sm shadow-xs hover:bg-canvas"
+                  className="flex h-9 max-w-36 items-center 2xl:max-w-64 gap-1.5 rounded-l-lg border border-line bg-surface px-3 text-sm shadow-xs hover:bg-canvas"
                   title={`Run “${auto.name}” on the selected leads`}
                 >
                   <Play className="size-3.5 shrink-0 text-gold-600" /><span className="truncate">{auto.name}</span>
