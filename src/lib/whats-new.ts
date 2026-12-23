@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "lead-bulk-editor", who: "People with Leads bulk actions", title: "Bulk editor for leads",
+        body: "Tick leads (or “For all” the whole filter) → Select action → Edit fields: set Source, Source info (replace or add a line), Project, Branch, Area, Interest, Property type, Budget, Campaign, CSR agent or Broker on all of them at once — or clear the field. Each lead's history notes the change.",
+        href: "/crm/leads", show: m("crm.leads", "bulk"),
+        check: ["Tick 3 leads → Select action → Edit fields → Source = Zameen → Apply → the 3 leads show Zameen and their history says “Source set to Zameen (bulk edit)”."],
+      },
+      {
         id: "my-month-digest", who: "Everyone · Boss", title: "My Space: “My month” · Monday digest now has cash and “needs you”",
         body: "My Space home shows your month on one row: attendance %, leave left, last payslip and targets — tap any to open it. The Monday weekly summary for the Boss now also has cash in / spent, who keeps coming late, and the top 3 things waiting on you (approvals, draft payroll, leads nobody called).",
         href: "/me/home", show: () => true,

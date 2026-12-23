@@ -313,7 +313,7 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
             else if (e.key === "Escape") { if (text) { setText(""); apply(base); } setOpen(false); input.current?.blur(); }
             else if (e.key === "Backspace" && !text && chips.length) { const last = chips[chips.length - 1]!; apply(last.remove(filters)); }
           }}
-          placeholder={chips.length ? "Add more…" : "Search or type: haya new request, budget 2-3 cr, -junk"}
+          placeholder={chips.length ? "Add more…" : rightSlot ? "Search leads…" : "Search or type: haya new request, budget 2-3 cr, -junk"}
           aria-label="Search leads"
           className="palette-input h-8 min-w-[6rem] flex-1 bg-transparent text-sm outline-none placeholder:text-muted/70"
         />

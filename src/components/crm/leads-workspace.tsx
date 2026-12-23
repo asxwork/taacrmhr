@@ -14,7 +14,7 @@ import {
   ArrowDown, ArrowUp, ArrowUpDown,
   Mail, ArrowUpRight,
 } from "lucide-react";
-import { ACTIVITY_TYPES, color, fmtPhone, fmtPKR } from "@/lib/crm-shared";
+import { ACTIVITY_TYPES, INTERESTS, PROPERTY_TYPES, color, fmtPhone, fmtPKR } from "@/lib/crm-shared";
 import { LEAD_COLUMNS, SORTABLE_LEAD_COLUMNS, parseLeadSort } from "@/lib/lead-columns";
 import { ColumnSettings } from "@/components/crm/column-settings";
 import { scoreLabel } from "@/lib/lead-score";
@@ -34,7 +34,7 @@ export type AutomationOption = { id: string; name: string; steps: string[]; assi
 type View = "list" | "board";
 type Toast = { tone: "ok" | "error"; text: string } | null;
 type Menu = { kind: "stage" | "activity"; row: LeadRow; top: number; left: number } | null;
-type Dialog = { kind: "task" } | { kind: "automation"; id: string } | { kind: "hold"; statusId: string; row?: LeadRow } | null;
+type Dialog = { kind: "task" } | { kind: "fields" } | { kind: "automation"; id: string } | { kind: "hold"; statusId: string; row?: LeadRow } | null;
 const HOLD_PROMPT = (name: string) => ({ title: `Why is this going ${name}?`, placeholder: "e.g. Client abroad until March, call after Eid", button: `Put ${name.toLowerCase()}` });
 
 const PAGE_SIZE = 50;
@@ -107,7 +107,8 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
     if (res.error) setToast({ tone: "error", text: res.error });
   };
 
-  const openStages = stages.filter((s) => s.kind === "open");
+  // The pipeline's steps, for the progress bar under a stage. Not Contacted / On Hold sit beside it, so no bar.
+  const openStages = stages.filter((s) => s.kind === "open" && s.systemKey !== "hold" && s.systemKey !== "onhold");
   const pickable = stages.filter((s) => s.kind !== "converted");
   const stageOf = (id: string) => stages.find((s) => s.id === id);
 
@@ -286,7 +287,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
     return (
       <button type="button" onClick={() => applyFilters({ ...filters, activity: on ? undefined : activity })} aria-pressed={on} title={`${label}: ${n.toLocaleString("en-PK")}`}
         className={cn("flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border pl-2 pr-2.5 text-[12.5px] transition", on ? "border-navy-900 bg-navy-900 text-white" : "border-transparent bg-canvas/70 text-ink/75 hover:bg-canvas")}>
-        <span className={cn("size-1.5 rounded-full", dot)} /><span className={compact ? "hidden 2xl:inline" : undefined}>{label}</span><span className={cn("font-bold tabular-nums", on ? "text-white" : n ? tone : "text-muted")}>{n.toLocaleString("en-PK")}</span>
+        <span className={cn("size-1.5 rounded-full", dot)} /><span className={compact ? "hidden xl:inline" : undefined}>{compact ? label.replace("Nothing planned", "Nothing") : label}</span><span className={cn("font-bold tabular-nums", on ? "text-white" : n ? tone : "text-muted")}>{n.toLocaleString("en-PK")}</span>
       </button>
     );
   };
@@ -553,7 +554,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                         switch (k) {
                           case "id": return <td key={k} className="td text-xs tabular-nums text-muted">{l.number ?? "—"}{l.reshuffleCount != null && !cols.includes("reshuffle") && <span title={`Reshuffled ${l.reshuffleCount}×`} className="mt-1 block w-fit rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-700">Reshuffled</span>}</td>;
                           case "lead": return (
-                            <td key={k} className="td sticky left-0 z-[1] min-w-[13rem] max-w-72 bg-surface shadow-[6px_0_10px_-8px_rgba(10,34,60,0.25)] group-hover:bg-[color-mix(in_srgb,var(--color-surface)_97%,var(--color-navy-900))]">
+                            <td key={k} className="td sticky left-0 z-[1] min-w-[13rem] max-w-72 bg-inherit">
                               <div className="flex items-start gap-2.5">
                                 <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white shadow-sm", l.score >= 60 ? "bg-red-500" : l.score >= 35 ? "bg-amber-500" : "bg-navy-800")} title={`Lead score ${l.score}/100`}>{l.name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase()}</span>
                                 <div className="min-w-0">
@@ -594,7 +595,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                                 : { cls: "bg-emerald-50 text-emerald-700 ring-emerald-200", Icon: l.next.type === "call" ? Phone : CheckSquare, text: `${l.next.type ? l.next.type[0]!.toUpperCase() + l.next.type.slice(1) : "Task"} · ${due.split(",")[0]}` }
                               : null;
                             const ago = l.contactDays == null ? (l.ageDays != null ? `never contacted · ${l.ageDays === 0 ? "today" : `${l.ageDays} day${l.ageDays === 1 ? "" : "s"}`}` : "") : l.contactDays === 0 ? "contacted today" : l.contactDays === 1 ? "contacted yesterday" : `last contact ${l.contactDays} days ago`;
-                            const stale = l.contactDays == null ? (l.ageDays ?? 0) >= 2 : l.contactDays >= 7;
+                            const tone = l.contactDays == null ? ((l.ageDays ?? 0) >= 2 ? "text-red-600" : "text-muted") : l.contactDays >= 14 ? "text-red-600" : l.contactDays >= 7 ? "text-amber-700" : "text-muted";
                             return (
                               <td key={k} className="td min-w-[11.5rem] max-w-64">
                                 {chip ? (
@@ -604,7 +605,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                                 ) : perms.canAddActivity && canChange ? (
                                   <button type="button" onClick={(e) => openMenu("activity", l, e.currentTarget)} className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-dashed border-amber-300 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100"><Plus className="size-3.5" /> Plan a call</button>
                                 ) : <span className="inline-flex rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">Nothing planned</span>}
-                                {ago && <p className={cn("mt-1 whitespace-nowrap text-[11.5px]", stale ? "text-red-600" : "text-muted")}>{ago}</p>}
+                                {ago && <p className={cn("mt-1 whitespace-nowrap text-[11.5px]", tone)}>{ago}</p>}
                               </td>
                             );
                           }
@@ -625,7 +626,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                         }
                       };
                       return (
-                        <tr key={l.id} className={cn("group relative align-middle transition-colors hover:bg-navy-900/[0.025]", (forAll || selected.has(l.id)) && "bg-navy-900/[0.04] shadow-[inset_3px_0_0_var(--color-navy-900)]")}>
+                        <tr key={l.id} className={cn("group relative align-middle transition-colors", (forAll || selected.has(l.id)) ? "bg-[color-mix(in_srgb,var(--color-surface)_95%,var(--color-navy-900))] shadow-[inset_3px_0_0_var(--color-navy-900)]" : "bg-surface hover:bg-[color-mix(in_srgb,var(--color-surface)_97%,var(--color-navy-900))]")}>
                           <td className="td">{perms.canEdit && perms.canBulk && l.editable && <input type="checkbox" checked={forAll || selected.has(l.id)} disabled={forAll} onChange={() => {}} onClick={(e) => toggle(l.id, e)} onMouseDown={(e) => e.shiftKey && e.preventDefault()} className="accent-navy-900" aria-label={`Select ${l.name}`} title="Shift + click to select a range" />}</td>
                           {cols.map(cell)}
                           <td className="td w-28 whitespace-nowrap text-right">
@@ -733,6 +734,11 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
           <TaskForm onSubmit={(subject, dueAt) => bulk("task", { subject, dueAt })} />
         </Modal>
       )}
+      {dialog?.kind === "fields" && (
+        <Modal title={`Edit ${forAll ? data.total.toLocaleString("en-PK") : count} lead${count === 1 ? "" : "s"} at once`} onClose={() => setDialog(null)}>
+          <BulkFieldsForm count={forAll ? data.total : count} options={filterOptions} onSubmit={(extra) => bulk("fields", extra)} />
+        </Modal>
+      )}
       {dialog?.kind === "automation" && (() => {
         const a = automations.find((x) => x.id === dialog.id);
         return a ? (
@@ -749,6 +755,48 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
         </div>
       )}
     </>
+  );
+}
+
+/** Bulk editor: pick one field, the new value (or clear it), check the summary, apply to every selected lead. */
+function BulkFieldsForm({ count, options, onSubmit }: { count: number; options: { sources: Opt[]; projects: Opt[]; branches?: Opt[]; csrAgents?: string[] }; onSubmit: (extra: Record<string, string>) => void }) {
+  const FIELDS = [["sourceId", "Source"], ["sourceInfo", "Source info"], ["projectId", "Project"], ["branchId", "Branch"], ["location", "Area / location"], ["interest", "Interest (buy / rent…)"], ["propertyType", "Property type"], ["budget", "Budget"], ["campaign", "Campaign"], ["csrAgent", "CSR agent"], ["isBroker", "Broker"]] as const;
+  const [field, setField] = useState<string>("sourceId");
+  const [value, setValue] = useState("");
+  const [bmin, setBmin] = useState("");
+  const [bmax, setBmax] = useState("");
+  const [mode, setMode] = useState<"replace" | "append">("replace");
+  const [clear, setClear] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const label = FIELDS.find(([k]) => k === field)![1];
+  const pick = (opts: { id: string; name: string }[]) => <select value={value} onChange={(e) => setValue(e.target.value)} className="input" disabled={clear}><option value="">Choose…</option>{opts.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>;
+  let input: React.ReactNode;
+  if (field === "sourceId") input = pick(options.sources);
+  else if (field === "projectId") input = pick(options.projects);
+  else if (field === "branchId") input = pick(options.branches ?? []);
+  else if (field === "csrAgent") input = (options.csrAgents?.length ? pick(options.csrAgents.map((n) => ({ id: n, name: n }))) : <input value={value} onChange={(e) => setValue(e.target.value)} className="input" disabled={clear} />);
+  else if (field === "interest") input = pick(INTERESTS.map((i) => ({ id: i.value, name: i.label })));
+  else if (field === "propertyType") input = pick(PROPERTY_TYPES.map((t) => ({ id: t, name: t })));
+  else if (field === "isBroker") input = pick([{ id: "yes", name: "Yes, mark as broker" }, { id: "no", name: "No, not a broker" }]);
+  else if (field === "budget") input = <span className="grid grid-cols-2 gap-2"><input value={bmin} onChange={(e) => setBmin(e.target.value)} placeholder="From, e.g. 50 lac" className="input" disabled={clear} /><input value={bmax} onChange={(e) => setBmax(e.target.value)} placeholder="To, e.g. 2 cr" className="input" disabled={clear} /></span>;
+  else if (field === "sourceInfo") input = <textarea value={value} onChange={(e) => setValue(e.target.value)} rows={3} className="input" placeholder="e.g. Calling team · Apollo numbers" disabled={clear} />;
+  else input = <input value={value} onChange={(e) => setValue(e.target.value)} className="input" disabled={clear} />;
+  const ready = clear || (field === "budget" ? !!(bmin || bmax) : !!value);
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!ready || busy) return; setBusy(true); onSubmit({ field, value, bmin, bmax, mode, ...(clear ? { clear: "on" } : {}) }); }}>
+      <label className="block text-sm"><span className="mb-1 block font-medium">Field to change</span>
+        <select value={field} onChange={(e) => { setField(e.target.value); setValue(""); setClear(false); }} className="input">{FIELDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      </label>
+      <div className="text-sm"><span className="mb-1 block font-medium">New value</span>{input}</div>
+      {field === "sourceInfo" && !clear && (
+        <div className="flex gap-1 rounded-lg bg-black/5 p-0.5 text-sm">
+          {([["replace", "Replace what's there"], ["append", "Add on a new line"]] as const).map(([m, l]) => <button key={m} type="button" onClick={() => setMode(m)} className={cn("flex-1 rounded-md px-2 py-1.5", mode === m ? "bg-surface font-medium shadow-sm" : "text-muted")}>{l}</button>)}
+        </div>
+      )}
+      {field !== "isBroker" && <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={clear} onChange={(e) => setClear(e.target.checked)} className="accent-navy-900" /> Clear this field instead (leave it empty)</label>}
+      <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">This changes <b>{label}</b> on <b>{count.toLocaleString("en-PK")}</b> lead{count === 1 ? "" : "s"}. Each lead&apos;s history notes the change.</p>
+      <button type="submit" disabled={!ready || busy} className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-navy-900 px-4 text-sm font-medium text-white disabled:opacity-40">{busy ? <Loader2 className="size-4 animate-spin" /> : null} Apply to {count.toLocaleString("en-PK")} lead{count === 1 ? "" : "s"}</button>
+    </form>
   );
 }
 
@@ -874,6 +922,7 @@ function SelectionBar({ count, total, forAll, onForAll, onClear, editHref, merge
                 <>
                   {item("Change stage", () => setLevel("stage"), true)}
                   {canAssign && item("Change responsible person", () => setLevel("assign"), true)}
+                  {item("Edit fields (source, project, budget…)", () => { setOpen(false); onDialog({ kind: "fields" }); })}
                   {item("Add task", () => { setOpen(false); onDialog({ kind: "task" }); })}
                   {automations.length > 0 && item("Run automation", () => setLevel("automation"), true)}
                 </>
