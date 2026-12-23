@@ -40,6 +40,15 @@ const HOLD_PROMPT = (name: string) => ({ title: `Why is this going ${name}?`, pl
 const PAGE_SIZE = 50;
 const PAGE_SIZES = [10, 20, 50, 100, 200, 500] as const;
 // A download, not a page: plain <a>, built so the "use Link" lint rule leaves it alone.
+/** Speed to lead: how long a new lead has waited for its first contact; red after 15 minutes. Ticks every 30 s. */
+function WaitingBadge({ since }: { since: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  const m = Math.max(0, Math.floor((now - +new Date(since)) / 60000));
+  const text = m < 60 ? `${m} min` : m < 2880 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)} days`;
+  return <span title="Waiting for the first call or message since the lead came in" className={cn("ml-1.5 inline-flex items-center gap-1 rounded-full px-1.5 py-px align-middle text-[10px] font-bold ring-1 ring-inset", m >= 15 ? "animate-pulse bg-red-50 text-red-700 ring-red-200" : "bg-emerald-50 text-emerald-700 ring-emerald-200")}><Clock className="size-3" />waiting {text}</span>;
+}
+
 /** "+92 300 5550008" → "+92 300 555 0008" (easier to read out on a call). */
 const spacedPhone = (p: string) => p.replace(/^(\+92 \d{3}) (\d{3})(\d{4})$/, "$1 $2 $3");
 const FULL_BACKUP_HREF = ["/api/export/leads-full", "everything=1"].join("?");
@@ -555,6 +564,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
                                   <Link href={`/crm/leads/${l.id}`} className="font-semibold text-ink [overflow-wrap:anywhere] hover:text-navy-900 hover:underline">{l.name}</Link>
                                   {l.score >= 35 && <span title={`Lead score ${l.score}/100\n${l.scoreWhy.join("\n")}`} className={cn("ml-1.5 rounded-full px-1.5 py-px align-middle text-[10px] font-bold ring-1 ring-inset", l.score >= 60 ? "bg-red-50 text-red-800 ring-red-200" : "bg-amber-50 text-amber-800 ring-amber-200")}>{scoreLabel(l.score)}</span>}
 {l.isBroker && <span title="Broker / dealer" className="ml-1.5 inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-px align-middle text-[10px] font-bold text-amber-800 ring-1 ring-inset ring-amber-200">✓ Broker</span>}{l.dupIds && <Link href={`/crm/duplicates/review?ids=${[l.id, ...l.dupIds].slice(0, 10).join(",")}`} title={`Same phone as ${l.dupIds.length} other lead(s) — review and merge`} className="ml-1.5 inline-flex shrink-0 rounded-full bg-violet-50 px-1.5 py-px align-middle text-[10px] font-bold text-violet-700 ring-1 ring-inset ring-violet-200 hover:bg-violet-100">Duplicate{l.dupIds.length > 1 ? ` ×${l.dupIds.length + 1}` : ""}</Link>}
+                                  {l.contactDays == null && l.createdIso && (stageOf(l.statusId)?.kind ?? "open") === "open" && Date.now() - +new Date(l.createdIso) < 2 * 864e5 && <WaitingBadge since={l.createdIso} />}
                                   <p className="truncate text-xs text-muted">{[l.number && !cols.includes("id") ? `#${l.number}` : null, l.source, l.project, l.created.replace(new RegExp(` ${new Date().getFullYear()}$`), "")].filter(Boolean).join(" · ") || "—"}</p>
                                 </div>
                               </div>

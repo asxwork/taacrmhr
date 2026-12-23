@@ -1,3 +1,4 @@
+import { LeadJourney } from "@/components/crm/lead-journey";
 import { readRequirement } from "@/lib/lead-requirement";
 import { leadScoreParts, scoreLabel } from "@/lib/lead-score";
 import { ListLink } from "@/components/list-memory";
@@ -281,6 +282,8 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
         )}
         {isJunk && canEdit && <p className="mt-2 text-sm text-red-700">Closed as “{lead.status.name}”. Click a stage above to reopen it.</p>}
       </div>
+
+      <LeadJourney createdAt={lead.createdAt} events={events} activities={activities} />
 
       <nav className="mb-5 flex flex-wrap gap-1">
         {tabLink("general", "General")}

@@ -24,6 +24,8 @@ export async function runDaily(forceWeekly = false) {
   // Recycle bin: copies older than 90 days are forgotten (the Drive backups go further back).
   await (async () => { const { purgeRecycle } = await import("./recycle"); await purgeRecycle(db); })().catch(() => {});
   await (async () => { const { purgeChangeLog } = await import("./change-log"); await purgeChangeLog(db); })().catch(() => {});
+  // Leads added or changed yesterday (imports, Bitrix sync, edits): budget / area / property type read from source info.
+  await (async () => { const { fillLeadRequirements } = await import("./lead-requirement-fill"); await fillLeadRequirements({ since: subDays(today, 2) }); })().catch(() => {});
 
   // HR: yesterday's overtime becomes requests for HR to accept (Policy Planner → Overtime needs HR's OK).
   await (await import("./overtime-auto")).createOvertimeRequests(yesterday).catch((e) => console.error("Overtime requests failed:", e));

@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "lead-speed-journey", who: "Everyone with Leads", title: "Leads: waiting timer, journey strip, smarter auto-fill",
+        body: "New leads nobody has called yet show “waiting 12 min” in the list (red after 15 minutes). Each lead page shows its journey on one line — came in, given to, calls, WhatsApp, visits, stage changes — with the time between each and how fast the first contact was. Budget, area and property type are read from the source info for leads created by hand and imports too.",
+        href: "/crm/leads", show: m("crm.leads"),
+        check: ["Create a lead → the list shows “waiting 0 min”; log a call → it disappears and the lead page journey shows “first contact after …”."],
+      },
+      {
         id: "leads-smart-search", who: "Everyone with Leads", title: "Leads: one smart search bar",
         body: "Type plain words in the Leads search: “haya new request dha”, “not contacted 7 days”, “budget 2-3 cr”, “+4420”, “-junk” (minus = not). Suggestions show how many leads each gives; every filter is a tag you can click to change or remove. Save a search as a view; Super Admin can set one as the standard view for everyone.",
         href: "/crm/leads", show: m("crm.leads"),

@@ -171,6 +171,8 @@ export async function saveLead(_: FormState, fd: FormData): Promise<FormState> {
       || (await db.leadStatus.findFirst({ where: { kind: "open", active: true }, orderBy: { sortOrder: "asc" } }));
     const lead = await db.lead.create({ data: { ...data, number: await nextNumber("lead"), statusId: status!.id, createdById: user.id } });
     leadId = lead.id;
+    // Read budget / area / property type from the source info into empty fields.
+    void import("@/lib/lead-requirement-fill").then((m) => m.fillLeadRequirements({ ids: [lead.id] })).catch(() => {});
     await Promise.all([
       logSystem({ leadId }, "Lead created", user.id),
       ownerId !== user.id ? notify(ownerId, `New lead assigned to you: ${name}`, { body: `By ${user.name}`, link: `/crm/leads/${leadId}`, email: true }) : null,

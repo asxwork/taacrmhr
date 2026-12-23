@@ -47,6 +47,7 @@ export type LeadRow = {
   next: NextActivity | null;
   contactDays?: number | null;
   ageDays?: number;
+  createdIso?: string;
   /** Lead score 0–100 (lib/lead-score.ts) and why. */
   score: number;
   scoreWhy: string[];
@@ -194,6 +195,7 @@ export async function loadLeadList(user: SessionUser, filters: LeadFilters, view
       // Days since the lead was last contacted (null = never; then days since it came in).
       contactDays: l.lastActivityAt ? Math.floor((Date.now() - +l.lastActivityAt) / 864e5) : null,
       ageDays: Math.floor((Date.now() - +l.createdAt) / 864e5),
+      createdIso: l.createdAt.toISOString(),
       modified: format(l.updatedAt, "d MMM yyyy"),
       ...(() => { const r = leadScoreParts({
         kind: statuses.find((s) => s.id === l.statusId)?.kind ?? "open", stageIndex: Math.max(0, openIds.indexOf(l.statusId)), stageCount: openIds.length,
