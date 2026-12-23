@@ -21,7 +21,7 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
   // A visit done just now: the person saving it must share where they are (their phone's location).
   const myLat = Number(s("myLat")), myLng = Number(s("myLng")), myAcc = Number(s("myAcc")) || null;
   const iAmThere = Number.isFinite(myLat) && Number.isFinite(myLng) && myLat !== 0 && Math.abs(myLat) <= 90 && Math.abs(myLng) <= 180;
-  if (done && !iAmThere) return { error: "Tap “Share my location” — everyone on a site visit checks in with their current location." };
+  if (done && !iAmThere) return { error: "Tap “Share my current location” — every site visit needs your current location." };
   const due = done ? new Date() : s("dueAt") ? new Date(s("dueAt")) : null;
   if (!done && (!due || Number.isNaN(due.getTime()))) return { error: "Pick the date and time of the visit." };
   let leadId: string | null = null, onBehalfOfId: string | null = null;
@@ -45,7 +45,39 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
   const pinOk = Number.isFinite(meetLat) && Number.isFinite(meetLng) && meetLat !== 0 && Math.abs(meetLat) <= 90 && Math.abs(meetLng) <= 180;
   const clientEmail = s("clientEmail").slice(0, 120) || null, clientNote = s("clientNote").slice(0, 2000) || null;
 
-  if (forWho === "lead") {
+  if (forWho === "simple") {
+    // Each person logs their own visit: name (phone optional), remarks, address, location.
+    if (!clientName) return { error: "Enter the client's name." };
+    if (clientPhone && (phoneKey(clientPhone) ?? "").length < 7) return { error: "That phone number looks too short — fix it or leave it empty." };
+    // "Nazia's client" in the remarks → the visit is linked to Nazia (full name first, then a first name only one person has).
+    const t = ` ${notes.toLowerCase().replace(/[^a-z\s]/g, " ")} `;
+    const people = await db.user.findMany({ where: { active: true, id: { not: user.id } }, select: { id: true, name: true } });
+    const full = people.filter((c) => c.name.length > 2 && t.includes(` ${c.name.toLowerCase().replace(/[^a-z\s]/g, " ").trim()} `));
+    const first = people.filter((c) => { const f = c.name.split(/\s+/)[0]!.toLowerCase(); return f.length > 2 && t.includes(` ${f} `); });
+    const named = full.length === 1 ? full[0] : first.length === 1 ? first[0] : null;
+    if (named) { onBehalfOfId = named.id; note = ` Linked to ${named.name} (named in the remarks) — they've been told.`; }
+    const key = clientPhone ? phoneKey(clientPhone) : null;
+    const match = key ? await db.lead.findFirst({ where: { phoneKey: key }, select: { id: true, name: true, ownerId: true, owner: { select: { name: true } } }, orderBy: { createdAt: "desc" } }) : null;
+    if (match) {
+      leadId = match.id;
+      if (match.ownerId && match.ownerId !== user.id) onBehalfOfId = match.ownerId;
+      note += ` This number is already a lead (${match.name}${match.owner && match.ownerId !== user.id ? `, ${match.owner.name}'s` : ""}) — the visit is on that lead.`;
+    } else if (key) {
+      const owner = onBehalfOfId ?? user.id;
+      const status = await db.leadStatus.findFirst({ where: { kind: "open", active: true }, orderBy: { sortOrder: "asc" }, select: { id: true } });
+      const source = await db.leadSource.findFirst({ where: { active: true, name: { contains: "visit" } }, select: { id: true } });
+      const { nextNumber } = await import("@/lib/sequence");
+      const { ownerBranch, logSystem } = await import("@/lib/crm");
+      const lead = await db.lead.create({ data: {
+        name: clientName, phone: clientPhone!, phoneKey: key, phones: JSON.stringify([{ type: "Mobile", value: clientPhone }]),
+        location: place || null, sourceId: source?.id ?? null, sourceInfo: "Site visit", ownerId: owner, branchId: await ownerBranch(owner),
+        statusId: status!.id, number: await nextNumber("lead"), createdById: user.id,
+      } });
+      await logSystem({ leadId: lead.id }, `Lead created from a site visit by ${user.name}`, user.id);
+      leadId = lead.id;
+      note += ` ${clientName} is now a lead too.`;
+    }
+  } else if (forWho === "lead") {
     const id = s("leadId");
     const scope = await scopeWhere(user, "crm.leads");
     const lead = id && scope ? await db.lead.findFirst({ where: { id, ...scope }, select: { id: true } }) : null;

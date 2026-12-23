@@ -51,10 +51,10 @@ export const RELEASES: Release[] = [
         check: ["Settings → Backup → Back up now; the new row shows “… rows · nothing important dropped”, and opening it lists every table's count."],
       },
       {
-        id: "visits-location-colleague", who: "Agents", title: "Site visits: everyone checks in with location; colleague's client details optional",
-        body: "Logging a visit done just now needs your current location (tap “Share my location”). Colleagues under “Also going” check in from their own phone (“I was there — check in”), and each person's location shows on the visit. Visiting a colleague's client? You can leave the client's name and phone empty — their agent is asked to fill them in. For your own client you still pick one of your leads or enter the details.",
+        id: "visits-location-colleague", who: "Agents", title: "Site visits: simpler, one person per visit, location required",
+        body: "Log a site visit for yourself with just the client's name (phone optional), your remarks, the address and your current location (required). Going for a colleague's client? Write their name in the remarks (e.g. “Nazia's client”) — AMS links the visit to them and tells them. A phone number that's already a lead puts the visit on that lead; a new number becomes a lead.",
         href: "/crm/visits", show: m("crm.visits", "create"),
-        check: ["Log a visit “Done just now” without sharing location → AMS asks for it.", "Pick “Whose client: <colleague>”, leave name/phone empty → saves; the colleague gets a notification to fill in the details."],
+        check: ["Site visits → Log a visit → name only, remarks “<colleague>'s client”, no location → AMS asks for it; share location → saved and linked to that colleague."],
       },
       {
         id: "calls-numbers-tools", who: "Calling supervisors", title: "Calls: country filters, new named batches, best time by country",
