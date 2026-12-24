@@ -7,9 +7,17 @@ import type { FormState } from "@/lib/utils";
 const boxes = (form: string) => [...document.querySelectorAll<HTMLInputElement>(`input[form="${form}"][name="ids"]`)];
 const changed = (form: string) => document.dispatchEvent(new Event(`${form}-change`));
 
+// Shift-click: tick (or untick) every row between the last box clicked and this one, like in Leads.
+const lastTick: Record<string, number> = {};
 /** Tick box on a row (outside the bar's form, joined to it with form=…). */
 export function BulkTick({ form, id, label }: { form: string; id: string; label: string }) {
-  return <input type="checkbox" name="ids" value={id} form={form} aria-label={`Select ${label}`} className="accent-navy-900" onChange={() => changed(form)} />;
+  return <input type="checkbox" name="ids" value={id} form={form} aria-label={`Select ${label}`} className="size-4 accent-navy-900"
+    onClick={(e) => {
+      const all = boxes(form), i = all.indexOf(e.currentTarget);
+      if (e.shiftKey && lastTick[form] != null && i >= 0) { const [a, b] = [Math.min(i, lastTick[form]!), Math.max(i, lastTick[form]!)]; for (const x of all.slice(a, b + 1)) x.checked = e.currentTarget.checked; }
+      lastTick[form] = i;
+    }}
+    onChange={() => changed(form)} />;
 }
 /** "Select all on this page" box for the table header. */
 export function BulkAll({ form }: { form: string }) {

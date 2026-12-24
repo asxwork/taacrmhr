@@ -34,7 +34,7 @@ export const RELEASES: Release[] = [
     items: [
       {
         id: "calls-bulk-batches", who: "Calling supervisors", title: "Calls: bulk actions on batches",
-        body: "In a campaign, tick batches (or all) → give to an agent, unassign, merge into one named batch, call every number again, mark completed / open again, remove the batches with their numbers back to unassigned, or delete batches with their numbers. A batch's 2nd round goes with it; a safety copy is taken before removing or deleting.",
+        body: "In a campaign, tick batches (or all) → give to an agent, unassign, merge into one named batch, call every number again, mark completed / open again, remove the batches with their numbers back to unassigned, or delete batches with their numbers. A batch's 2nd round goes with it; a safety copy is taken before removing or deleting. Batch reports now have tick boxes on every number too, and Shift-click ticks a whole range (like Leads).",
         href: "/calls/campaigns", show: m("calls", "edit"),
         check: ["Open a campaign → tick 2 batches → Merge into one batch “Test” → one batch “Test” with all their numbers."],
       },

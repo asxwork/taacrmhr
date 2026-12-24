@@ -13,7 +13,8 @@ import { CopyLink } from "@/components/copy-link";
 import { CopyReport } from "@/components/reports/copy-report";
 import { SnapHeader } from "@/components/reports/snap-header";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { addNumbersToBatch } from "../../actions";
+import { addNumbersToBatch, numbersAction } from "../../actions";
+import { BulkAll, BulkBar, BulkTick } from "@/components/calls/bulk-bar";
 
 export const metadata = { title: "Batch report" };
 const tone = (o?: string | null) => { const t = outcome(o)?.tone; return t === "green" ? "green" : t === "red" ? "red" : t === "amber" ? "amber" : t === "blue" ? "navy" : "neutral"; };
@@ -29,6 +30,10 @@ export default async function BatchReportPage({ params }: { params: Promise<{ id
   if (!sup && root.assigneeId !== user.id) redirect("/no-access");
   const r = (await batchReport(root.id))!;
   const text = batchReportText(r);
+  const [batchPeople, batchChoices] = sup ? await Promise.all([
+    (await import("@/lib/db")).db.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    (await import("@/lib/db")).db.callBatch.findMany({ where: { campaignId: root.campaignId, id: { not: root.id } }, orderBy: { createdAt: "asc" }, select: { id: true, name: true } }),
+  ]) : [[], []];
   const unassigned = sup ? await (await import("@/lib/db")).db.callTarget.count({ where: { campaignId: root.campaignId, assigneeId: null, status: { in: ["new", "retry"] } } }) : 0;
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
   // Per number: result in each round (latest call of that round) and overall.
@@ -107,12 +112,13 @@ export default async function BatchReportPage({ params }: { params: Promise<{ id
       <Card className="overflow-x-auto">
         <div className="border-b border-line px-4 py-3"><h2 className="text-sm font-semibold">Every number ({rows.length})</h2></div>
         <table className="w-full min-w-[820px] text-sm">
-          <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr><th className="px-4 py-2.5">Number</th><th className="px-4 py-2.5">1st round</th><th className="px-4 py-2.5">2nd round</th><th className="px-4 py-2.5">Tries</th><th className="px-4 py-2.5">Last call</th><th className="px-4 py-2.5">Remarks</th></tr></thead>
+          <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr>{sup && <th className="w-10 px-4 py-2.5"><BulkAll form="bulk-batch-num" /></th>}<th className="px-4 py-2.5">Number</th><th className="px-4 py-2.5">1st round</th><th className="px-4 py-2.5">2nd round</th><th className="px-4 py-2.5">Tries</th><th className="px-4 py-2.5">Last call</th><th className="px-4 py-2.5">Remarks</th></tr></thead>
           <tbody className="divide-y divide-line">
             {rows.map((t) => {
               const a = res(t.id, 1), b = t.round === 2 ? res(t.id, 2) : null;
               return (
                 <tr key={t.id} className="align-top hover:bg-canvas/40">
+                  {sup && <td className="px-4 py-2"><BulkTick form="bulk-batch-num" id={t.id} label={t.name ?? t.phone} /></td>}
                   <td className="px-4 py-2"><span className="font-medium">{t.name ?? "—"}</span><span className="block font-mono text-xs text-muted">{fmtPhone(t.phone)}</span>{t.leadId && <Link href={`/crm/leads/${t.leadId}`} className="text-xs font-medium text-emerald-700 hover:underline">In CRM</Link>}</td>
                   <td className="px-4 py-2">{a ? <Badge tone={tone(a)}>{outcome(a)?.label ?? a}</Badge> : <span className="text-xs text-muted">Not called</span>}</td>
                   <td className="px-4 py-2">{t.round === 2 ? (b ? <Badge tone={tone(b)}>{outcome(b)?.label ?? b}</Badge> : <span className="text-xs text-amber-700">Waiting</span>) : <span className="text-muted/50">·</span>}</td>
@@ -125,6 +131,16 @@ export default async function BatchReportPage({ params }: { params: Promise<{ id
           </tbody>
         </table>
       </Card>
+      {sup && <p className="mt-2 text-xs text-muted">Tick numbers (Shift-click for a range) to move, give, reset or remove them. More tools: <Link href={`/calls/numbers?batch=${root.id}`} className="font-medium text-navy-700 hover:underline">Manage numbers</Link>.</p>}
+      {sup && <BulkBar form="bulk-batch-num" action={numbersAction} noun="number(s)" people={batchPeople} ops={[
+        { value: "assign", label: "Give to an agent", needsPerson: true },
+        { value: "unassign", label: "Back to unassigned" },
+        { value: "new_batch", label: "Make a new batch (named)…", needsText: "New batch name", optionalPerson: "Unassigned (or give to…)" },
+        { value: "move_batch", label: "Move to a batch", choices: batchChoices, choiceLabel: "Choose batch…" },
+        { value: "reset", label: "Call again (reset)" },
+        { value: "dnc", label: "Do not call", danger: true },
+        { value: "delete", label: "Remove", danger: true },
+      ]} />}
     </>
   );
 }
