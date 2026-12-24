@@ -63,7 +63,7 @@ export default async function MachinesPage({ searchParams }: { searchParams: Pro
         </div>
       )}
 
-      <div className="mb-4 flex items-center gap-1">
+      <div className="mb-4 flex flex-wrap items-center gap-1">
         {([["all", "All"], ["active", "Active"], ["inactive", "Inactive"]] as const).map(([k, l]) => (
           <Link key={k} href={k === "all" ? "/hr/attendance/machines" : `/hr/attendance/machines?show=${k}`} className={cn("inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm", show === k ? "bg-navy-900 font-medium text-white" : "text-muted hover:bg-canvas hover:text-ink")}>
             {l}<span className={cn("rounded-full px-1.5 text-xs tabular-nums", show === k ? "bg-white/20" : "bg-black/5")}>{counts[k]}</span>

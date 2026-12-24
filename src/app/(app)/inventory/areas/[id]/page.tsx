@@ -16,6 +16,7 @@ import { areaWhere, pkRange, pkShort, unitWhere } from "@/lib/inventory";
 import { Badge, Card, Drawer, EmptyState } from "@/components/ui";
 import { StatusPill } from "@/components/crm/bits";
 import { AreaForm } from "../../catalog-forms";
+import { MapSearch } from "@/components/inventory/map-search";
 import { deleteArea } from "../../catalog-actions";
 
 export const metadata = { title: "Area" };
@@ -40,6 +41,8 @@ export default async function AreaPage({ params, searchParams }: { params: Promi
     db.lead.findMany({ where: { AND: [can(user, "crm.leads") ? leadScope : { id: "" }, asked] }, include: { status: true, owner: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 25 }),
     db.lead.count({ where: asked }),
   ]);
+  // Map: this area's available listings that have a location.
+  const pins = await db.unit.findMany({ where: { AND: [visible, areaWhere(a.name), { status: "available", lat: { not: null }, lng: { not: null } }] }, select: { id: true, title: true, unitNo: true, price: true, lat: true, lng: true, area: true, type: true, purpose: true }, take: 1500, orderBy: { updatedAt: "desc" } });
   const [subAreas, budgets, logos, planFiles] = await Promise.all([
     db.inventoryArea.findMany({ where: { parent: a.name }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.lead.findMany({ where: { ...asked, budgetMax: { not: null } }, select: { budgetMax: true } }),
@@ -208,6 +211,18 @@ export default async function AreaPage({ params, searchParams }: { params: Promi
           )}
         </Card>
       </div></>}
+
+      <section className="mt-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 font-display text-lg font-semibold"><MapPin className="size-5 text-navy-700" /> {a.name} on the map</h2>
+          <span className="flex gap-2 text-sm">
+            {a.mapUrl && <a href={a.mapUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-1.5 hover:bg-canvas"><ExternalLink className="size-3.5" /> Google Maps</a>}
+            <Link href={`/inventory/map?area=${encodeURIComponent(a.name)}`} className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-1.5 hover:bg-canvas">Big map</Link>
+          </span>
+        </div>
+        {pins.length ? <MapSearch listings={pins.map((u) => ({ id: u.id, title: u.title || u.unitNo, price: u.price, lat: u.lat!, lng: u.lng!, area: u.area, type: u.type, purpose: u.purpose, href: `/inventory/units/${u.id}` }))} />
+          : <Card><EmptyState title="No listings with a location here yet" description="Listings from Zameen come with their location; others get one when edited (paste a Google Maps link)." /></Card>}
+      </section>
 
       {projects.length > 0 && (
         <section className={sp.view === "projects" ? "mb-6" : "mt-6"}>

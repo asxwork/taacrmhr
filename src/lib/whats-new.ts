@@ -33,6 +33,18 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "area-map", who: "Everyone in Inventory", title: "Areas on the map",
+        body: "Every area page now has a map of its available listings (tap a pin for price and link), with Google Maps and “Big map” buttons. Inventory → Map has an area picker to show just one area.",
+        href: "/inventory/map", show: m("inventory.units"),
+        check: ["Open an area with listings that have a location → the map shows their pins; Big map opens Inventory → Map filtered to that area."],
+      },
+      {
+        id: "ai-paste-qwen", who: "Super Admin", title: "Projects AI mode: paste text, Qwen ready",
+        body: "Inventory → Projects → AI mode now has a box to paste the project's details (a WhatsApp message, website text, price list) instead of, or as well as, files. AMS can also use Qwen to read them once a Qwen API key is added on the server.",
+        href: "/inventory/projects/ai", show: sa, feature: "inv-projects-ai",
+        check: ["AI mode → paste a few lines (name, sizes, prices, 25% down, possession) → Read with AI → the fields are filled."],
+      },
+      {
         id: "lead-page-layout", who: "Everyone in CRM", title: "Lead page layouts",
         body: "On a lead, the new “Layout” button (next to Edit) lets you move the blocks (lead score, follow-up plan, contact, source, requirement, more) up or down and hide the ones you don't use. Save it as your own layout, or go back to the standard one. Super Admins can set the standard layout for everyone.",
         href: "/crm/leads", show: m("crm.leads"),

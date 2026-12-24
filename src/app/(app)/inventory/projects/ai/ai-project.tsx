@@ -41,6 +41,7 @@ const FIELDS: [string, string, "text" | "area" | "num"][] = [
 
 export function AiProject() {
   const [docs, setDocs] = useState<Doc[]>([]);
+  const [pasted, setPasted] = useState("");
   const [step, setStep] = useState<"pick" | "reading" | "check">("pick");
   const [progress, setProgress] = useState("");
   const [err, setErr] = useState("");
@@ -72,6 +73,7 @@ export function AiProject() {
       setProgress("Reading the brochure and payment plans…");
       const fd = new FormData();
       for (const d of docs) fd.append("file", d.file);
+      if (pasted.trim()) fd.set("text", pasted);
       const r = await aiReadProject(fd);
       if ("error" in r) { setErr(r.error); setVals({ name: "", city: "Karachi" }); setBy(null); }
       else { setVals(fieldsFrom(r.facts)); setBy(r.by); }
@@ -121,8 +123,10 @@ export function AiProject() {
               ))}
             </ul>
           )}
+          <label className="mt-4 block text-sm"><span className="mb-1 block font-medium">Or paste the project&apos;s details <span className="font-normal text-muted">(WhatsApp message, website text, price list…)</span></span>
+            <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} rows={5} disabled={step === "reading"} className="input resize-y text-sm" placeholder={"e.g. Emaar Oceanfront, DHA Phase 8\n2 bed 1,450 sq ft — PKR 6.5 Cr\n25% down, 3 years quarterly, possession Dec 2028"} /></label>
           <div className="mt-4 flex items-center gap-3">
-            <button type="button" onClick={read} disabled={!docs.length || step === "reading"} className="inline-flex h-10 items-center gap-2 rounded-lg bg-navy-900 px-5 text-sm font-semibold text-white hover:bg-navy-800 disabled:opacity-50">
+            <button type="button" onClick={read} disabled={(!docs.length && !pasted.trim()) || step === "reading"} className="inline-flex h-10 items-center gap-2 rounded-lg bg-navy-900 px-5 text-sm font-semibold text-white hover:bg-navy-800 disabled:opacity-50">
               {step === "reading" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {step === "reading" ? "Reading…" : "Read with AI"}
             </button>
             {step === "reading" && <span className="text-sm text-muted">{progress} (a big brochure can take a minute)</span>}

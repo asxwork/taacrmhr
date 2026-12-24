@@ -114,8 +114,9 @@ export async function aiReadProject(fd: FormData): Promise<{ facts: import("@/li
   const user = await requirePermission("inventory.projects", "create");
   if (!user.isSuperAdmin) return { error: "AI mode is for Super Admins only." };
   const files = filesOf(fd, "file");
-  if (!files.length) return { error: "Choose the brochure and payment plan files first." };
-  const r = await factsFromUploads(files, 8).catch((e) => { console.error("AI mode: reading the files failed:", e); return null; });
+  const pasted = String(fd.get("text") ?? "");
+  if (!files.length && !pasted.trim()) return { error: "Choose the brochure and payment plan files, or paste the project's details." };
+  const r = await factsFromUploads(files, 8, pasted).catch((e) => { console.error("AI mode: reading the files failed:", e); return null; });
   return r ?? { error: "Couldn't read these files. Check they're PDFs or pictures, or fill the project by hand." };
 }
 

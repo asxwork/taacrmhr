@@ -41,10 +41,10 @@ export function SheetChecker() {
   return (
     <div className="space-y-5">
       <form ref={form} onSubmit={(e) => { e.preventDefault(); check(); }} className="space-y-3 rounded-xl border border-line bg-surface p-4">
-        <label className="flex cursor-pointer items-center gap-3 rounded-lg border-2 border-dashed border-line px-4 py-4 hover:bg-canvas">
+        <label className="flex cursor-pointer flex-wrap items-center gap-3 rounded-lg border-2 border-dashed border-line px-4 py-4 hover:bg-canvas">
           <FileSpreadsheet className="size-6 text-muted" />
           <span className="text-sm"><b className="font-medium">Your expense workbook (.xlsx)</b><span className="block text-xs text-muted">The same file you keep: BUSHRA, SAMAD, OTHER and Sir Personal sheets.</span></span>
-          <input name="file" type="file" accept=".xlsx" required className="ml-auto text-xs" />
+          <input name="file" type="file" accept=".xlsx" required className="ml-auto min-w-0 max-w-full text-xs" />
         </label>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           {SHEETS.map(([k, l]) => <label key={k} className="flex items-center gap-1.5"><input type="checkbox" name={`sheet_${k}`} defaultChecked className="accent-navy-900" /> {l}</label>)}

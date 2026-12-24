@@ -73,8 +73,9 @@ async function factsByClaude(files: { kind: string; title: string; path: string 
   return factsByClaudeFrom(items);
 }
 
-async function factsByClaudeFrom(items: { label: string; media: string; buf: Buffer }[]): Promise<ProjectFacts | null> {
+async function factsByClaudeFrom(items: { label: string; media: string; buf: Buffer }[], pasted = ""): Promise<ProjectFacts | null> {
   const content: Anthropic.ContentBlockParam[] = [];
+  if (pasted) content.push({ type: "text", text: `Details pasted by the team:\n${pasted}` });
   let bytes = 0;
   for (const { label, media, buf } of items) {
     if (bytes + buf.length > 24_000_000) continue;
@@ -176,21 +177,58 @@ export function summaryText(name: string, f: ProjectFacts) {
 }
 
 export const summaryAiOn = () => !!process.env.ANTHROPIC_API_KEY;
+/** Qwen (Alibaba Cloud Model Studio): used when QWEN_API_KEY is set on the server and Claude isn't (or fails). */
+export const qwenOn = () => !!process.env.QWEN_API_KEY;
+
+/** Project facts from plain text with Qwen (OpenAI-compatible chat API, JSON answer checked against the same schema). */
+async function factsByQwen(text: string): Promise<ProjectFacts | null> {
+  const base = (process.env.QWEN_BASE_URL || "https://dashscope-intl.aliyuncs.com/compatible-mode/v1").replace(/\/$/, "");
+  const shape = JSON.stringify(z.toJSONSchema(Facts));
+  const r = await fetch(`${base}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.QWEN_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: process.env.QWEN_MODEL || "qwen-plus",
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: `You read real-estate project documents from Pakistan (prices in PKR; lakh = 100,000, crore = 10,000,000) and answer with one JSON object matching this JSON Schema: ${shape}. Only use what the text says; leave a field empty ("" or 0 or []) when it isn't there.` },
+        { role: "user", content: text.slice(0, 60_000) },
+      ],
+    }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!r.ok) throw new Error(`Qwen ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const j = (await r.json()) as { choices?: { message?: { content?: string } }[] };
+  const raw = j.choices?.[0]?.message?.content ?? "";
+  // Missing fields become empty ("" / 0 / []) so one forgotten field doesn't throw the whole answer away.
+  const got = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")) as Record<string, unknown>;
+  const blank = Object.fromEntries(Object.entries(Facts.shape).map(([k, t]) => [k, t instanceof z.ZodArray ? [] : t instanceof z.ZodNumber ? 0 : ""]));
+  const parsed = Facts.safeParse({ ...blank, ...got });
+  if (!parsed.success) console.error("Qwen answer didn't fit:", parsed.error.issues.slice(0, 3));
+  return parsed.success ? parsed.data : null;
+}
 
 /** Facts from files that are only being uploaded (the New project form fills its fields from them). */
-export async function factsFromUploads(files: File[], max = 4): Promise<{ facts: ProjectFacts; by: "ai" | "text" } | null> {
+export async function factsFromUploads(files: File[], max = 4, pasted = ""): Promise<{ facts: ProjectFacts; by: "ai" | "text" } | null> {
   const items: { label: string; media: string; buf: Buffer }[] = [];
   for (const f of files.slice(0, max)) {
     const media = mediaOf(f.name) ?? (f.type === "application/pdf" || (IMG as readonly string[]).includes(f.type) ? f.type : null);
     if (media && f.size <= 30_000_000) items.push({ label: f.name, media, buf: Buffer.from(await f.arrayBuffer()) });
   }
-  if (!items.length) return null;
-  if (summaryAiOn()) {
-    try { const facts = await factsByClaudeFrom(items); if (facts) return { facts, by: "ai" }; } catch (e) { console.error("Reading project files (Claude) failed, using the text instead:", e instanceof Anthropic.APIError ? e.status : e); }
+  pasted = pasted.trim().slice(0, 40_000);
+  if (!items.length && !pasted) return null;
+  if (summaryAiOn() && items.length) {
+    try { const facts = await factsByClaudeFrom(items, pasted); if (facts) return { facts, by: "ai" }; } catch (e) { console.error("Reading project files (Claude) failed, using the text instead:", e instanceof Anthropic.APIError ? e.status : e); }
   }
-  const texts: string[] = [];
+  const texts: string[] = pasted ? [pasted] : [];
   for (const it of items) texts.push(await readBillText(it.buf, { pdf: it.media === "application/pdf" }));
   const text = texts.join("\n\n");
+  if ((qwenOn() || (summaryAiOn() && !items.length)) && text.trim().length > 20) {
+    try {
+      const facts = qwenOn() ? await factsByQwen(text) : await factsByClaudeFrom([], text);
+      if (facts) return { facts, by: "ai" };
+    } catch (e) { console.error("Reading project text (AI) failed, using rules instead:", (e as Error).message); }
+  }
   return text.trim().length > 20 ? { facts: factsFromText(text), by: "text" } : null;
 }
 
