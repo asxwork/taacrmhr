@@ -189,6 +189,39 @@ export async function saveReportTemplates(_: FormState, fd: FormData): Promise<F
     })),
   }));
   await db.setting.upsert({ where: { key: TEMPLATES_KEY }, update: { value: JSON.stringify(clean) }, create: { key: TEMPLATES_KEY, value: JSON.stringify(clean) } });
+  await rememberSeen(clean.map((t) => t.id));
   revalidatePath("/me/report"); revalidatePath("/reports/day-reports/questions");
   return { ok: true, message: "Templates saved." };
+}
+
+/** Every template id ever saved, so a ready-made one deleted on purpose isn't added back. */
+async function rememberSeen(ids: string[]) {
+  const { DEFAULT_TEMPLATES } = await import("@/lib/report-templates");
+  const key = `${TEMPLATES_KEY}.seen`;
+  const cur = new Set<string>(JSON.parse((await db.setting.findUnique({ where: { key } }))?.value ?? "[]") as string[]);
+  for (const id of [...ids, ...DEFAULT_TEMPLATES.map((d) => d.id)]) cur.add(id);
+  await db.setting.upsert({ where: { key }, update: { value: JSON.stringify([...cur]) }, create: { key, value: JSON.stringify([...cur]) } });
+}
+
+/** Who gets which format: give a person one layout (taken off any other), or a custom copy just for them. */
+export async function assignReportFormat(fd: FormData) {
+  const user = await requireUser();
+  const { can } = await import("@/lib/permissions");
+  if (!user.isSuperAdmin && !can(user, "hr.employees", "edit")) return;
+  const { reportTemplates } = await import("@/lib/work-report");
+  const personId = String(fd.get("userId") ?? ""), choice = String(fd.get("templateId") ?? ""), op = String(fd.get("op") ?? "assign");
+  const person = await db.user.findUnique({ where: { id: personId }, select: { id: true, name: true } });
+  if (!person) return;
+  let list = (await reportTemplates()).map((t) => ({ ...t, users: (t.users ?? []).filter((u) => u !== personId) }));
+  if (op === "custom") {
+    // A copy of their current layout, named for them, that only they get — edit its lines on Report templates.
+    const base = list.find((t) => t.id === choice) ?? list.find((t) => t.id === "general") ?? list[0]!;
+    const id = `p${Date.now().toString(36)}`;
+    const copy = { ...base, id, name: `${person.name}'s report`, departments: [], designations: [], keywords: [], users: [personId] };
+    const gi = list.findIndex((t) => t.id === "general");
+    list = gi >= 0 ? [...list.slice(0, gi), copy, ...list.slice(gi)] : [...list, copy];
+  } else if (choice) list = list.map((t) => (t.id === choice ? { ...t, users: [...(t.users ?? []), personId] } : t));
+  await db.setting.upsert({ where: { key: TEMPLATES_KEY }, update: { value: JSON.stringify(list) }, create: { key: TEMPLATES_KEY, value: JSON.stringify(list) } });
+  await rememberSeen(list.map((t) => t.id));
+  revalidatePath("/reports/day-reports/questions"); revalidatePath("/me/report");
 }

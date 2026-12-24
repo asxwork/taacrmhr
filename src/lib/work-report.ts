@@ -27,8 +27,16 @@ export async function questionsFor(userId: string) {
 /** The daily report templates (Day reports → Report templates); the built-in ones until Super Admin saves their own. */
 export const TEMPLATES_KEY = "workreport.templates";
 export async function reportTemplates(): Promise<ReportTemplate[]> {
-  const saved = parseJson<ReportTemplate[] | null>((await db.setting.findUnique({ where: { key: TEMPLATES_KEY } }))?.value, null);
-  return saved?.length ? saved : DEFAULT_TEMPLATES;
+  const rows = await db.setting.findMany({ where: { key: { in: [TEMPLATES_KEY, `${TEMPLATES_KEY}.seen`] } } });
+  const saved = parseJson<ReportTemplate[] | null>(rows.find((r) => r.key === TEMPLATES_KEY)?.value, null);
+  if (!saved?.length) return DEFAULT_TEMPLATES;
+  // New ready-made layouts (Calling, HR, Admin, Finance, Team lead) appear once in a saved list, before "Everyone else";
+  // one that was deleted on purpose stays deleted (the save remembers every id it has seen).
+  const seen = new Set(parseJson<string[]>(rows.find((r) => r.key === `${TEMPLATES_KEY}.seen`)?.value, []));
+  const add = DEFAULT_TEMPLATES.filter((d) => !saved.some((s) => s.id === d.id) && !seen.has(d.id));
+  if (!add.length) return saved;
+  const gi = saved.findIndex((s) => s.id === "general");
+  return gi >= 0 ? [...saved.slice(0, gi), ...add, ...saved.slice(gi)] : [...saved, ...add];
 }
 export async function templateFor(userId: string) {
   const [list, emp] = await Promise.all([reportTemplates(), db.employee.findUnique({ where: { userId }, select: { departmentId: true, designationId: true, department: { select: { name: true } }, designation: { select: { name: true } } } })]);

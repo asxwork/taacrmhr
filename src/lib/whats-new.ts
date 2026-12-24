@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "report-formats-people", who: "Super Admin · HR", title: "Daily reports: a format for everyone",
+        body: "Reports → Day reports → Report templates now starts with “Who gets which format”: every person, the layout they fill today, a dropdown to change it, and “Custom for <name>” to make a personal copy you can edit. New ready-made layouts: Calling (CSR), HR, Admin / Office, Finance / Accounts and Team lead / Manager, next to Sales, Marketing, Social media, Designer and Videographer.",
+        href: "/reports/day-reports/questions", show: sa,
+        check: ["Report templates → pick a person → Custom for them → their copy appears below to edit; their My Space → Daily report shows it."],
+      },
+      {
         id: "backup-security", who: "Super Admin", title: "Backups: industry-level protection",
         body: "Settings → Backup now has: “Confirm it's you” — restoring, changing backup settings, disconnecting a copy, making a recovery key or downloading the key file needs your 2-step code (or password) again; every such action, and every failed check, is notified and emailed to all Super Admins with time and IP. Daily copies are always kept 30+ days. The backup encryption key changes every 90 days (old backups still open). A lock test checks the second copy can't be deleted, and a Backup security score shows what's still missing.",
         href: "/settings/backup", show: sa,
