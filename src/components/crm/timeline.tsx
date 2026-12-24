@@ -127,6 +127,15 @@ function TodoCard({ item, path, editable, canDelete }: { item: TimelineItem; pat
                 <Check className="size-3.5" /> Completed
               </button>
             </form>}
+            {/* On a lead: close this one and plan the next call in the same tap. */}
+            {editable && path.startsWith("/crm/leads/") && ([[1, "+ call tomorrow"], [3, "+ in 3 days"], [7, "+ in a week"]] as const).map(([n, l]) => (
+              <form key={n} action={toggleActivity}>
+                <input type="hidden" name="id" value={item.id} />
+                <input type="hidden" name="path" value={path} />
+                <input type="hidden" name="next" value={n} />
+                <button className="h-8 rounded-lg border border-line px-2.5 text-xs font-medium text-ink/80 transition hover:bg-canvas" title={`Mark done and plan a call ${l.replace("+ ", "")}`}>Done {l}</button>
+              </form>
+            ))}
             {canDelete && <form action={deleteActivity} className="ml-auto">
               <input type="hidden" name="id" value={item.id} />
               <input type="hidden" name="path" value={path} />

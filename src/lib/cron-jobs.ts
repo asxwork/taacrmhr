@@ -189,6 +189,8 @@ export async function runDueJobs() {
   let fsAt = 0; try { fsAt = fs ? +new Date(JSON.parse(fs.value).at) : 0; } catch {}
   if (Date.now() - fsAt > 15 * 60_000) await once("filesync", async () => { await (await import("./file-safety")).syncFileCopies(); });
   await once("localdb", async () => { await (await import("./file-safety")).localSnapshotIfDue(); });
+  // Calls: tell supervisors when an agent has made no call for a while during calling hours.
+  await once("callidle", async () => { await (await import("./call-idle")).checkIdleCallers(); });
   // Alarm when important records suddenly drop (checked every 10 minutes).
   await once("datadrops", async () => { await (await import("./data-safety")).checkDataDrops(); });
   // Test site: a full restore rehearsal from the newest backup every 3 months.

@@ -83,6 +83,8 @@ export const FEATURES = [
   { key: "inv-projects", label: "Inventory projects", group: "CRM", app: "crm", paths: ["/inventory/projects", "/inventory?tab=projects"], about: "Projects with photos, payment plan, amenities and documents (details read from the brochure)" },
   { key: "inv-developers", label: "Inventory developers", group: "CRM", app: "crm", paths: ["/inventory/developers", "/inventory?tab=developers"], about: "Developers list" },
   { key: "inv-areas", label: "Inventory areas", group: "CRM", app: "crm", paths: ["/inventory/areas", "/inventory?tab=areas"], about: "Areas list" },
+  { key: "calls-idle", label: "Calls: idle alert", group: "CRM", app: "crm", paths: [], about: "Supervisors are told when an agent makes no call for 20 minutes during calling hours" },
+  { key: "calls-leaderboard", label: "Calls: leaderboard & streaks", group: "CRM", app: "crm", paths: [], about: "Top caller, most interested, best reach rate and target streaks on the wallboard" },
   { key: "calls-callbacks", label: "Calls: callbacks", group: "CRM", app: "crm", paths: ["/calls/callbacks"], about: "Calls to return" },
   { key: "calls-templates", label: "Calls: message templates", group: "CRM", app: "crm", paths: ["/calls/templates"], about: "WhatsApp message templates agents pick in the dialer" },
   { key: "calls-history", label: "Calls: history", group: "CRM", app: "crm", paths: ["/calls/history"], about: "Every call made" },

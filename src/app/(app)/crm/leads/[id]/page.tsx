@@ -13,7 +13,7 @@ import { notFound } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
 import { ArrowLeft, ArrowRightLeft, CalendarClock, ChevronDown, FileText, Mail, MessageCircle, Pencil, Phone, Trash2 } from "lucide-react";
 import { disabledFeatures } from "@/lib/features";
-import { startFollowUpPlan } from "../../activity-actions";
+import { planNextCall, startFollowUpPlan } from "../../activity-actions";
 import { CADENCES } from "@/lib/deal-health";
 import { db } from "@/lib/db";
 import { can, requirePermission, scopeWhere } from "@/lib/permissions";
@@ -288,6 +288,16 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
       </div>
 
       <LeadJourney createdAt={lead.createdAt} events={events} activities={activities} />
+      {lead.status.kind === "open" && !activities.some((x) => x.type !== "system" && !x.doneAt && x.dueAt) && can(user, "crm.activities", "create") && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+          <CalendarClock className="size-4" /> <b>Nothing planned</b> for this lead — it won&apos;t show in anyone&apos;s Today or Overdue list.
+          <span className="ml-auto flex flex-wrap gap-1.5">
+            {([[1, "Call tomorrow"], [3, "In 3 days"], [7, "In a week"]] as const).map(([n, l]) => (
+              <form key={n} action={planNextCall}><input type="hidden" name="leadId" value={lead.id} /><input type="hidden" name="next" value={n} /><button className="h-8 rounded-lg border border-amber-300 bg-white px-3 text-xs font-medium hover:bg-amber-100">{l}</button></form>
+            ))}
+          </span>
+        </div>
+      )}
 
       <nav className="mb-5 flex flex-wrap gap-1">
         {tabLink("general", "General")}

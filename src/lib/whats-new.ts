@@ -33,6 +33,18 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "calls-idle-leaderboard", who: "Calling supervisors · Agents", title: "Calls: idle alert, leaderboard and streaks",
+        body: "Supervisors (and the agent's manager) get a notification when an agent has started calling but made no call for 20 minutes during calling hours (11 am–7 pm, not on a break) — once per idle stretch. The wallboard now shows today's top caller, most interested, best reach rate, and target streaks: how many working days in a row each agent hit their calls target.",
+        href: "/calls/wallboard", show: m("calls", "edit"), feature: "calls-leaderboard",
+        check: ["Wallboard → four boxes at the top: Top caller, Most interested, Best reach rate, Target streaks."],
+      },
+      {
+        id: "lead-done-plan-next", who: "Agents", title: "Leads: done + plan the next call in one tap",
+        body: "On a lead's task, next to Completed: “Done + call tomorrow”, “+ in 3 days”, “+ in a week” close the task and plan the next call, so the lead stays in your Today / Overdue lists. A lead with nothing planned shows an amber bar with the same buttons; the Leads list's “Nothing planned” pill finds them all.",
+        href: "/crm/leads?activity=none", show: m("crm.leads"),
+        check: ["Open a lead with an overdue task → Done + call tomorrow → the task is done and a “Follow up” call appears for tomorrow."],
+      },
+      {
         id: "back-where-you-came", who: "Everyone", title: "Back arrows go where you came from",
         body: "Every ← back arrow in AMS now takes you to the page you were on before (with its filters), not a fixed dashboard. Forms you just saved are skipped. If you opened a page fresh from a link, the arrow goes to its section as before.",
         href: "/home", show: () => true,

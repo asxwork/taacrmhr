@@ -37,7 +37,30 @@ export async function toggleActivity(fd: FormData) {
   const act = await editableActivity(str(fd, "id"));
   if (!act) return;
   await db.activity.update({ where: { id: act.id }, data: { doneAt: act.doneAt ? null : new Date() } });
+  // "Done + call tomorrow / in 3 days / in a week": the next follow-up is planned in the same tap, so the lead stays
+  // in its agent's Today / Overdue lists instead of dropping out with nothing planned.
+  const days = Number(str(fd, "next"));
+  if (!act.doneAt && days > 0 && days <= 30 && act.leadId) await planFollowUp(act.leadId, days, act.ownerId, `Follow up: ${act.subject}`.slice(0, 190));
   revalidatePath(str(fd, "path") || "/crm/tasks");
+}
+
+/** A call planned N days from now at 11 am (Karachi), for the lead's agent. */
+async function planFollowUp(leadId: string, days: number, ownerId: string | null, subject: string) {
+  const user = await requireUser();
+  const lead = await db.lead.findUnique({ where: { id: leadId }, select: { ownerId: true, branchId: true } });
+  if (!lead) return;
+  const d = new Date(Date.now() + days * 86_400_000);
+  const due = new Date(`${new Date(+d + 5 * 3_600_000).toISOString().slice(0, 10)}T11:00:00+05:00`);
+  await db.activity.create({ data: { type: "call", subject, leadId, dueAt: due, ownerId: ownerId ?? lead.ownerId ?? user.id, createdById: user.id, branchId: lead.branchId } });
+}
+
+/** Lead with nothing planned: plan the next call in one tap (lead page banner). */
+export async function planNextCall(fd: FormData) {
+  const user = await requirePermission("crm.activities", "create");
+  const leadId = str(fd, "leadId"), days = Number(str(fd, "next"));
+  if (!(await canAccessEntity(user, { leadId })) || !(days > 0 && days <= 30)) return;
+  await planFollowUp(leadId, days, null, "Follow-up call");
+  revalidatePath(`/crm/leads/${leadId}`);
 }
 
 /** Activities are the record of what agents did: deleting needs the Activities → Delete permission (off by default). */
