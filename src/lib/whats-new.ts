@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "back-where-you-came", who: "Everyone", title: "Back arrows go where you came from",
+        body: "Every ← back arrow in AMS now takes you to the page you were on before (with its filters), not a fixed dashboard. Forms you just saved are skipped. If you opened a page fresh from a link, the arrow goes to its section as before.",
+        href: "/home", show: () => true,
+        check: ["Calls → Numbers → open a batch → ← goes back to Numbers (not the Dialer)."],
+      },
+      {
         id: "calls-fresh-start", who: "Calling supervisors", title: "Calls: give old numbers a fresh start",
         body: "Calls → Numbers (or a batch report): tick old numbers → “Fresh start for another agent”, name the new batch and pick the agent. The new agent gets them clean — no earlier result, remarks or tries in their dialer. The first agent's record is kept: it shows as “Earlier: …” on the Numbers page and in the Excel download, and every old call stays in History and Reports under the agent who made it.",
         href: "/calls/numbers?show=all", show: m("calls", "edit"),

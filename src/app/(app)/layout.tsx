@@ -27,6 +27,7 @@ import { isTestSite } from "@/lib/test-site";
 import { ReportDensity } from "@/components/report-density";
 import { PageHelp } from "@/components/page-help";
 import { BackLink } from "@/components/back-link";
+import { NavHistory } from "@/components/nav-history";
 import { visibleTutorials } from "@/lib/tutorial-access";
 import { sectionVideos, videoUrl, videoVersions } from "@/lib/section-videos";
 import { SECTIONS, type SectionTab } from "@/lib/sections";
@@ -169,6 +170,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <PageTransition>
             {/* View as is read-only: every input and button on the page is disabled (the server refuses writes too). */}
             <fieldset disabled={!!user.viewAs && !user.viewAs.edit} className="m-0 min-w-0 border-0 p-0">
+              <Suspense><NavHistory /></Suspense>
               <Suspense><BackLink pages={pages.map((x) => ({ href: x.href, label: x.label }))} apps={apps.map((a) => ({ key: a.key, name: a.name, home: a.home, prefixes: a.prefixes }))} /></Suspense>
               <Suspense><FlashToast /></Suspense>
               {!offFeature && <Suspense><SectionTabs sections={SECTIONS
