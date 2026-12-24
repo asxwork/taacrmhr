@@ -288,11 +288,11 @@ export default async function DialerPage({ searchParams }: { searchParams: Promi
                 <div className="max-h-72 overflow-y-auto whitespace-pre-line text-sm leading-relaxed">{target.campaign.script.replace(/\{\{\s*name\s*\}\}/g, target.name ?? "sir/madam").replace(/\{\{\s*agent\s*\}\}/g, user.name)}</div>
               </Card>
             )}
-            {(target.logs.length > 0 || target.notes) && (
+            {(target.logs.filter((l) => !target.freshSince || l.startedAt >= target.freshSince).length > 0 || target.notes) && (
               <Card className="p-5">
                 <p className="mb-2 text-xs uppercase tracking-wide text-muted">Earlier</p>
                 <ul className="space-y-2 text-sm">
-                  {target.logs.map((l) => <li key={l.id} className="flex justify-between gap-2"><Badge tone="neutral">{outcome(l.outcome)?.label ?? l.outcome}</Badge><span className="text-xs text-muted">{format(l.startedAt, "d MMM, h:mm a")}</span></li>)}
+                  {target.logs.filter((l) => !target.freshSince || l.startedAt >= target.freshSince).map((l) => <li key={l.id} className="flex justify-between gap-2"><Badge tone="neutral">{outcome(l.outcome)?.label ?? l.outcome}</Badge><span className="text-xs text-muted">{format(l.startedAt, "d MMM, h:mm a")}</span></li>)}
                 </ul>
                 {target.notes && <p className="mt-2 whitespace-pre-line text-xs text-muted">{target.notes}</p>}
               </Card>

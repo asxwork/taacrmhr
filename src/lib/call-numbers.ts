@@ -95,6 +95,25 @@ export async function applyToNumbers(op: string, value: string, sel: { ids?: str
     const ids = rows.filter((r) => r.campaignId !== c.id && !there.has(r.phoneKey)).map((r) => r.id);
     n = (await db.callTarget.updateMany({ where: { id: { in: ids } }, data: { campaignId: c.id, batchId: null, assigneeId: null, status: "new", outcome: null, attempts: 0, callbackAt: null, round: 1 } })).count;
     msg = `moved to ${c.name} (unassigned, ready to call)${rows.length - ids.length ? ` · ${rows.length - ids.length} were already in it` : ""}`;
+  } else if (op === "fresh") {
+    // Fresh start: keep what happened so far (agent, result, remarks, tries), then give the numbers clean to the new
+    // agent in a new named batch. They don't see the earlier feedback; supervisors and reports still do.
+    const [rawName, agentId] = value.split("|");
+    const name = (rawName ?? "").trim().slice(0, 120) || `Fresh round · ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+    const agent = agentId ? await db.user.findFirst({ where: { id: agentId, active: true }, select: { id: true, name: true } }) : null;
+    const rows = await db.callTarget.findMany({ where: { AND: [where, { status: { not: "dnc" } }] }, select: { id: true, campaignId: true, assigneeId: true, status: true, outcome: true, notes: true, attempts: true, lastCalledAt: true, batch: { select: { name: true } } } });
+    const worked = rows.filter((t) => t.attempts > 0 || t.outcome || t.notes);
+    for (let i = 0; i < worked.length; i += 500) await db.callTargetPast.createMany({ data: worked.slice(i, i + 500).map((t) => ({ targetId: t.id, agentId: t.assigneeId, status: t.status, outcome: t.outcome, notes: t.notes, attempts: t.attempts, lastCalledAt: t.lastCalledAt, batchName: t.batch?.name ?? null, endedById: by.id })) });
+    const byCamp = new Map<string, string[]>();
+    for (const t of rows) byCamp.set(t.campaignId, [...(byCamp.get(t.campaignId) ?? []), t.id]);
+    const camps = new Map((await db.callCampaign.findMany({ where: { id: { in: [...byCamp.keys()] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+    const now = new Date();
+    for (const [cid, ids] of byCamp) {
+      const b = await db.callBatch.create({ data: { campaignId: cid, name: byCamp.size > 1 ? `${name} · ${camps.get(cid) ?? ""}` : name, assigneeId: agent?.id ?? null, givenById: agent ? by.id : null } });
+      for (let i = 0; i < ids.length; i += 1000) n += (await db.callTarget.updateMany({ where: { id: { in: ids.slice(i, i + 1000) } }, data: { batchId: b.id, assigneeId: agent?.id ?? null, status: "new", outcome: null, notes: null, attempts: 0, callbackAt: null, round: 1, freshSince: now, givenById: agent ? by.id : null, givenAt: agent ? now : null } })).count;
+    }
+    if (agent && agent.id !== by.id) await (await import("./notify")).notify(agent.id, `${by.name} gave you ${n.toLocaleString()} number(s) to call`, { body: `New batch “${name}”. They're in your dialer now.`, link: "/calls" }).catch(() => {});
+    msg = `given a fresh start in “${name}”${agent ? ` for ${agent.name}` : " (unassigned)"} — earlier results kept for ${worked.length.toLocaleString()} of them`;
   } else if (op === "new_batch") {
     // A new named batch from these numbers (per campaign), unassigned or straight to an agent; ready to call again.
     const [rawName, agentId] = value.split("|");

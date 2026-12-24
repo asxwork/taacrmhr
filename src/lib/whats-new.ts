@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "calls-fresh-start", who: "Calling supervisors", title: "Calls: give old numbers a fresh start",
+        body: "Calls → Numbers (or a batch report): tick old numbers → “Fresh start for another agent”, name the new batch and pick the agent. The new agent gets them clean — no earlier result, remarks or tries in their dialer. The first agent's record is kept: it shows as “Earlier: …” on the Numbers page and in the Excel download, and every old call stays in History and Reports under the agent who made it.",
+        href: "/calls/numbers?show=all", show: m("calls", "edit"),
+        check: ["Numbers → filter a batch that was already called → tick some → Fresh start for another agent → the new agent's dialer shows them as first calls; Numbers shows “Earlier: <first agent> — <result>”."],
+      },
+      {
         id: "calls-bulk-batches", who: "Calling supervisors", title: "Calls: bulk actions on batches",
         body: "In a campaign, tick batches (or all) → give to an agent, unassign, merge into one named batch, call every number again, mark completed / open again, remove the batches with their numbers back to unassigned, or delete batches with their numbers. A batch's 2nd round goes with it; a safety copy is taken before removing or deleting. Batch reports now have tick boxes on every number too, and Shift-click ticks a whole range (like Leads).",
         href: "/calls/campaigns", show: m("calls", "edit"),

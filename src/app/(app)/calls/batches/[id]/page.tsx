@@ -136,6 +136,7 @@ export default async function BatchReportPage({ params }: { params: Promise<{ id
         { value: "assign", label: "Give to an agent", needsPerson: true },
         { value: "unassign", label: "Back to unassigned" },
         { value: "new_batch", label: "Make a new batch (named)…", needsText: "New batch name", optionalPerson: "Unassigned (or give to…)" },
+    { value: "fresh", label: "Fresh start for another agent (hide old feedback)…", needsText: "New batch name", optionalPerson: "Unassigned (or give to…)" },
         { value: "move_batch", label: "Move to a batch", choices: batchChoices, choiceLabel: "Choose batch…" },
         { value: "reset", label: "Call again (reset)" },
         { value: "dnc", label: "Do not call", danger: true },

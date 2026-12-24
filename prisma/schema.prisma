@@ -1223,6 +1223,9 @@ model CallTarget {
   /// Who gave this number to its agent (batch or "Give to an agent"), and when.
   givenById    String?
   givenAt      DateTime?
+  /// Fresh start: given to a new agent clean. Their dialer shows only calls from this time on; what came before is in
+  /// CallTargetPast (and every call stays in CallLog under the agent who made it).
+  freshSince   DateTime?
   createdAt    DateTime     @default(now())
   logs         CallLog[]
 
@@ -1255,6 +1258,24 @@ model CallLog {
   @@index([campaignId])
   @@index([pbxCallId])
   @@index([startedAt])
+}
+
+/// A number's earlier round with another agent, kept when it is given to someone new as a fresh start.
+model CallTargetPast {
+  id           String    @id @default(cuid())
+  targetId     String
+  agentId      String?
+  status       String
+  outcome      String?
+  notes        String?   @db.Text // @text
+  attempts     Int       @default(0)
+  lastCalledAt DateTime?
+  batchName    String?
+  /// When it was handed on, and by whom.
+  endedAt      DateTime  @default(now())
+  endedById    String?
+
+  @@index([targetId])
 }
 
 /**

@@ -33,6 +33,9 @@ export default async function NumbersPage({ searchParams }: { searchParams: Prom
     db.callTarget.findMany({ where, orderBy: [{ lastCalledAt: { sort: "desc", nulls: "last" } }, { createdAt: "asc" }], take: 200, select: { id: true, name: true, phone: true, status: true, outcome: true, attempts: true, lastCalledAt: true, round: true, assigneeId: true, campaign: { select: { name: true } }, batch: { select: { name: true } } } }),
   ]);
   const names = new Map(agents.map((a) => [a.id, a.name]));
+  // Earlier rounds with other agents (fresh starts): shown to supervisors under the current result.
+  const pasts = rows.length ? await db.callTargetPast.findMany({ where: { targetId: { in: rows.map((r) => r.id) } }, orderBy: { endedAt: "asc" } }) : [];
+  const pastNames = new Map((await db.user.findMany({ where: { id: { in: [...new Set(pasts.map((p) => p.agentId).filter((x): x is string => !!x))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
   // Numbers by country code (of what's filtered, ignoring the country filter itself), for the quick chips.
   const { pfx: _pfx, ...noPfx } = f; void _pfx;
   const countries = Object.keys(noPfx).length || sp.show === "all" ? [...(await db.callTarget.findMany({ where: numbersWhere(noPfx), select: { phoneKey: true }, take: 100_000 })).reduce((m, t) => { const c = countryOf(t.phoneKey); const k = `${c.code}|${c.name}`; m.set(k, (m.get(k) ?? 0) + 1); return m; }, new Map<string, number>())].sort((a, b) => b[1] - a[1]).slice(0, 12) : [];
@@ -49,6 +52,7 @@ export default async function NumbersPage({ searchParams }: { searchParams: Prom
     { value: "assign", label: "Give to an agent", needsPerson: true },
     { value: "unassign", label: "Back to unassigned" },
     { value: "new_batch", label: "Make a new batch (named)…", needsText: "New batch name", optionalPerson: "Unassigned (or give to…)" },
+    { value: "fresh", label: "Fresh start for another agent (hide old feedback)…", needsText: "New batch name", optionalPerson: "Unassigned (or give to…)" },
     { value: "reset", label: "Call again (reset)" },
     { value: "dnc", label: "Do not call", danger: true },
     { value: "delete", label: "Remove", danger: true },
@@ -112,7 +116,8 @@ export default async function NumbersPage({ searchParams }: { searchParams: Prom
                     <td className="px-4 py-2">{t.campaign.name}<span className="block text-xs text-muted">{t.batch?.name ?? "No batch"}{t.round === 2 ? " · 2nd round" : ""}</span></td>
                     <td className="px-4 py-2">{t.assigneeId ? names.get(t.assigneeId) ?? "—" : <span className="text-muted">Unassigned</span>}</td>
                     <td className="px-4 py-2">{STATUS[t.status] ?? t.status}</td>
-                    <td className="px-4 py-2">{t.outcome ? <Badge tone={outcome(t.outcome)?.reached ? "green" : "neutral"}>{outcome(t.outcome)?.label ?? t.outcome}</Badge> : <span className="text-muted">—</span>}{t.lastCalledAt && <span className="block text-xs text-muted">{format(t.lastCalledAt, "d MMM, h:mm a")}</span>}</td>
+                    <td className="px-4 py-2">{t.outcome ? <Badge tone={outcome(t.outcome)?.reached ? "green" : "neutral"}>{outcome(t.outcome)?.label ?? t.outcome}</Badge> : <span className="text-muted">—</span>}{t.lastCalledAt && <span className="block text-xs text-muted">{format(t.lastCalledAt, "d MMM, h:mm a")}</span>}
+                      {pasts.filter((p) => p.targetId === t.id).map((p) => <span key={p.id} className="mt-0.5 block text-[11px] text-amber-800" title={p.notes ?? ""}>Earlier: {p.agentId ? pastNames.get(p.agentId) ?? "agent" : "unassigned"} — {p.outcome ? outcome(p.outcome)?.label ?? p.outcome : "not reached"}{p.attempts ? ` (${p.attempts} tries)` : ""}{p.notes ? ` · “${p.notes.slice(0, 40)}${p.notes.length > 40 ? "…" : ""}”` : ""}</span>)}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{t.attempts}</td>
                   </tr>
                 ))}
