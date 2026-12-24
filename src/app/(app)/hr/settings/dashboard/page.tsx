@@ -1,3 +1,6 @@
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { isHrAdmin } from "@/lib/permissions";
 import { can, requirePermission } from "@/lib/permissions";
 import { DASHBOARD_WIDGETS, hiddenWidgets } from "@/lib/hr-dashboard-widgets";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -8,9 +11,11 @@ export const metadata = { title: "Dashboard Settings" };
 
 /** System Settings → Customization → Dashboard: which widgets the HR dashboard shows. */
 export default async function DashboardSettings() {
-  const user = await requirePermission("settings.company");
+  // HR admins run HR settings; others need Settings → Company.
+  const user = await requireUser();
+  if (!isHrAdmin(user) && !can(user, "settings.company")) redirect("/no-access");
   const hidden = await hiddenWidgets();
-  const canEdit = user.isSuperAdmin || can(user, "settings.company", "edit");
+  const canEdit = isHrAdmin(user) || can(user, "settings.company", "edit");
   return (
     <>
       <PageHeader title="Dashboard" description="Choose what the HR dashboard shows for everyone." />

@@ -1,5 +1,6 @@
 "use server";
 
+import { isHrAdmin } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser, type SessionUser } from "@/lib/auth";
@@ -90,7 +91,7 @@ export async function saveProfileSection(_: FormState, fd: FormData): Promise<Fo
       }
       // The employee code: Super Admin only (everyone else never sends it; the field is read-only for them).
       const code = str(fd, "code").toUpperCase();
-      if (user.isSuperAdmin && code && code !== emp.code) {
+      if (isHrAdmin(user) && code && code !== emp.code) {
         if (!/^[A-Z0-9-]{2,20}$/.test(code)) return { error: "Employee code: letters, numbers and dashes only." };
         if (await db.employee.findFirst({ where: { code, NOT: { id } } })) return { error: `${code} is already used by another employee.` };
         await db.employee.update({ where: { id }, data: { code } });

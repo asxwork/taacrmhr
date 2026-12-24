@@ -1,3 +1,4 @@
+import { isHrAdmin } from "@/lib/permissions";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
@@ -18,7 +19,8 @@ const AUD = { superadmin: "Super Admin", role: "Role", everyone: "Everyone" } as
  */
 export async function LayoutsView({ searchParams, base, only, title = "Layouts" }: { searchParams: Promise<SP>; base: string; only?: string[]; title?: string }) {
   const user = await requireUser();
-  if (!user.isSuperAdmin) redirect("/no-access");
+  // Super Admins: every app. HR admins: only the HR & My Space layouts (base /hr/settings/layouts).
+  if (!user.isSuperAdmin && !(only?.every((k) => k === "hr" || k === "me") && isHrAdmin(user))) redirect("/no-access");
   const sp = await searchParams;
   const [layouts, roles] = await Promise.all([db.layoutProfile.findMany({ orderBy: [{ appKey: "asc" }, { sortOrder: "asc" }] }), db.role.findMany({ orderBy: { name: "asc" } })]);
   const editing = sp.edit ? layouts.find((l) => l.id === sp.edit) : null;

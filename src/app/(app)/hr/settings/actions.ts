@@ -1,5 +1,6 @@
 "use server";
 
+import { isHrAdmin } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "@/lib/db";
@@ -14,7 +15,7 @@ import { str, type FormState } from "@/lib/utils";
 
 const admin = async () => {
   const user = await requireUser();
-  return user.isSuperAdmin || can(user, "settings.company", "edit") ? user : null;
+  return isHrAdmin(user) || can(user, "settings.company", "edit") ? user : null;
 };
 
 // ─── Custom fields ──────────────────────────────────────────

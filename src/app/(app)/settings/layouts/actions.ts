@@ -1,5 +1,6 @@
 "use server";
 
+import { isHrAdmin } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -13,8 +14,8 @@ const APP_KEYS = ["home", ...APPS.map((a) => a.key)];
 /** Creates or updates a layout. Menu checkboxes post the items to SHOW; everything else of that app is hidden. */
 export async function saveLayout(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
-  if (!user.isSuperAdmin) return { error: "Only Super Admins can change layouts." };
   const appKey = str(fd, "appKey");
+  if (!user.isSuperAdmin && !((appKey === "hr" || appKey === "me") && isHrAdmin(user))) return { error: "Only Super Admins can change layouts (HR admins: HR & My Space only)." };
   if (!APP_KEYS.includes(appKey)) return { error: "Choose an app." };
   const audience = ["superadmin", "role", "everyone"].includes(str(fd, "audience")) ? str(fd, "audience") : "everyone";
   const roleId = audience === "role" ? str(fd, "roleId") : "";
@@ -48,7 +49,8 @@ export async function saveLayout(_: FormState, fd: FormData): Promise<FormState>
 
 export async function deleteLayout(fd: FormData) {
   const user = await requireUser();
-  if (!user.isSuperAdmin) return;
+  const l = await db.layoutProfile.findUnique({ where: { id: str(fd, "id") }, select: { appKey: true } });
+  if (!user.isSuperAdmin && !(l && (l.appKey === "hr" || l.appKey === "me") && isHrAdmin(user))) return;
   await db.layoutProfile.delete({ where: { id: str(fd, "id") } });
   revalidatePath("/", "layout");
 }

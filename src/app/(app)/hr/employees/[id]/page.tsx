@@ -1,3 +1,4 @@
+import { isHrAdmin } from "@/lib/permissions";
 import Link from "@/components/link";
 import { disabledFeatures } from "@/lib/features";
 import { vaultAccess } from "@/lib/vault";
@@ -214,7 +215,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
 
       <ProfileView
         fields={emp.userId === user.id ? undefined : await fieldAccess(user)}
-        p={p} options={options} canEdit={canEdit} canSalary={canSalary} superAdmin={user.isSuperAdmin} showSalary={can(user, "hr.payroll")}
+        p={p} options={options} canEdit={canEdit} canSalary={canSalary} superAdmin={isHrAdmin(user)} showSalary={can(user, "hr.payroll")}
         actions={actions || undefined} banner={banner} initialTab={sp.tab ?? "info"} docsTab={documents} userTab={userTab}
         extraTabs={[
           { key: "history", label: "History", count: emp.events.length, content: history },

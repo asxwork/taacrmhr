@@ -1,3 +1,6 @@
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { isHrAdmin } from "@/lib/permissions";
 import { format } from "date-fns";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
@@ -10,8 +13,10 @@ export const metadata = { title: "Terms on first login" };
 
 /** HR → Settings → Terms: the text everyone must accept before using AMS, and who has accepted it. */
 export default async function TermsSettings() {
-  const user = await requirePermission("settings.company");
-  const canEdit = user.isSuperAdmin || can(user, "settings.company", "edit");
+  // HR admins run HR settings; others need Settings → Company.
+  const user = await requireUser();
+  if (!isHrAdmin(user) && !can(user, "settings.company")) redirect("/no-access");
+  const canEdit = isHrAdmin(user) || can(user, "settings.company", "edit");
   const [t, users] = await Promise.all([
     termsSettings(),
     db.user.findMany({ where: { active: true, isSuperAdmin: false }, select: { id: true, name: true, email: true, termsVersion: true, termsAcceptedAt: true, termsIp: true }, orderBy: { name: "asc" } }),

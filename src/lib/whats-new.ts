@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "hr-full-access", who: "HR · Super Admin", title: "HR runs all of HR (new HR Head role)",
+        body: "Anyone whose role covers HR for the whole company (HR team, or the new HR Head role) can now also: edit HR settings pages (custom fields, terms, notification templates, HR dashboard, email verification), change employee codes and the code prefix, import HR data and ResourceInn attendance, create logins for new staff (Employee role), and arrange the HR & My Space menus — besides approving every HR request. Super Admin only stays for what's critical: deleting employees, punches or attendance logs, the HR change log, users & roles, backups, security and company settings.",
+        href: "/settings/hr", show: sa,
+        check: ["Settings → Users → give the HR head the “HR Head” role; she can open HR Settings → Custom fields and add one, and approve an overtime request."],
+      },
+      {
         id: "report-formats-people", who: "Super Admin · HR", title: "Daily reports: a format for everyone",
         body: "Reports → Day reports → Report templates now starts with “Who gets which format”: every person, the layout they fill today, a dropdown to change it, and “Custom for <name>” to make a personal copy you can edit. New ready-made layouts: Calling (CSR), HR, Admin / Office, Finance / Accounts and Team lead / Manager, next to Sales, Marketing, Social media, Designer and Videographer.",
         href: "/reports/day-reports/questions", show: sa,

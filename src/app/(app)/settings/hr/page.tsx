@@ -52,7 +52,7 @@ export default async function HrSettingsPage({ searchParams }: { searchParams: P
   const editDesig = editKind === "designation" && editId !== "new" ? designations.find((d) => d.id === editId) : undefined;
   return (
     <>
-      <PageHeader title="HR Settings" description="Pick a topic. Each one is a short page with only what it needs." actions={user.isSuperAdmin && <><LinkButton href="/hr/settings/layouts" variant="secondary"><LayoutTemplate className="size-4" /> HR &amp; My Space layouts</LinkButton></>} />
+      <PageHeader title="HR Settings" description="Pick a topic. Each one is a short page with only what it needs." actions={<><LinkButton href="/hr/settings/layouts" variant="secondary"><LayoutTemplate className="size-4" /> HR &amp; My Space layouts</LinkButton></>} />
       <nav aria-label="HR settings" className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         {TABS.map(([t, label, sub]) => (
           <Link key={t} href={t === "general" ? "/settings/hr" : `/settings/hr?tab=${t}`}
@@ -135,7 +135,7 @@ export default async function HrSettingsPage({ searchParams }: { searchParams: P
           <Card className="p-5">
             <ActionForm action={saveHrGeneral} className="space-y-4" successMessage="Saved.">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label="Employee code prefix" hint={user.isSuperAdmin ? `Next new employee gets ${nextCode}; numbers carry on from the highest code.` : `Super Admin only. Next new employee: ${nextCode}`}><input name="codePrefix" defaultValue={prefix} readOnly={!user.isSuperAdmin} className="input read-only:bg-canvas read-only:text-muted" /></Field>
+                <Field label="Employee code prefix" hint={`Next new employee gets ${nextCode}; numbers carry on from the highest code.`}><input name="codePrefix" defaultValue={prefix} className="input read-only:bg-canvas read-only:text-muted" /></Field>
                 <Field label="Probation (months)" hint="New joiners' probation ends this many months after their joining date."><input name="probationMonths" type="number" min={0} max={24} defaultValue={probation} className="input" /></Field>
               </div>
               <div className="space-y-2 rounded-lg bg-canvas/60 p-3 text-sm">

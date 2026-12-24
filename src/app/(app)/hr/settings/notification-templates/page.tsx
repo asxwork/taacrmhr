@@ -1,3 +1,6 @@
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { isHrAdmin } from "@/lib/permissions";
 import { can, requirePermission } from "@/lib/permissions";
 import { savedTemplates } from "@/lib/notify-templates";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -8,8 +11,10 @@ export const metadata = { title: "Notification Templates" };
 
 /** System Settings → Templates → Notification: wording of the automatic notifications and emails. */
 export default async function NotificationTemplates() {
-  const user = await requirePermission("settings.company");
-  const canEdit = user.isSuperAdmin || can(user, "settings.company", "edit");
+  // HR admins run HR settings; others need Settings → Company.
+  const user = await requireUser();
+  if (!isHrAdmin(user) && !can(user, "settings.company")) redirect("/no-access");
+  const canEdit = isHrAdmin(user) || can(user, "settings.company", "edit");
   const templates = await savedTemplates();
   return (
     <>

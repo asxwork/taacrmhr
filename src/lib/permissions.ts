@@ -85,3 +85,8 @@ export async function scopeWhere(
       return null;
   }
 }
+
+/** HR admin: Super Admin, or a role that edits employees for the whole company (the HR team / HR Head roles).
+ *  Runs everything inside HR; only the truly critical stays Super Admin (users & roles, deleting employees or punches,
+ *  the HR change log, backups, security, company settings). */
+export const isHrAdmin = (user: SessionUser) => user.isSuperAdmin || scopeFor(user, "hr.employees", "edit") === "all";

@@ -1,3 +1,4 @@
+import { isHrAdmin } from "@/lib/permissions";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
@@ -16,8 +17,8 @@ export const metadata = { title: "Logins & HR profiles" };
 export default async function LoginLinksPage() {
   const user = await requireUser();
   if (!user.isSuperAdmin && !can(user, "hr.employees", "edit")) redirect("/hr/employees");
-  const canLink = user.isSuperAdmin || can(user, "settings.users", "edit");
-  const canCreateLogin = user.isSuperAdmin || can(user, "settings.users", "create");
+  const canLink = isHrAdmin(user) || can(user, "settings.users", "edit");
+  const canCreateLogin = isHrAdmin(user) || can(user, "settings.users", "create");
   const { hrOnly, loginOnly, doubtful, ignored, freeLogins, freeEmployees } = await loginLinkReport();
   const loginOpts = freeLogins.map((u) => ({ id: u.id, label: `${u.name} · ${u.email}` }));
   const empOpts = freeEmployees.map((e) => ({ id: e.id, label: `${e.fullName} · ${e.code}` }));

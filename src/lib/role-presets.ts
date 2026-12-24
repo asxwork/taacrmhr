@@ -89,6 +89,13 @@ export const ROLE_PRESETS: RolePreset[] = [
     grants: { ...each(keysOf("HR"), "all"), "reports.hr": "all", "finance.payroll": "all", ...CHAT },
   },
   {
+    key: "hrhead", name: "HR Head", dept: "HR",
+    description: "Heads HR: full control of everything in HR, without being a Super Admin.",
+    can: ["Everything in HR for the whole company: employees, attendance, overtime, leave, payroll, shifts, policies, recruitment", "Approve every HR request (leave, corrections, overtime, expenses, loans, shift swaps…)", "HR settings: fields, terms, notification templates, approvals, employee codes, HR & My Space layouts", "Import HR data and ResourceInn attendance", "Create logins for new staff (Employee role)", "HR reports and daily report formats", "Send payroll to Finance"],
+    cannot: ["Delete employees, punches or attendance logs (Super Admin)", "See the HR change log (Super Admin)", "Users & roles, backups, security, company settings", "Leads, deals, listings or Finance"],
+    grants: { ...each(keysOf("HR"), "all"), "reports.hr": "all", "finance.payroll": "all", ...CHAT },
+  },
+  {
     key: "finance", name: "Finance (accounts)", dept: "Finance",
     description: "Day-to-day accounts: entries, bills, cards, cash, claims and bank matching.",
     can: ["Add and edit finance entries, bills and claims", "Cash count, cards and bank matching", "See payroll totals and invoices"],

@@ -1,4 +1,5 @@
 "use server";
+import { isHrAdmin } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { applyRiFile, parseRiFile } from "@/lib/ri-sync";
@@ -6,7 +7,7 @@ import type { FormState } from "@/lib/utils";
 
 export async function importResourceInn(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
-  if (!user.isSuperAdmin) return { error: "Only a Super Admin can import from ResourceInn." };
+  if (!isHrAdmin(user)) return { error: "Only HR admins can import from ResourceInn." };
   const file = fd.get("file");
   if (!(file instanceof File) || !file.size) return { error: "Choose the ResourceInn file." };
   const f = parseRiFile(await file.text());

@@ -123,3 +123,19 @@ export async function projectsManagerApprove() {
   await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
   return n;
 }
+
+/** Once: an "HR Head" role (full HR, not Super Admin) for whoever heads HR. Assign it in Settings → Users. */
+export async function ensureHrHeadRole() {
+  const flag = "roles.hrHead.v1";
+  if (await db.setting.findUnique({ where: { key: flag } })) return 0;
+  if (!(await db.role.count())) return 0;
+  const { ROLE_PRESETS, presetRows } = await import("./role-presets");
+  const preset = ROLE_PRESETS.find((p) => p.key === "hrhead")!;
+  let made = 0;
+  if (!(await db.role.findUnique({ where: { name: preset.name } }))) {
+    await db.role.create({ data: { name: preset.name, description: preset.description, permissions: { create: presetRows(preset) } } });
+    made = 1;
+  }
+  await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
+  return made;
+}

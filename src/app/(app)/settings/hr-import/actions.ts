@@ -1,5 +1,6 @@
 "use server";
 
+import { isHrAdmin } from "@/lib/permissions";
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
@@ -14,7 +15,7 @@ export type HrImportState = { error?: string; preview?: HrPreview; id?: string; 
 
 async function superAdmin() {
   const user = await requireUser();
-  return user.isSuperAdmin ? user : null;
+  return isHrAdmin(user) ? user : null;
 }
 
 export async function checkHrFiles(_: HrImportState, fd: FormData): Promise<HrImportState> {

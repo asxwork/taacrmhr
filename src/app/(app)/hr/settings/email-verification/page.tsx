@@ -1,3 +1,6 @@
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { isHrAdmin } from "@/lib/permissions";
 import { format } from "date-fns";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
@@ -10,8 +13,10 @@ export const metadata = { title: "Email Verification" };
 
 /** System Settings → Email Verification: confirm every login's email works, so notifications and payslips arrive. */
 export default async function EmailVerification() {
-  const user = await requirePermission("settings.company");
-  const canEdit = user.isSuperAdmin || can(user, "settings.company", "edit");
+  // HR admins run HR settings; others need Settings → Company.
+  const user = await requireUser();
+  if (!isHrAdmin(user) && !can(user, "settings.company")) redirect("/no-access");
+  const canEdit = isHrAdmin(user) || can(user, "settings.company", "edit");
   const [users, smtp] = await Promise.all([
     db.user.findMany({ where: { active: true }, select: { id: true, name: true, email: true, emailVerifiedAt: true, lastLoginAt: true }, orderBy: [{ emailVerifiedAt: "asc" }, { name: "asc" }] }),
     smtpConfigured(),

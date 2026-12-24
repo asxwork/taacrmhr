@@ -1,3 +1,4 @@
+import { isHrAdmin } from "@/lib/permissions";
 import { notFound } from "next/navigation";
 import Link from "@/components/link";
 import { requireUser } from "@/lib/auth";
@@ -9,7 +10,7 @@ export const metadata = { title: "Import from ResourceInn" };
 
 export default async function ResourceInnImportPage() {
   const user = await requireUser();
-  if (!user.isSuperAdmin) notFound();
+  if (!isHrAdmin(user)) notFound();
   const boxes = [
     ["punches", "Punches AMS doesn't have", "ResourceInn mobile app, approved attendance requests and HR's manual punches, with Check in / Check out. Punches already in AMS (same minute) are skipped."],
     ["shifts", "Each person's ResourceInn shift", "Moves people to the shift they have in ResourceInn (an AMS shift with the same times is reused) and adds their other scheduled days. People ResourceInn doesn't schedule (e.g. the CEO) become attendance exempt; an earlier ResourceInn joining date is used."],

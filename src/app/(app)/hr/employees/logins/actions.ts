@@ -1,5 +1,6 @@
 "use server";
 
+import { isHrAdmin } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser, type SessionUser } from "@/lib/auth";
@@ -10,7 +11,7 @@ import { IGNORED_KEY } from "@/lib/login-links";
 
 const PATH = "/hr/employees/logins";
 /** Joining up HR and logins changes who sees what, so it takes HR edit + user management (or Super Admin). */
-const allowed = (u: SessionUser) => u.isSuperAdmin || (can(u, "hr.employees", "edit") && can(u, "settings.users", "edit"));
+const allowed = (u: SessionUser) => isHrAdmin(u) || (can(u, "hr.employees", "edit") && can(u, "settings.users", "edit"));
 type R = { error?: string; message?: string };
 
 /** Join an HR profile to a login: from now on they're one person (My Space, attendance, payslips, team scope). */

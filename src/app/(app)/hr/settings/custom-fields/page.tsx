@@ -1,3 +1,6 @@
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { isHrAdmin } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -9,8 +12,10 @@ const KINDS = { text: "Text", number: "Number", date: "Date", select: "Choice li
 
 /** System Settings → Customization → Custom Fields: extra employee fields shown on every profile. */
 export default async function CustomFieldsPage() {
-  const user = await requirePermission("settings.company");
-  const canEdit = user.isSuperAdmin || can(user, "settings.company", "edit");
+  // HR admins run HR settings; others need Settings → Company.
+  const user = await requireUser();
+  if (!isHrAdmin(user) && !can(user, "settings.company")) redirect("/no-access");
+  const canEdit = isHrAdmin(user) || can(user, "settings.company", "edit");
   const fields = await db.customField.findMany({ orderBy: { sortOrder: "asc" } });
   return (
     <>
