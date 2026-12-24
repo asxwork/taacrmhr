@@ -304,6 +304,8 @@ model Lead {
   /// When the current responsible person got the lead, and when its stage last changed (kept by db.ts).
   assignedAt      DateTime?
   statusChangedAt DateTime?
+  /// Why the lead was closed without a deal (picked from Reports → Lost reasons list when closing).
+  closeReason     String?
   lastActivityAt  DateTime?
   /// The lead's ID in Bitrix24 when it was imported from there (re-imports skip leads already brought in).
   bitrixId        Int?

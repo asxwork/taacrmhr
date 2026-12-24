@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "lead-lost-reasons", who: "Agents · Super Admin", title: "Closing a lead asks why",
+        body: "Close lead → pick the closing stage and the reason (too expensive, wrong location, bought elsewhere, not reachable, just browsing…) plus optional details. Reports → Lost reasons now shows closed leads by real reason, by source, project and agent, and a reason × source table. Super Admins can edit the list of reasons there.",
+        href: "/reports/lost", show: m("reports.lost"),
+        check: ["Open a lead → Close lead → choose Not Interested + “Too expensive” → Close lead; Reports → Lost reasons shows it under that reason."],
+      },
+      {
         id: "hr-only-approvals", who: "HR · Super Admin · Managers", title: "HR requests are approved by HR and Super Admins",
         body: "Every HR request — leave, attendance corrections, expenses, loans, profile changes, documents, new check-in devices, overtime, salary changes — now goes straight to HR and the Super Admins, not to managers. Requests already waiting with a manager moved to HR. Settings → HR → Approvals can switch back to the approval chains.",
         href: "/approvals", show: m("hr.employees"),

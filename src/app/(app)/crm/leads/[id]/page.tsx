@@ -53,6 +53,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
 
   const path = `/crm/leads/${id}`;
   const leadLayout = await leadLayoutFor(user.id);
+  const lostReasonList = await (await import("@/lib/lost-reasons")).lostReasons();
   // Old employee's lead (inactive owner): read-only for everyone but a Super Admin.
   const ownerGone = !!lead.owner && !lead.owner.active;
   const row = { ...lead, ownerActive: lead.owner?.active ?? null };
@@ -267,25 +268,31 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                   {isJunk ? lead.status.name : "Close lead"}
                   <ChevronDown className="size-4 transition group-open:rotate-180" />
                 </summary>
-                <div className="absolute right-0 top-full z-30 mt-1.5 w-64 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
+                <div className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
                   {canConvert && (
                     <Link href={`${path}?convert=1`} scroll={false} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50">
                       <span className="size-2 rounded-full bg-emerald-500" /> Complete lead (convert to deal)
                     </Link>
                   )}
                   {closedStages.length > 0 && (
-                    <form action={setLeadStatus}>
+                    // Close without a deal: pick the stage and WHY (required), for the lost-reason report.
+                    <form action={setLeadStatus} className="p-1.5">
                       <input type="hidden" name="leadId" value={id} />
-                      {canConvert && <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Close without a deal</p>}
-                      {closedStages.map((s) => {
-                        const on = lead.statusId === s.id;
-                        return (
-                          <button key={s.id} name="stepId" value={s.id} disabled={!canEdit || on}
-                            className={cn("flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition disabled:cursor-default", on ? "bg-red-50 font-medium text-red-700" : "text-ink/80 enabled:hover:bg-red-50 enabled:hover:text-red-700")}>
-                            <span className={cn("size-2 rounded-full", on ? "bg-red-500" : "bg-red-300")} /> {s.name}{on && " (now)"}
-                          </button>
-                        );
-                      })}
+                      {canConvert && <p className="px-1.5 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Close without a deal</p>}
+                      <div className="space-y-0.5">
+                        {closedStages.map((s, i) => {
+                          const on = lead.statusId === s.id;
+                          return (
+                            <label key={s.id} className={cn("flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm has-[:checked]:bg-red-50 has-[:checked]:text-red-700", on && "font-medium")}>
+                              <input type="radio" name="stepId" value={s.id} required defaultChecked={on || (i === 0 && !isJunk)} disabled={!canEdit} className="accent-red-600" /> {s.name}{on && " (now)"}
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <label className="mt-2 block px-1.5 text-xs font-medium">Why? <span className="text-red-600">*</span>
+                        <select name="reason" required defaultValue={lead.closeReason ?? ""} disabled={!canEdit} className="input mt-1 h-9 w-full text-sm"><option value="">Choose the reason…</option>{lostReasonList.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
+                      <textarea name="note" rows={2} maxLength={1000} placeholder="Details (optional)" disabled={!canEdit} className="input mx-1.5 mt-1.5 w-[calc(100%-0.75rem)] text-sm" />
+                      <button disabled={!canEdit} className="mx-1.5 mt-1.5 h-9 w-[calc(100%-0.75rem)] rounded-lg bg-red-600 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50">Close lead</button>
                     </form>
                   )}
                 </div>
@@ -293,7 +300,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
             )}
           </div>
         )}
-        {isJunk && canEdit && <p className="mt-2 text-sm text-red-700">Closed as “{lead.status.name}”. Click a stage above to reopen it.</p>}
+        {isJunk && canEdit && <p className="mt-2 text-sm text-red-700">Closed as “{lead.status.name}”{lead.closeReason ? <> · reason: <b>{lead.closeReason}</b></> : null}. Click a stage above to reopen it.</p>}
       </div>
 
       <LeadJourney createdAt={lead.createdAt} events={events} activities={activities} />

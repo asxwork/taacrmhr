@@ -17,7 +17,7 @@ export async function editableLead(user: SessionUser, id: string) {
 }
 
 /** Moves a lead to a stage. `note` is required for On Hold (the reason goes on the lead's timeline). */
-export async function applyLeadStatus(user: SessionUser, id: string, statusId: string, note?: string) {
+export async function applyLeadStatus(user: SessionUser, id: string, statusId: string, note?: string, closeReason?: string) {
   const lead = await editableLead(user, id);
   if (!lead) return { error: "You can't change this lead." };
   const status = await db.leadStatus.findUnique({ where: { id: statusId } });
@@ -33,8 +33,10 @@ export async function applyLeadStatus(user: SessionUser, id: string, statusId: s
   if (holdError) return { error: holdError };
   const reason = (note ?? "").trim().slice(0, 1000);
   if (status.systemKey === "hold" && !reason) return { error: `Write why “${lead.name}” is going ${status.name} (remarks are required).` };
-  await db.lead.update({ where: { id }, data: { statusId } });
-  await logSystem({ leadId: id }, `Status: ${lead.status.name} → ${status.name}`, user.id);
+  // Closed without a deal: keep why (for Reports → Lost reasons). Reopened: the old reason is cleared.
+  const why = (closeReason ?? "").trim().slice(0, 120);
+  await db.lead.update({ where: { id }, data: { statusId, ...(status.kind === "junk" ? (why ? { closeReason: why } : {}) : { closeReason: null }) } });
+  await logSystem({ leadId: id }, `Status: ${lead.status.name} → ${status.name}${status.kind === "junk" && why ? ` · reason: ${why}` : ""}`, user.id);
   if (reason) await db.activity.create({ data: { type: "note", subject: `${status.name}: ${reason}`, body: reason, doneAt: new Date(), leadId: id, createdById: user.id, ownerId: user.id } });
   await (await import("./lead-rules")).leadEvent("stage", id);
   return {};
