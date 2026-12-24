@@ -130,10 +130,19 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   // Timeline = activities + the lead's history (created / assigned / stage changes). Once history exists, the older
   // one-line system notes that say the same thing ("Assigned to …", "Status: … → …") are left out.
   const firstEvent = events[0]?.at;
+  // Calls made from the Calls dialer to this lead (its number in any campaign), with each agent's result and remarks.
+  const { loadOutcomeSettings, outcome: callOutcome } = await import("@/lib/calls");
+  await loadOutcomeSettings();
+  const dialerCalls = await db.callLog.findMany({ where: { OR: [{ target: { leadId: id } }, ...(lead.phoneKey ? [{ target: { phoneKey: lead.phoneKey } }] : [])] }, orderBy: { startedAt: "desc" }, take: 150, select: { id: true, agentId: true, outcome: true, notes: true, durationSec: true, channel: true, startedAt: true, campaignId: true } });
+  const callerNames = new Map((await db.user.findMany({ where: { id: { in: [...new Set(dialerCalls.map((c) => c.agentId))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+  const campNames = new Map((await db.callCampaign.findMany({ where: { id: { in: [...new Set(dialerCalls.map((c) => c.campaignId).filter((x): x is string => !!x))] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
   const timelineItems = [
     ...activities.filter((a) => !(firstEvent && a.type === "system" && a.createdAt >= new Date(+firstEvent - 5000) && /^(Assigned to |Status: |Lead created$)/.test(a.subject))),
     ...events.map((e) => ({ id: `ev-${e.id}`, type: "event", subject: e.kind, body: e.kind === "created" ? [lead.source?.name && `Source: ${lead.source.name}`].filter(Boolean).join("") || null : null, dueAt: null, doneAt: e.kind === "created" ? new Date(+e.at - 1) : e.at, createdAt: e.kind === "created" ? new Date(+e.at - 1) : e.at,
       owner: null, createdBy: e.byName ? { name: e.byName } : null, createdById: e.byId, event: { kind: e.kind, from: e.fromName, to: e.toName } })),
+    ...dialerCalls.map((c) => ({ id: `call-${c.id}`, type: c.channel === "whatsapp" ? "email" : "call",
+      subject: `${c.channel === "whatsapp" ? "WhatsApp" : "Call"} (Calls team) — ${callOutcome(c.outcome)?.label ?? c.outcome}${c.durationSec ? ` · ${Math.max(1, Math.round(c.durationSec / 60))} min` : ""}${c.campaignId && campNames.get(c.campaignId) ? ` · ${campNames.get(c.campaignId)}` : ""}`,
+      body: c.notes, dueAt: null, doneAt: c.startedAt, createdAt: c.startedAt, owner: { name: callerNames.get(c.agentId) ?? "Agent" }, createdBy: null, createdById: null })),
   ];
   // Worked out from the activities already loaded (no extra database trips).
   const score = (() => {

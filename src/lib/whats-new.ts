@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "lead-calls-history", who: "Everyone in CRM", title: "Leads show the calling team's calls and remarks",
+        body: "A lead's timeline now also shows every call made to its number from the Calls dialer (any campaign): the result, how long, the campaign, the agent and their remarks. Completed tasks and comments stay on the timeline under the day they were done.",
+        href: "/crm/leads", show: m("crm.leads"),
+        check: ["Open a lead whose number was called from Calls → the timeline shows “Call (Calls team) — <result>” with the agent's remarks."],
+      },
+      {
         id: "calls-idle-leaderboard", who: "Calling supervisors · Agents", title: "Calls: idle alert, leaderboard and streaks",
         body: "Supervisors (and the agent's manager) get a notification when an agent has started calling but made no call for 20 minutes during calling hours (11 am–7 pm, not on a break) — once per idle stretch. The wallboard now shows today's top caller, most interested, best reach rate, and target streaks: how many working days in a row each agent hit their calls target.",
         href: "/calls/wallboard", show: m("calls", "edit"), feature: "calls-leaderboard",
