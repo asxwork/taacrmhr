@@ -15,7 +15,7 @@ import { Badge, Button, Card, Drawer, LinkButton, PageHeader } from "@/component
 import { DrillTiles } from "@/components/drill-tiles";
 import { BarList } from "@/components/charts";
 import { AutoFilterForm } from "@/components/auto-filter-form";
-import { addNumbersToBatch, bulkTargets, createBatches, deleteCampaign, reassignBatch, saveVisibleFields, sendTargetToCrm, setCampaignStatus, uploadNumbers } from "../../actions";
+import { addNumbersToBatch, bulkBatches, bulkTargets, createBatches, deleteCampaign, reassignBatch, saveVisibleFields, sendTargetToCrm, setCampaignStatus, uploadNumbers } from "../../actions";
 import { BulkAll, BulkBar, BulkTick, DeleteCampaign } from "@/components/calls/bulk-bar";
 import { CampaignForm } from "@/components/calls/campaign-form";
 import { ImportNumbers } from "@/components/calls/import-numbers";
@@ -146,7 +146,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
       <Card className="mb-6 overflow-x-auto">
         {batches.length === 0 ? <p className="px-4 py-6 text-center text-sm text-muted">No batches yet.</p> : (
           <table className="w-full min-w-[640px] text-sm">
-            <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr><th className="px-4 py-2.5">Batch</th><th className="px-4 py-2.5">Progress</th><th className="px-4 py-2.5">Agent</th><th className="px-4 py-2.5" /></tr></thead>
+            <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr><th className="w-10 px-4 py-2.5"><BulkAll form="bulk-batches" /></th><th className="px-4 py-2.5">Batch</th><th className="px-4 py-2.5">Progress</th><th className="px-4 py-2.5">Agent</th><th className="px-4 py-2.5" /></tr></thead>
             <tbody className="divide-y divide-line">
               {ordered.map(({ b, child, parent }) => {
                 // A batch keeps counting the numbers that moved on to its 2nd round (they were called in round 1).
@@ -155,6 +155,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
                 const done = own + (child?.targets.length ?? 0);
                 return (
                   <tr key={b.id} className={cn(parent && "bg-amber-50/30")}>
+                    <td className="px-4 py-2.5">{!parent && <BulkTick form="bulk-batches" id={b.id} label={b.name} />}</td>
                     <td className={cn("px-4 py-2.5 font-medium", parent && "pl-10")}>{parent && <span className="mr-1 text-muted">↳</span>}<Link href={`/calls/batches/${b.id}`} className="hover:underline">{parent ? "2nd round" : b.name}</Link>{parent && <span className="ml-1.5 text-xs font-normal text-muted">not answered · call back · voicemail · switched off · wrong</span>}<span className="block text-xs font-normal text-muted">{format(b.createdAt, "d MMM")}{b.completedAt && <span className="ml-1.5 font-medium text-emerald-700">· Completed by agent {format(b.completedAt, "d MMM, h:mm a")}</span>}{child && <span className="ml-1.5">· {child.targets.length} went to 2nd round</span>}</span></td>
                     <td className="px-4 py-2.5"><div className="flex items-center gap-2"><div className="h-2 w-40 rounded-full bg-canvas"><div className={cn("h-full rounded-full", parent ? "bg-amber-400" : "bg-emerald-500")} style={{ width: `${size ? (done / size) * 100 : 0}%` }} /></div><span className="text-xs tabular-nums text-muted">{done}/{size}</span></div></td>
                     <td className="px-4 py-2.5">
@@ -271,6 +272,16 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           </tbody>
         </table>
       </Card>
+      <BulkBar form="bulk-batches" action={bulkBatches} noun="batch(es)" people={agents.map((a) => ({ id: a.id, name: a.name }))} ops={[
+        { value: "assign", label: "Give to an agent", needsPerson: true },
+        { value: "unassign", label: "Unassign (keep the batches)" },
+        { value: "merge", label: "Merge into one batch…", needsText: "Name of the merged batch" },
+        { value: "reset", label: "Call every number again" },
+        { value: "complete", label: "Mark completed" },
+        { value: "reopen", label: "Open again" },
+        { value: "dissolve", label: "Remove batches, numbers back to unassigned", danger: true },
+        { value: "delete", label: "Delete batches and their numbers", danger: true },
+      ]} />
       <BulkBar form="bulk-numbers" action={bulkTargets} noun="number(s)" people={agents.map((a) => ({ id: a.id, name: a.name }))} ops={[{ value: "assign", label: "Give to an agent", needsPerson: true }, { value: "unassign", label: "Back to unassigned" }, { value: "reset", label: "Call again (reset)" }, { value: "dnc", label: "Do not call", danger: true }, { value: "delete", label: "Delete", danger: true }]} />
       <p className="mt-2 text-xs text-muted">Showing up to 200 numbers. Outcomes: {OUTCOMES.map((o) => o.label).join(", ")}.</p>
 

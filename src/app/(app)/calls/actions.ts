@@ -733,3 +733,59 @@ export async function numbersAction(_: FormState, fd: FormData): Promise<FormSta
   refresh(); revalidatePath("/calls/numbers"); revalidatePath("/calls/campaigns/[id]", "page");
   return { ok: true, message: r.message };
 }
+
+/**
+ * Calls → campaign → Batches, ticked: give to an agent, unassign, merge into one named batch, call all again,
+ * mark completed / reopen, dissolve (numbers back to unassigned), or delete with their numbers. A batch's 2nd round
+ * goes along with it.
+ */
+export async function bulkBatches(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!user.isSuperAdmin && !manager(user)) return { error: "Only calling supervisors can change batches." };
+  const picked = [...new Set(fd.getAll("ids").map(String).filter(Boolean))];
+  if (!picked.length) return { error: "Tick some batches first." };
+  const op = str(fd, "op"), value = str(fd, "value");
+  const kids = await db.callBatch.findMany({ where: { parentId: { in: picked } }, select: { id: true } });
+  const ids = [...new Set([...picked, ...kids.map((k) => k.id)])];
+  const batches = await db.callBatch.findMany({ where: { id: { in: ids } }, select: { id: true, campaignId: true, name: true, parentId: true } });
+  if (!batches.length) return { error: "Those batches are gone." };
+  if (["delete", "dissolve", "merge"].includes(op)) await (await import("@/lib/data-safety")).safetySnapshot("calls", `batches ${op}`);
+  const open = { status: { in: ["new", "retry", "callback"] } };
+  let msg = "";
+  if (op === "assign" || op === "unassign") {
+    const to = op === "assign" ? (await db.user.findFirst({ where: { id: value, active: true }, select: { id: true, name: true } })) : null;
+    if (op === "assign" && !to) return { error: "Choose the agent." };
+    await db.callBatch.updateMany({ where: { id: { in: ids } }, data: { assigneeId: to?.id ?? null, ...(to ? { givenById: user.id } : {}) } });
+    await db.callTarget.updateMany({ where: { batchId: { in: ids }, ...open }, data: { assigneeId: to?.id ?? null, ...(to ? { givenById: user.id, givenAt: new Date() } : {}) } });
+    if (to && to.id !== user.id) await (await import("@/lib/notify")).notify(to.id, `${user.name} gave you ${picked.length} batch(es)`, { body: batches.filter((b) => !b.parentId).map((b) => b.name).join(", ").slice(0, 300), link: "/calls" }).catch(() => {});
+    msg = to ? `given to ${to.name}` : "unassigned (numbers stay in their batches)";
+  } else if (op === "reset") {
+    await db.callTarget.updateMany({ where: { batchId: { in: ids }, status: { not: "dnc" } }, data: { status: "new", outcome: null, attempts: 0, callbackAt: null } });
+    await db.callBatch.updateMany({ where: { id: { in: ids } }, data: { completedAt: null } });
+    msg = "set to call every number again";
+  } else if (op === "complete" || op === "reopen") {
+    await db.callBatch.updateMany({ where: { id: { in: ids } }, data: { completedAt: op === "complete" ? new Date() : null } });
+    msg = op === "complete" ? "marked completed" : "opened again";
+  } else if (op === "merge") {
+    const name = value.trim().slice(0, 120);
+    if (!name) return { error: "Type a name for the merged batch." };
+    const camps = [...new Set(batches.map((b) => b.campaignId))];
+    if (camps.length > 1) return { error: "Only batches of the same campaign can be merged." };
+    const keep = await db.callBatch.create({ data: { campaignId: camps[0]!, name, givenById: user.id } });
+    await db.callTarget.updateMany({ where: { batchId: { in: ids } }, data: { batchId: keep.id, round: 1, assigneeId: null } });
+    await db.callBatch.deleteMany({ where: { id: { in: ids } } });
+    msg = `merged into “${name}” (unassigned — give it to an agent)`;
+  } else if (op === "dissolve") {
+    await db.callTarget.updateMany({ where: { batchId: { in: ids } }, data: { batchId: null, assigneeId: null, round: 1 } });
+    await db.callBatch.deleteMany({ where: { id: { in: ids } } });
+    msg = "removed; their numbers are back to unassigned in the campaign";
+  } else if (op === "delete") {
+    const n = (await db.callTarget.deleteMany({ where: { batchId: { in: ids } } })).count;
+    await db.callBatch.deleteMany({ where: { id: { in: ids } } });
+    msg = `deleted with their ${n.toLocaleString()} number(s) (calls already made stay in History and Reports)`;
+  } else return { error: "Choose what to do." };
+  await audit(user.id, "update", "callBatch", null, `Batches ${op}: ${batches.filter((b) => !b.parentId).map((b) => b.name).join(", ").slice(0, 400)}`);
+  for (const c of new Set(batches.map((b) => b.campaignId))) revalidatePath(`/calls/campaigns/${c}`);
+  refresh();
+  return { ok: true, message: `${picked.length} batch(es) ${msg}.` };
+}

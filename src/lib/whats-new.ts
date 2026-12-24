@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "calls-bulk-batches", who: "Calling supervisors", title: "Calls: bulk actions on batches",
+        body: "In a campaign, tick batches (or all) → give to an agent, unassign, merge into one named batch, call every number again, mark completed / open again, remove the batches with their numbers back to unassigned, or delete batches with their numbers. A batch's 2nd round goes with it; a safety copy is taken before removing or deleting.",
+        href: "/calls/campaigns", show: m("calls", "edit"),
+        check: ["Open a campaign → tick 2 batches → Merge into one batch “Test” → one batch “Test” with all their numbers."],
+      },
+      {
         id: "area-map", who: "Everyone in Inventory", title: "Areas on the map",
         body: "Every area page now has a map of its available listings (tap a pin for price and link), with Google Maps and “Big map” buttons. Inventory → Map has an area picker to show just one area.",
         href: "/inventory/map", show: m("inventory.units"),
