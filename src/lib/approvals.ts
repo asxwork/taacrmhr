@@ -12,7 +12,15 @@ import type { SessionUser } from "./auth";
 
 export type Step = { kind: "manager" | "hr" | "user"; userId?: string };
 
+/** Owner's rule (Dec 2026): every HR request is approved by HR and the Super Admins, not managers or named people.
+ *  HR settings → Approvals → "Only HR and Super Admins approve" (on unless set to "0"). */
+export const HR_ONLY_KEY = "hr.approvals.hrOnly";
+export async function hrOnlyApprovals() {
+  return (await db.setting.findUnique({ where: { key: HR_ONLY_KEY } }))?.value !== "0";
+}
+
 export async function flowSteps(type: string): Promise<Step[]> {
+  if (await hrOnlyApprovals()) return [{ kind: "hr" }];
   const flow = await db.approvalFlow.findUnique({ where: { type } });
   try {
     const steps = flow?.active ? (JSON.parse(flow.steps) as Step[]) : [];
@@ -38,6 +46,8 @@ type RequestCore = { type: string; step: number; employeeId: string; requesterId
 
 /** Who can act on the request's current step. A manager step with no manager falls through to HR. */
 export async function approversFor(req: RequestCore) {
+  // HR-only: whatever step an older request was on, HR and the Super Admins act on it.
+  if (await hrOnlyApprovals()) return hrApproverIds();
   const step = (await flowSteps(req.type))[req.step];
   if (!step) return [];
   if (step.kind === "user" && step.userId) return [step.userId];

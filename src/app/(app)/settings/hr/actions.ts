@@ -82,6 +82,16 @@ export async function saveHrGeneral(_: FormState, fd: FormData): Promise<FormSta
   return done("Saved.");
 }
 
+/** "Only HR and Super Admins approve" on or off (HR settings → Approvals). */
+export async function saveHrOnlyApprovals(fd: FormData) {
+  const user = await requireHrAdmin();
+  const on = fd.get("on") === "1";
+  const { HR_ONLY_KEY } = await import("@/lib/approvals");
+  await db.setting.upsert({ where: { key: HR_ONLY_KEY }, update: { value: on ? "1" : "0" }, create: { key: HR_ONLY_KEY, value: on ? "1" : "0" } });
+  await audit(user.id, "update", "setting", null, `Approvals: only HR and Super Admins approve — ${on ? "on" : "off"}`);
+  (await import("next/cache")).revalidatePath("/settings/hr");
+}
+
 export async function saveFlow(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireHrAdmin();
   const type = str(fd, "type");

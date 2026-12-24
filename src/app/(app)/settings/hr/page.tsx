@@ -9,7 +9,7 @@ import type { Step } from "@/lib/approvals";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, Drawer, Field, LinkButton, PageHeader } from "@/components/ui";
 import { LayoutTemplate } from "lucide-react";
-import { deleteOrgUnit, saveDepartment, saveDesignation, saveFlow, saveHrGeneral } from "./actions";
+import { deleteOrgUnit, saveDepartment, saveDesignation, saveFlow, saveHrGeneral, saveHrOnlyApprovals } from "./actions";
 import { Plus, Trash2 } from "lucide-react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { AttendanceSettings } from "./attendance-settings";
@@ -32,6 +32,7 @@ export default async function HrSettingsPage({ searchParams }: { searchParams: P
   const user = await requireUser();
   if (!user.isSuperAdmin && scopeFor(user, "hr.employees", "edit") !== "all") redirect("/no-access");
 
+  const hrOnly = await (await import("@/lib/approvals")).hrOnlyApprovals();
   const [departments, designations, employees, flows, users, prefix, probation, probationAuto, onboarding, offboarding] = await Promise.all([
     db.department.findMany({ include: { _count: { select: { employees: { where: { status: { not: "left" } } } } } }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     db.designation.findMany({ include: { _count: { select: { employees: { where: { status: { not: "left" } } } } } }, orderBy: { name: "asc" } }),
@@ -153,6 +154,13 @@ export default async function HrSettingsPage({ searchParams }: { searchParams: P
         {(tab === "shifts" || tab === "leave") && <AttendanceSettings show={tab === "shifts" ? ["geofence"] : ["leave-types", "holidays"]} />}
         {tab === "shifts" && <p className="text-sm text-muted">Shifts and custom schedules have their own page: <Link href="/hr/attendance/shifts" className="font-medium text-navy-900 underline">Attendance → Shifts</Link>.</p>}
 
+        {tab === "approvals" && hrOnly !== null && (
+          <Card className={`mb-4 flex flex-wrap items-center gap-3 p-4 text-sm ${hrOnly ? "border-emerald-200 bg-emerald-50/60" : ""}`}>
+            <div className="min-w-0 flex-1"><p className="font-semibold">{hrOnly ? "✓ Only HR and Super Admins approve" : "Approval chains are in use"}</p>
+              <p className="text-xs text-muted">{hrOnly ? "Every request (leave, corrections, expenses, loans, profile changes, documents, devices, overtime, salary…) goes straight to HR and the Super Admins. The chains below are kept but not used." : "Requests follow the chains below (manager, HR or a named person)."}</p></div>
+            <form action={saveHrOnlyApprovals}><input type="hidden" name="on" value={hrOnly ? "0" : "1"} /><button className="h-9 rounded-lg border border-line bg-white px-3 text-sm font-medium hover:bg-canvas">{hrOnly ? "Use the chains instead" : "Only HR and Super Admins approve"}</button></form>
+          </Card>
+        )}
         {tab === "approvals" && <Section id="approvals" title="Approval chains" hint="Who approves each kind of request, in order. “Manager” is the employee’s reporting manager (falls back to HR if they have none).">
           <Card className="divide-y divide-line">
             {flows.map((f) => {

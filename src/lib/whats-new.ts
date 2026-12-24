@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "hr-only-approvals", who: "HR · Super Admin · Managers", title: "HR requests are approved by HR and Super Admins",
+        body: "Every HR request — leave, attendance corrections, expenses, loans, profile changes, documents, new check-in devices, overtime, salary changes — now goes straight to HR and the Super Admins, not to managers. Requests already waiting with a manager moved to HR. Settings → HR → Approvals can switch back to the approval chains.",
+        href: "/approvals", show: m("hr.employees"),
+        check: ["Settings → HR → Approvals shows “✓ Only HR and Super Admins approve”; a new leave request appears in HR's Approvals, not the manager's."],
+      },
+      {
         id: "lead-calls-history", who: "Everyone in CRM", title: "Leads show the calling team's calls and remarks",
         body: "A lead's timeline now also shows every call made to its number from the Calls dialer (any campaign): the result, how long, the campaign, the agent and their remarks. Completed tasks and comments stay on the timeline under the day they were done.",
         href: "/crm/leads", show: m("crm.leads"),
