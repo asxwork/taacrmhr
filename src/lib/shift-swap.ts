@@ -29,10 +29,13 @@ export async function applySwap(swapId: string, actorId: string) {
 
 /** Who can approve: the requester's line manager plus anyone with Shift swaps → Approve covering them. */
 export async function swapApproverIds(requesterId: string) {
+  // Owner's rule: HR requests (shift swaps too) are approved by HR and the Super Admins only.
+  const ap = await import("./approvals");
+  if (await ap.hrOnlyApprovals()) return ap.hrApproverIds();
   const emp = await db.employee.findUnique({ where: { id: requesterId }, select: { manager: { select: { userId: true } } } });
   return [emp?.manager?.userId].filter(Boolean) as string[];
 }
 
 export const SWAP_STATUS: Record<string, [string, "amber" | "green" | "red" | "neutral"]> = {
-  partner: ["Waiting for colleague", "amber"], manager: ["Waiting for manager", "amber"], approved: ["Approved", "green"], rejected: ["Declined", "red"], cancelled: ["Cancelled", "neutral"],
+  partner: ["Waiting for colleague", "amber"], manager: ["Waiting for approval", "amber"], approved: ["Approved", "green"], rejected: ["Declined", "red"], cancelled: ["Cancelled", "neutral"],
 };

@@ -17,7 +17,8 @@ export default async function SwapsPage() {
     include: { requester: { select: { fullName: true } }, partner: { select: { fullName: true } } },
     orderBy: [{ status: "asc" }, { date: "desc" }], take: 80,
   });
-  const canDecide = can(user, "hr.shiftswap", "approve");
+  const ap = await import("@/lib/approvals");
+  const canDecide = (await ap.hrOnlyApprovals()) ? user.isSuperAdmin || (await ap.hrApproverIds()).includes(user.id) : can(user, "hr.shiftswap", "approve");
   const waiting = swaps.filter((s) => s.status === "manager");
   const rest = swaps.filter((s) => s.status !== "manager");
   const row = (s: (typeof swaps)[number]) => {

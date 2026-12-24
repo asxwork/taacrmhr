@@ -40,7 +40,7 @@ export const RELEASES: Release[] = [
       },
       {
         id: "hr-only-approvals", who: "HR · Super Admin · Managers", title: "HR requests are approved by HR and Super Admins",
-        body: "Every HR request — leave, attendance corrections, expenses, loans, profile changes, documents, new check-in devices, overtime, salary changes — now goes straight to HR and the Super Admins, not to managers. Requests already waiting with a manager moved to HR. Settings → HR → Approvals can switch back to the approval chains.",
+        body: "Every HR request — leave, attendance corrections, shift swaps, expenses, loans, profile changes, documents, new check-in devices, overtime, salary changes — now goes straight to HR and the Super Admins, not to managers. Requests already waiting with a manager moved to HR. Settings → HR → Approvals can switch back to the approval chains.",
         href: "/approvals", show: m("hr.employees"),
         check: ["Settings → HR → Approvals shows “✓ Only HR and Super Admins approve”; a new leave request appears in HR's Approvals, not the manager's."],
       },

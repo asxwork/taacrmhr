@@ -35,7 +35,7 @@ export async function answerSwap(fd: FormData) {
   if (!s || !emp) return;
   const yes = str(fd, "answer") === "yes";
   await db.shiftSwap.update({ where: { id: s.id }, data: yes ? { status: "manager", partnerAt: new Date() } : { status: "rejected", partnerAt: new Date() } });
-  await notify(s.requester.userId, `${emp.fullName} ${yes ? "accepted" : "declined"} your shift swap for ${format(s.date, "EEE d MMM")}`, { body: yes ? "It now goes to your manager for approval." : undefined, link: "/me/swaps" });
+  await notify(s.requester.userId, `${emp.fullName} ${yes ? "accepted" : "declined"} your shift swap for ${format(s.date, "EEE d MMM")}`, { body: yes ? "It now goes to HR for approval." : undefined, link: "/me/swaps" });
   if (yes) for (const id of await swapApproverIds(s.requester.id)) await notify(id, `Shift swap to approve: ${s.requester.fullName} ↔ ${emp.fullName}`, { body: format(s.date, "EEEE d MMM yyyy"), link: "/hr/attendance/swaps" });
   revalidatePath("/me/swaps");
 }
