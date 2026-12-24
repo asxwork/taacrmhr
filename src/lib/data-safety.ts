@@ -51,6 +51,40 @@ const sha256 = (b: Buffer | string) => createHash("sha256").update(b).digest("he
 const hmac = (k: Buffer | string, s: string) => createHmac("sha256", k).update(s).digest();
 const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
+/** Signed DELETE of one object (used only by the lock test on a test file). Returns the HTTP status. */
+export async function s3Delete(k: NonNullable<Awaited<ReturnType<typeof offsiteKeys>>>, objectKey: string) {
+  const base = new URL(k.endpoint.replace(/\/+$/, ""));
+  const canonicalUri = `${base.pathname === "/" ? "" : base.pathname}/${enc(k.bucket)}/${objectKey.split("/").map(enc).join("/")}`;
+  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const day = amzDate.slice(0, 8), region = k.region || "auto";
+  const payloadHash = sha256("");
+  const headers: Record<string, string> = { host: base.host, "x-amz-content-sha256": payloadHash, "x-amz-date": amzDate };
+  const names = Object.keys(headers).sort();
+  const canonical = ["DELETE", canonicalUri, "", names.map((n) => `${n}:${headers[n]}\n`).join(""), names.join(";"), payloadHash].join("\n");
+  const scope = `${day}/${region}/s3/aws4_request`;
+  const toSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonical)].join("\n");
+  const signKey = hmac(hmac(hmac(hmac(`AWS4${k.secret}`, day), region), "s3"), "aws4_request");
+  const signature = createHmac("sha256", signKey).update(toSign).digest("hex");
+  const res = await fetch(`${base.origin}${canonicalUri}`, { method: "DELETE", headers: { ...headers, authorization: `AWS4-HMAC-SHA256 Credential=${k.accessKeyId}/${scope}, SignedHeaders=${names.join(";")}, Signature=${signature}` } });
+  return res.status;
+}
+
+/**
+ * Lock test: writes a small file to the second copy and tries to delete it. A locked bucket (Cloudflare R2 bucket lock
+ * / S3 Object Lock, 30 days) refuses the delete — then nobody, not even someone with a stolen AMS login, can wipe the
+ * backups there. Result kept in "backup.offsiteLock".
+ */
+export async function offsiteLockTest() {
+  const k = await offsiteKeys();
+  if (!k) return { locked: false, error: "Second copy not set up." };
+  const name = `AMS lock test/${new Date().toISOString().slice(0, 10)}-${Date.now()}.txt`;
+  await s3Put(k, name, Buffer.from("AMS lock test — this file should not be deletable for 30 days."), "text/plain");
+  const status = await s3Delete(k, name);
+  const locked = status >= 400;
+  await db.setting.upsert({ where: { key: "backup.offsiteLock" }, update: { value: JSON.stringify({ at: new Date().toISOString(), locked, status }) }, create: { key: "backup.offsiteLock", value: JSON.stringify({ at: new Date().toISOString(), locked, status }) } });
+  return { locked, status };
+}
+
 export async function s3Put(k: NonNullable<Awaited<ReturnType<typeof offsiteKeys>>>, objectKey: string, body: Buffer, contentType = "application/octet-stream") {
   const base = new URL(k.endpoint.replace(/\/+$/, ""));
   const canonicalUri = `${base.pathname === "/" ? "" : base.pathname}/${enc(k.bucket)}/${objectKey.split("/").map(enc).join("/")}`;

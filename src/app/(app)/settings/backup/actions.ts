@@ -7,6 +7,7 @@ import { audit } from "@/lib/audit";
 import { canStoreSecrets } from "@/lib/softphone";
 import { backupConfig, runBackup, saveBackupConfig } from "@/lib/backup";
 import { str, type FormState } from "@/lib/utils";
+import { confirmIdentity, guardBackupAction } from "@/lib/backup-guard";
 
 async function superAdmin() {
   const user = await requireUser();
@@ -16,6 +17,7 @@ async function superAdmin() {
 
 export async function saveBackupSettings(_: FormState, fd: FormData): Promise<FormState> {
   const user = await superAdmin();
+  { const g = await guardBackupAction(user, "changed the backup settings"); if (g) return g; }
   if (!canStoreSecrets()) return { error: "Set SIP_SECRET_KEY (or CRON_SECRET) on the server first — it's used to encrypt the Google keys." };
   const cur = await backupConfig();
   // The keys fields only appear when the keys aren't set on the server.
@@ -35,6 +37,7 @@ export async function saveBackupSettings(_: FormState, fd: FormData): Promise<Fo
 
 export async function disconnectDrive() {
   const user = await superAdmin();
+  { const g = await guardBackupAction(user, "disconnected Google Drive backups"); if (g) return; }
   await saveBackupConfig({ refreshToken: null, email: null, folderId: null });
   await audit(user.id, "update", "backup", null, "Disconnected Google Drive");
   revalidatePath("/settings/backup");
@@ -69,6 +72,7 @@ export async function restoreFromBackup(_: FormState, fd: FormData): Promise<For
   const group = str(fd, "group") as (typeof BACKUP_GROUPS)[number]["key"];
   if (!BACKUP_GROUPS.some((g) => g.key === group)) return { error: "Choose an app." };
   const dryRun = str(fd, "op") !== "restore";
+  if (!dryRun) { const g = await guardBackupAction(user, `restored ${group} records from a backup`); if (g) return g; }
   try {
     const r = await restoreMissingFromBackup(str(fd, "runId"), group, { dryRun, filter: restoreFilter(fd), recoveryKey: str(fd, "recoveryKey") || undefined });
     if (!dryRun) {
@@ -86,6 +90,7 @@ export async function restoreFromSafety(_: FormState, fd: FormData): Promise<For
   const user = await superAdmin();
   const { readSafetySnapshot, restoreMissingRows, describeRestore, SNAPSHOT_MODELS } = await import("@/lib/data-safety");
   const dryRun = str(fd, "op") !== "restore";
+  if (!dryRun) { const g = await guardBackupAction(user, "restored records from a safety copy"); if (g) return g; }
   try {
     const dump = await readSafetySnapshot(str(fd, "name"));
     const order = Object.values(SNAPSHOT_MODELS).flatMap((m) => m.models);
@@ -103,6 +108,7 @@ export async function restoreFromSafety(_: FormState, fd: FormData): Promise<For
 /** Second copy (R2 / S3) and the outside alarm link. The storage secret is sealed; empty keeps the saved one. */
 export async function saveSafetySettings(_: FormState, fd: FormData): Promise<FormState> {
   const user = await superAdmin();
+  { const g = await guardBackupAction(user, "changed the second-copy / safety settings"); if (g) return g; }
   const { safetyConfig, saveSafetyConfig, sealOffsiteSecret } = await import("@/lib/data-safety");
   const cur = await safetyConfig();
   const deadman = str(fd, "deadmanUrl");
@@ -140,6 +146,7 @@ export async function testSafety(_: FormState): Promise<FormState> {
 /** Makes a new recovery key. Its private half is shown once (print it); only the public half is kept. */
 export async function createRecoveryKey(_: FormState): Promise<FormState> {
   const user = await superAdmin();
+  { const g = await guardBackupAction(user, "made a new recovery key"); if (g) return g; }
   const { newRecoveryKey, saveSafetyConfig } = await import("@/lib/data-safety");
   const k = newRecoveryKey();
   await saveSafetyConfig({ recovery: { pub: k.pub, fp: k.fp, createdAt: new Date().toISOString() } });
@@ -157,4 +164,24 @@ export async function checkRecoveryKey(_: FormState, fd: FormData): Promise<Form
   } catch (e) {
     return { error: (e as Error).message.slice(0, 300) };
   }
+}
+
+/** "Confirm it's you" on Settings → Backup: opens restore / settings / disconnect for 10 minutes. */
+export async function confirmBackupIdentity(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await superAdmin();
+  const r = await confirmIdentity(user, str(fd, "code"), String(fd.get("password") ?? ""));
+  if ("error" in r) return { error: r.error };
+  revalidatePath("/settings/backup");
+  return { ok: true, message: "Confirmed. Backup actions are open for 10 minutes." };
+}
+
+/** Second copy: is it locked (can't be deleted)? Writes a test file and tries to delete it. */
+export async function runLockTest(_: FormState): Promise<FormState> {
+  await superAdmin();
+  try {
+    const r = await (await import("@/lib/data-safety")).offsiteLockTest();
+    revalidatePath("/settings/backup");
+    if ("error" in r && r.error) return { error: r.error };
+    return r.locked ? { ok: true, message: "Locked ✓ — the second copy refused the delete." } : { error: "Not locked: the test file could be deleted. Turn on the 30-day bucket lock (see the steps on this page)." };
+  } catch (e) { return { error: (e as Error).message.slice(0, 300) }; }
 }

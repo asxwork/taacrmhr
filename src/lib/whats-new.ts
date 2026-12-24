@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "backup-security", who: "Super Admin", title: "Backups: industry-level protection",
+        body: "Settings → Backup now has: “Confirm it's you” — restoring, changing backup settings, disconnecting a copy, making a recovery key or downloading the key file needs your 2-step code (or password) again; every such action, and every failed check, is notified and emailed to all Super Admins with time and IP. Daily copies are always kept 30+ days. The backup encryption key changes every 90 days (old backups still open). A lock test checks the second copy can't be deleted, and a Backup security score shows what's still missing.",
+        href: "/settings/backup", show: sa,
+        check: ["Settings → Backup → try Download key file → refused until you confirm; confirm with your code → it downloads and all Super Admins get an alert.", "Backup security score lists what's missing (e.g. bucket lock)."],
+      },
+      {
         id: "lead-lost-reasons", who: "Agents · Super Admin", title: "Closing a lead asks why",
         body: "Close lead → pick the closing stage and the reason (too expensive, wrong location, bought elsewhere, not reachable, just browsing…) plus optional details. Reports → Lost reasons now shows closed leads by real reason, by source, project and agent, and a reason × source table. Super Admins can edit the list of reasons there.",
         href: "/reports/lost", show: m("reports.lost"),

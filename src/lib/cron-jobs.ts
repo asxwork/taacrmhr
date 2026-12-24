@@ -196,7 +196,10 @@ export async function runDueJobs() {
   // Test site: a full restore rehearsal from the newest backup every 3 months.
   if ((await import("./test-site")).isTestSite()) await once("rehearsal", async () => { await (await import("./test-site-copy")).rehearsalIfDue(); });
   if (pkHour >= 2) await once("backup", async () => {
-    const { backupIfDue, restoreTestIfDue } = await import("./backup");
+    const { backupIfDue, restoreTestIfDue, rotateBackupKeyIfDue } = await import("./backup");
+    // Every 90 days: a fresh encryption key for new backups (old ones still open), and the Super Admins are told.
+    const rotated = await rotateBackupKeyIfDue().catch(() => null);
+    if (rotated) { const { notify } = await import("./notify"); for (const a of await db.user.findMany({ where: { isSuperAdmin: true, active: true }, select: { id: true } })) await notify(a.id, "🔐 Backup key changed (every 90 days)", { body: `New key ${rotated}. Older backups still open. Please download the key file again from Settings → Backup and test your printed recovery key there.`, link: "/settings/backup", email: true }).catch(() => {}); }
     // Every few hours (Settings → Backup), then the weekly restore test at night.
     await backupIfDue();
     if (pkHour < 7) await restoreTestIfDue();

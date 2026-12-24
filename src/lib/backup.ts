@@ -215,7 +215,8 @@ async function prune(token: string, folderId: string, keepDays: number) {
   const q = encodeURIComponent(`'${folderId}' in parents and trashed=false and not name contains 'Bitrix backups'`);
   const res = await drive(token, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,createdTime)&orderBy=createdTime desc&pageSize=1000`);
   const files = ((await res.json()) as { files: { id: string; name: string; createdTime: string }[] }).files;
-  const keep = keepSet(files.map((f) => ({ id: f.id, at: new Date(f.createdTime) })), keepDays);
+  // Locked: a daily copy of the last 30 days is always kept, whatever the setting says.
+  const keep = keepSet(files.map((f) => ({ id: f.id, at: new Date(f.createdTime) })), Math.max(keepDays, (await import("./backup-guard")).LOCK_DAYS));
   let removed = 0;
   for (const f of files) if (!keep.has(f.id)) { await drive(token, `https://www.googleapis.com/drive/v3/files/${f.id}`, { method: "DELETE" }); removed++; }
   return removed;
@@ -290,6 +291,46 @@ export async function dumpDatabase(file: string, group?: BackupGroup, only?: str
  */
 export const backupKey = (c: BackupConfig) => (c.clientSecret ? createHash("sha256").update(`ams-backup-v1:${c.clientSecret}`).digest() : null);
 export const keyId = (key: Buffer) => createHash("sha256").update(key).digest("hex").slice(0, 8);
+
+// ─── Key rotation: a new random backup key every 90 days. Old keys stay (sealed with the vault key) so old
+// backups still open; each backup's own key is also locked with the printed recovery key (manifest.recovery). ──
+const KEYRING = "backup.keyring";
+export const ROTATE_DAYS = 90;
+type KeyEntry = { id: string; sealed: string; from: string };
+export async function keyring(): Promise<KeyEntry[]> {
+  try { return JSON.parse((await db.setting.findUnique({ where: { key: KEYRING } }))?.value ?? "[]") as KeyEntry[]; } catch { return []; }
+}
+const openEntry = async (e: KeyEntry) => { const hex = (await import("./softphone")).openSecret(e.sealed); return hex ? Buffer.from(hex, "hex") : null; };
+/** The key new backups are encrypted with: the newest rotated key, else the one from the Google secret. */
+export async function currentBackupKey(c: BackupConfig) {
+  const last = (await keyring()).at(-1);
+  return (last && (await openEntry(last))) || backupKey(c);
+}
+/** The key a backup was made with (by the key id in its manifest). */
+export async function keyById(c: BackupConfig, id?: string | null) {
+  const legacy = backupKey(c);
+  if (!id || (legacy && keyId(legacy) === id)) return legacy;
+  const e = (await keyring()).find((x) => x.id === id);
+  return (e && (await openEntry(e))) || legacy;
+}
+/** Every 90 days (or now with force): a fresh random key for new backups. Returns the new key id, or null. */
+export async function rotateBackupKeyIfDue(force = false) {
+  const { canStoreSecrets, sealSecret } = await import("./softphone");
+  if (!canStoreSecrets()) return null;
+  const ring = await keyring();
+  const last = ring.at(-1);
+  if (!force && last && Date.now() - +new Date(last.from) < ROTATE_DAYS * 86_400_000) return null;
+  const k = (await import("node:crypto")).randomBytes(32);
+  const sealed = sealSecret(k.toString("hex"));
+  if (!sealed) return null;
+  ring.push({ id: keyId(k), sealed, from: new Date().toISOString() });
+  await db.setting.upsert({ where: { key: KEYRING }, update: { value: JSON.stringify(ring) }, create: { key: KEYRING, value: JSON.stringify(ring) } });
+  return keyId(k);
+}
+export async function keyAgeDays(c: BackupConfig) {
+  const last = (await keyring()).at(-1);
+  return last ? Math.floor((Date.now() - +new Date(last.from)) / 86_400_000) : backupKey(c) ? null : null;
+}
 const MAGIC = Buffer.from("AMSENC1");
 
 export async function encryptFile(src: string, dst: string, key: Buffer) {
@@ -371,8 +412,8 @@ export async function runRestoreTest(): Promise<RestoreTest> {
     const files = ((await (await drive(token, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=50`)).json()) as { files: { id: string; name: string }[] }).files;
     const get = async (id: string) => Buffer.from(await (await drive(token, `https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).arrayBuffer());
     const man = files.find((f) => f.name.startsWith("manifest"));
-    const manifest = man ? (JSON.parse((await get(man.id)).toString("utf8")) as { counts: Record<string, number> }) : null;
-    const key = backupKey(c);
+    const manifest = man ? (JSON.parse((await get(man.id)).toString("utf8")) as { counts: Record<string, number>; keyId?: string | null }) : null;
+    const key = await keyById(c, manifest?.keyId);
     let tables = 0, rows = 0;
     const bad: string[] = [];
     for (const f of files.filter((x) => /\.json\.gz(\.enc)?$/.test(x.name))) {
@@ -444,7 +485,7 @@ export async function runBackup(trigger: "auto" | "manual") {
     const folderId = await subFolder(token, root, `AMS ${stamp}`);
     let size = 0;
     const names: string[] = [];
-    const key = backupKey(c);
+    const key = await currentBackupKey(c);
     const safety = await import("./data-safety");
     const rec = (await safety.safetyConfig()).recovery;
     const manifest = { app: "AMS", version: 2, createdAt: new Date().toISOString(), encrypted: !!key, keyId: key ? keyId(key) : null, counts: {} as Record<string, number>, files: [] as { name: string; bytes: number; sha256: string }[],
@@ -554,13 +595,13 @@ export async function backupRunFiles(runId?: string) {
   const files = ((await (await drive(token, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=50`)).json()) as { files: { id: string; name: string }[] }).files;
   const get = async (id: string) => Buffer.from(await (await drive(token, `https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).arrayBuffer());
   const man = files.find((f) => f.name.startsWith("manifest"));
-  const manifest = man ? (JSON.parse((await get(man.id)).toString("utf8")) as { counts?: Record<string, number>; recovery?: import("./data-safety").WrappedKey | null }) : null;
+  const manifest = man ? (JSON.parse((await get(man.id)).toString("utf8")) as { counts?: Record<string, number>; keyId?: string | null; recovery?: import("./data-safety").WrappedKey | null }) : null;
   return { c, run, files, get, manifest };
 }
 
 /** The key that opens a run's files: from the Google secret, or (if given) from the printed recovery key. */
 export async function backupRunKey(r: Awaited<ReturnType<typeof backupRunFiles>>, recoveryKey?: string) {
-  if (!recoveryKey?.trim()) return backupKey(r.c);
+  if (!recoveryKey?.trim()) return keyById(r.c, r.manifest?.keyId);
   if (!r.manifest?.recovery) throw new Error("That backup was made before the recovery key existed, so it opens only with the Google secret.");
   return (await import("./data-safety")).unwrapWithRecovery(r.manifest.recovery, recoveryKey);
 }

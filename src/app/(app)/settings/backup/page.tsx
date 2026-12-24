@@ -4,10 +4,12 @@ import { format, formatDistanceToNowStrict } from "date-fns";
 import { CheckCircle2, CloudUpload, XCircle } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { BACKUP_GROUPS, backupConfig, backupKey, driveFromServer, googleKeysOnServer, keyId, lastRestoreTest, redirectUri, shrinkage } from "@/lib/backup";
+import { BACKUP_GROUPS, backupConfig, currentBackupKey, keyAgeDays, ROTATE_DAYS, driveFromServer, googleKeysOnServer, keyId, lastRestoreTest, redirectUri, shrinkage } from "@/lib/backup";
 import { localSnapshots } from "@/lib/file-safety";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Button, Card, EmptyState, Field, PageHeader } from "@/components/ui";
+import { confirmBackupIdentity, runLockTest } from "./actions";
+import { identityConfirmed } from "@/lib/backup-guard";
 import { backupNow, checkRecoveryKey, createRecoveryKey, disconnectDrive, restoreFromBackup, restoreFromSafety, restoreTestNow, saveBackupSettings, saveSafetySettings, testSafety } from "./actions";
 import { SNAPSHOT_MODELS, offsiteKeys, safetyConfig, safetySnapshots } from "@/lib/data-safety";
 
@@ -38,7 +40,12 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
       <label className="flex items-center gap-1"><input type="radio" name="op" value="restore" className="accent-red-600" /> Restore now</label>
     </span>
   );
-  const key = backupKey(c);
+  const key = await currentBackupKey(c);
+  const keyAge = await keyAgeDays(c);
+  const unlocked = await identityConfirmed(user);
+  const lockRow = await db.setting.findUnique({ where: { key: "backup.offsiteLock" } });
+  const lock = lockRow ? (JSON.parse(lockRow.value) as { at: string; locked: boolean }) : null;
+  const admins = await db.user.findMany({ where: { isSuperAdmin: true, active: true }, select: { name: true, totpEnabled: true } });
   const lastOk = runs.find((r) => r.status === "ok");
   const ageH = lastOk ? (Date.now() - +lastOk.startedAt) / 3_600_000 : null;
   const every = c.everyHours ?? 6;
@@ -50,6 +57,39 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader title="Backup" description={`Every ${every} hours AMS saves an encrypted backup of each app (${BACKUP_GROUPS.map((g) => g.label).join(", ")}) to Google Drive${c.includeFiles ? ", plus all uploaded files once a day" : ""}. Kept: everything from the last 2 days, a daily copy for ${c.keepDays} days, weekly for 12 weeks, monthly for a year. Only Super Admins see this page.`} />
+      {/* Confirm it's you: restore, settings, disconnect and the key file need a fresh 2-step code (10 minutes). */}
+      <Card className={`mb-4 flex flex-wrap items-center gap-3 p-4 ${unlocked ? "border-emerald-200 bg-emerald-50/60" : "border-amber-200 bg-amber-50/60"}`}>
+        <div className="min-w-0 flex-1 text-sm"><p className="font-semibold">{unlocked ? "🔓 Confirmed — backup actions are open for a few minutes" : "🔒 Confirm it's you to restore, change settings, disconnect or download keys"}</p>
+          <p className="text-xs text-muted">Every such action is notified and emailed to all Super Admins with who, when and from which IP.</p></div>
+        {!unlocked && (
+          <ActionForm action={confirmBackupIdentity} review={false} className="flex flex-wrap items-center gap-2">
+            {user.totpEnabled ? <input name="code" inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit code" className="input h-9 w-36" required /> : <input name="password" type="password" autoComplete="current-password" placeholder="Your password" className="input h-9 w-44" required />}
+            <SubmitButton>Confirm</SubmitButton>
+          </ActionForm>
+        )}
+      </Card>
+      {(() => {
+        // Backup security score: what a professional setup has (3-2-1-1-0), ticked off.
+        const items: [string, boolean, string][] = [
+          ["Encrypted before leaving the server", !!key, "Set G_CLIENT_SECRET on the server."],
+          ["Recent backup (within 2× the interval)", fresh, "Check Google Drive is connected."],
+          ["Second copy outside Google", !!offKeys, "Set up Cloudflare R2 under Extra protection."],
+          ["Second copy locked for 30 days (can't be deleted)", !!lock?.locked, "Cloudflare → R2 → your bucket → Settings → Bucket lock rules → add a rule: whole bucket, 30 days. Then press Test lock."],
+          ["Restore test passed this week", !!test?.ok && Date.now() - +new Date(test.at) < 8 * 86_400_000, "Press Restore test."],
+          ["Printed recovery key made", !!safety.recovery, "Make a recovery key under Extra protection and keep it offline."],
+          [`Key changed in the last ${ROTATE_DAYS} days`, keyAge != null && keyAge < ROTATE_DAYS, "Changes by itself every 90 days (first change at the next backup)."],
+          ["Every Super Admin uses 2-step login", admins.every((a) => a.totpEnabled), `Turn on 2-step for: ${admins.filter((a) => !a.totpEnabled).map((a) => a.name).join(", ") || "—"} (Profile → Security).`],
+          ["Daily copies kept 30+ days", true, ""],
+        ];
+        const score = items.filter((i) => i[1]).length;
+        return (
+          <Card className="mb-4 p-4">
+            <div className="mb-2 flex flex-wrap items-center gap-3"><p className="font-semibold">Backup security</p><span className={`rounded-full px-2.5 py-0.5 text-sm font-semibold ${score === items.length ? "bg-emerald-100 text-emerald-800" : score >= items.length - 2 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-700"}`}>{score} / {items.length}</span>
+              {offKeys && <ActionForm action={runLockTest} review={false} className="ml-auto"><SubmitButton variant="secondary">Test lock</SubmitButton></ActionForm>}</div>
+            <ul className="grid gap-1 text-sm sm:grid-cols-2">{items.map(([label, ok, fix]) => <li key={label} className="flex gap-2">{ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : <XCircle className="mt-0.5 size-4 shrink-0 text-red-500" />}<span>{label}{!ok && fix && <span className="block text-xs text-muted">{fix}</span>}</span></li>)}</ul>
+          </Card>
+        );
+      })()}
       {sp.ok && <p className="mb-4 rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-800">Google Drive connected.</p>}
       {sp.err && <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-800">{sp.err}</p>}
 
@@ -89,13 +129,13 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
             <div className="flex flex-wrap gap-2">
               <form action={restoreTestNow}><Button variant="secondary">Run restore test now</Button></form>
               {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a file download, not a page */}
-              {key && <a href="/api/backup/recovery-key" className="inline-flex h-9 items-center rounded-lg border border-line px-3 text-sm hover:bg-canvas">Download recovery key</a>}
+              {key && <a href="/api/backup/recovery-key" className="inline-flex h-9 items-center rounded-lg border border-line px-3 text-sm hover:bg-canvas">Download key file</a>}
             </div>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {([
               ["Newest restorable copy", lastOk ? `${formatDistanceToNowStrict(lastOk.startedAt)} ago` : "none yet", fresh ? `on time · every ${every} h` : lastOk ? `late · should be every ${every} h` : "press Back up now", fresh],
-              ["Encrypted", key ? "Yes · AES-256" : "No", key ? `key ${keyId(key)} · from the Google client secret` : "set the Google client secret", !!key],
+              ["Encrypted", key ? "Yes · AES-256" : "No", key ? `key ${keyId(key)} · ${keyAge != null ? `changed ${keyAge} day(s) ago` : "from the Google client secret"}` : "set the Google client secret", !!key],
               ["Restore test", test ? (test.ok ? "Passed" : "Failed") : "Not run yet", test ? (test.ok ? `${formatDistanceToNowStrict(new Date(test.at))} ago · ${test.tables} tables, ${test.rows?.toLocaleString()} rows read back` : (test.error ?? "")) : "runs every week by itself", !!test?.ok],
               ["Copies", `${local.length ? 3 : 2} places`, `Google Drive (encrypted) · ${local.length} on the server · files live-copied to Drive`, local.length > 0],
             ] as const).map(([label, value, sub, good]) => (
