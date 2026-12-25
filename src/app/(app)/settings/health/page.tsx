@@ -15,6 +15,8 @@ import { clearErrors, restoreMissingFiles, removeBrokenFileLinks, saveBanner, sy
 import { LOCAL_BACKUP_DIR, diskSpace, driveSpace, localSnapshots, syncStatus, trashList } from "@/lib/file-safety";
 import { OLD_UPLOAD_ROOT, UPLOAD_ROOT } from "@/lib/files";
 import { missingUploads } from "@/lib/upload-safety";
+import { connections, dbTables, overallStatus, samples, securityWatch, serverSample } from "@/lib/health-plus";
+import { cn } from "@/lib/utils";
 
 export const metadata = { title: "System health" };
 export const dynamic = "force-dynamic";
@@ -38,6 +40,8 @@ export default async function HealthPage() {
   const url = process.env.DATABASE_URL ?? "";
   const dbSize = url.startsWith("file:") ? await stat(url.replace("file:", "").replace(/^\.\//, "prisma/")).then((s) => s.size).catch(() => null) : null;
   const ok = list.length === 0;
+  const [overall, now, hist, sec, conns, tables] = await Promise.all([overallStatus(list), serverSample(), samples(), securityWatch(), connections(), dbTables()]);
+  const trend = [...hist, now].slice(-48);
   const noManager = await db.employee.count({ where: { status: { not: "left" }, managerId: null } });
   const starts = await recentStarts(24);
   const memMb = Math.round(process.memoryUsage().rss / 1048576);
@@ -55,13 +59,64 @@ export default async function HealthPage() {
   return (
     <>
       <PageHeader title="System health" description={`Version ${APP_VERSION} · running for ${formatDistanceToNowStrict(started)} · checks every job, the backup and errors. Super Admins get a daily alert when something is wrong.`} />
-      <Card className={`mb-4 flex items-start gap-3 p-4 ${ok ? "" : "border-amber-300 bg-amber-50"}`}>
-        {ok ? <CheckCircle2 className="size-6 text-emerald-600" /> : <AlertTriangle className="size-6 text-amber-600" />}
-        <div className="text-sm">
-          <p className="font-medium">{ok ? "Everything looks fine" : "Needs attention"}</p>
-          {!ok && <ul className="mt-1 list-disc space-y-0.5 pl-5">{list.map((p) => <li key={p}>{p}</li>)}</ul>}
+      {/* One status for everything: green fine, amber needs a look, red broken now (Super Admins get an email at once). */}
+      <Card className={cn("mb-4 flex items-start gap-4 p-5", overall.level === "green" ? "border-emerald-200 bg-emerald-50/60" : overall.level === "amber" ? "border-amber-300 bg-amber-50" : "border-red-300 bg-red-50")}>
+        <span className={cn("mt-0.5 size-5 shrink-0 rounded-full", overall.level === "green" ? "bg-emerald-500" : overall.level === "amber" ? "bg-amber-500" : "animate-pulse bg-red-500")} />
+        <div className="min-w-0 text-sm">
+          <p className="text-lg font-semibold">{overall.level === "green" ? "All systems normal" : overall.level === "amber" ? "Needs a look" : "Broken now — needs someone today"}</p>
+          {overall.reasons.length > 0 && <ul className="mt-1 list-disc space-y-0.5 pl-5">{overall.reasons.map((p) => <li key={p}>{p}</li>)}</ul>}
+          <p className="mt-1 text-xs text-muted">Red alerts are emailed to every Super Admin at once; amber items in the daily summary.</p>
         </div>
       </Card>
+
+      {/* Server & database now, with the last 48 hourly samples. */}
+      <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        {([
+          ["Memory used", `${now.memMb} MB`, trend.map((x) => x.memMb), "bg-sky-500", false],
+          ["Database answers in", `${now.dbMs} ms`, trend.map((x) => x.dbMs), "bg-violet-500", false],
+          ["Disk free", now.diskFreePct == null ? "—" : `${now.diskFreePct}%`, trend.map((x) => x.diskFreePct ?? 0), "bg-emerald-500", true],
+        ] as const).map(([label, value, series, tone, higherBetter]) => {
+          const max = Math.max(1, ...series);
+          return (
+            <Card key={label} className="p-4">
+              <p className="text-xs text-muted">{label}</p>
+              <p className="text-2xl font-semibold tabular-nums">{value}</p>
+              <div className="mt-2 flex h-10 items-end gap-px" title={higherBetter ? "Higher is better" : "Lower is better"}>{series.map((v, i) => <span key={i} className={cn("flex-1 rounded-t-sm opacity-80", tone)} style={{ height: `${Math.max(4, (v / max) * 100)}%` }} />)}</div>
+              <p className="mt-1 text-[11px] text-muted">last {series.length} hour{series.length === 1 ? "" : "s"}{now.dbMb != null && label === "Database answers in" ? ` · database ${now.dbMb} MB` : ""}</p>
+            </Card>
+          );
+        })}
+      </div>
+
+      <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card className="p-4">
+          <h2 className="mb-2 font-medium">Security watch</h2>
+          <ul className="space-y-1.5 text-sm">
+            <li className={sec.failed >= 10 ? "text-red-700" : ""}><b>{sec.failed}</b> failed sign-ins in 24 h{sec.failedByIp.length > 0 && <span className="text-xs text-muted"> · {sec.failedByIp.map(([ip, n]) => `${ip} (${n})`).join(", ")}</span>}</li>
+            <li className={sec.adminsNo2fa.length ? "text-red-700" : "text-emerald-700"}>{sec.adminsNo2fa.length ? <>Super Admins without 2-step: <b>{sec.adminsNo2fa.join(", ")}</b></> : "Every Super Admin uses 2-step login"}</li>
+            <li>{sec.usersNo2fa} of {sec.users} other logins don&apos;t use 2-step</li>
+            <li>{sec.newDevices.length ? <>New devices in 24 h: {sec.newDevices.map((d, i) => <span key={i} className="block text-xs text-muted">{d.who} · {d.device} · {format(d.at, "d MMM, h:mm a")}</span>)}</> : "No new devices in 24 h"}</li>
+            <li>{sec.idle.length ? <>Not signed in for 60+ days ({sec.idle.length}): <span className="text-xs text-muted">{sec.idle.slice(0, 12).join(", ")}{sec.idle.length > 12 ? "…" : ""} — switch off logins nobody uses (Settings → Users)</span></> : "Every login was used in the last 60 days"}</li>
+          </ul>
+        </Card>
+        <Card className="p-4">
+          <h2 className="mb-2 font-medium">Connections</h2>
+          <ul className="divide-y divide-line text-sm">
+            {conns.map((c) => (
+              <li key={c.name} className="flex items-start gap-2 py-1.5">
+                <span className={cn("mt-1.5 size-2.5 shrink-0 rounded-full", c.state === "ok" ? "bg-emerald-500" : c.state === "warn" ? "bg-amber-500" : c.state === "bad" ? "bg-red-500" : "bg-slate-300")} />
+                <span className="min-w-0 flex-1"><span className="font-medium">{c.name}</span><span className="block text-xs text-muted">{c.detail}</span></span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+      {tables.length > 0 && (
+        <details className="mb-4 rounded-xl border border-line bg-surface">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Biggest database tables ({tables.length} tables, {Math.round(tables.reduce((t, x) => t + x.mb, 0))} MB)</summary>
+          <div className="grid grid-cols-1 gap-x-6 gap-y-0.5 px-4 pb-3 text-xs sm:grid-cols-3">{tables.slice(0, 30).map((t) => <span key={t.name} className="flex justify-between gap-2"><span className="truncate text-muted">{t.name}</span><span className="tabular-nums">{t.rows.toLocaleString()} rows · {t.mb} MB</span></span>)}</div>
+        </details>
+      )}
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[["Database", `${ms} ms`, ms < 5 ? "fast" : ms < 25 ? "ok" : "slow"], ["Active logins", counts[0]], ["Employees", counts[1]], ["Leads", counts[2]]].map(([k, v, s]) => (

@@ -566,7 +566,7 @@ async function shrinkAlarm(before: Record<string, number>, after: Record<string,
   const when = since.toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   const body = `Since the backup of ${when}:\n${drops.map((d) => `• ${d.label}: ${d.before.toLocaleString()} → ${d.after.toLocaleString()} (−${d.lost.toLocaleString()})`).join("\n")}\n\nIf this wasn't on purpose, open Settings → Backup → the earlier backup → “Restore missing records”. Settings → Recycle bin also has recently deleted records.`;
   for (const a of await db.user.findMany({ where: { isSuperAdmin: true, active: true }, select: { id: true } })) {
-    await notify(a.id, `⚠️ Data dropped since the last backup: ${drops.map((d) => d.label).join(", ")}`, { body, link: "/settings/backup", email: true }).catch(() => {});
+    await notify(a.id, `⚠️ Data dropped since the last backup: ${drops.map((d) => d.label).join(", ")}`, { body, link: "/settings/backup", email: true, priority: "urgent" }).catch(() => {});
   }
 }
 

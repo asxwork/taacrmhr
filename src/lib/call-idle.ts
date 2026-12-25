@@ -41,7 +41,7 @@ export async function checkIdleCallers() {
     const to = new Set([...(sups.length ? sups : fallback), ...(who?.managerId ? [who.managerId] : [])]);
     to.delete(l.agentId);
     const at = l._max.startedAt!.toLocaleTimeString("en-GB", { timeZone: "Asia/Karachi", hour: "numeric", minute: "2-digit" });
-    for (const id of to) await notify(id, `${who?.name ?? "An agent"} hasn't made a call for ${mins} minutes`, { body: `Last call at ${at}. Not on a break.`, link: "/calls/wallboard" }).catch(() => {});
+    for (const id of to) await notify(id, `${who?.name ?? "An agent"} hasn't made a call for ${mins} minutes`, { body: `Last call at ${at}. Not on a break.`, link: "/calls/wallboard", watch: true }).catch(() => {});
     sent++;
   }
   return sent;

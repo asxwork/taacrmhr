@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "health-plus", who: "Super Admin", title: "System health: one status, instant alerts, security watch",
+        body: "Settings → System health now starts with one status — green (normal), amber (needs a look) or red (broken now). When it turns red (a job stopped, backups failing, disk almost full, errors piling up, someone guessing passwords, a connection down) every Super Admin gets an email at once. New: memory, database speed and disk space with the last 48 hours, the biggest database tables, a security watch (failed sign-ins and from where, who has no 2-step, new devices, logins unused for 60 days) and the state of every connection (Google Drive, email, Meta ads, Zameen, phone system, attendance machines).",
+        href: "/settings/health", show: sa,
+        check: ["Settings → System health → the coloured status at the top, Server charts, Security watch and Connections are shown."],
+      },
+      {
         id: "hr-full-access", who: "HR · Super Admin", title: "HR runs all of HR (new HR Head role)",
         body: "Anyone whose role covers HR for the whole company (HR team, or the new HR Head role) can now also: edit HR settings pages (custom fields, terms, notification templates, HR dashboard, email verification), change employee codes and the code prefix, import HR data and ResourceInn attendance, create logins for new staff (Employee role), and arrange the HR & My Space menus — besides approving every HR request. Super Admin only stays for what's critical: deleting employees, punches or attendance logs, the HR change log, users & roles, backups, security and company settings.",
         href: "/settings/hr", show: sa,

@@ -54,7 +54,7 @@ export async function alertSuperAdmins(user: SessionUser, what: string) {
   const w = await where().catch(() => ({ ip: "unknown IP", agent: "" }));
   const when = new Date().toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   for (const a of await db.user.findMany({ where: { isSuperAdmin: true, active: true }, select: { id: true } })) {
-    await notify(a.id, `🔐 Backups: ${user.name} ${what}`, { body: `${when} (Karachi) · ${w.ip}${w.agent ? ` · ${w.agent}` : ""}\nIf this wasn't expected, change that person's password and check Settings → Backup.`, link: "/settings/backup", email: true }).catch(() => {});
+    await notify(a.id, `🔐 Backups: ${user.name} ${what}`, { body: `${when} (Karachi) · ${w.ip}${w.agent ? ` · ${w.agent}` : ""}\nIf this wasn't expected, change that person's password and check Settings → Backup.`, link: "/settings/backup", email: true, priority: "urgent" }).catch(() => {});
   }
 }
 

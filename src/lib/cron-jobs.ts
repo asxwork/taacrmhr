@@ -189,6 +189,8 @@ export async function runDueJobs() {
   let fsAt = 0; try { fsAt = fs ? +new Date(JSON.parse(fs.value).at) : 0; } catch {}
   if (Date.now() - fsAt > 15 * 60_000) await once("filesync", async () => { await (await import("./file-safety")).syncFileCopies(); });
   await once("localdb", async () => { await (await import("./file-safety")).localSnapshotIfDue(); });
+  // System health: hourly sample (memory, disk, database) and an instant alert to Super Admins when it turns red.
+  await once("health", async () => { const h = await import("./health-plus"); await h.recordHealthSample(); await h.redAlert(); });
   // Calls: tell supervisors when an agent has made no call for a while during calling hours.
   await once("callidle", async () => { await (await import("./call-idle")).checkIdleCallers(); });
   // Alarm when important records suddenly drop (checked every 10 minutes).
@@ -199,7 +201,7 @@ export async function runDueJobs() {
     const { backupIfDue, restoreTestIfDue, rotateBackupKeyIfDue } = await import("./backup");
     // Every 90 days: a fresh encryption key for new backups (old ones still open), and the Super Admins are told.
     const rotated = await rotateBackupKeyIfDue().catch(() => null);
-    if (rotated) { const { notify } = await import("./notify"); for (const a of await db.user.findMany({ where: { isSuperAdmin: true, active: true }, select: { id: true } })) await notify(a.id, "🔐 Backup key changed (every 90 days)", { body: `New key ${rotated}. Older backups still open. Please download the key file again from Settings → Backup and test your printed recovery key there.`, link: "/settings/backup", email: true }).catch(() => {}); }
+    if (rotated) { const { notify } = await import("./notify"); for (const a of await db.user.findMany({ where: { isSuperAdmin: true, active: true }, select: { id: true } })) await notify(a.id, "🔐 Backup key changed (every 90 days)", { body: `New key ${rotated}. Older backups still open. Please download the key file again from Settings → Backup and test your printed recovery key there.`, link: "/settings/backup", email: true, priority: "urgent" }).catch(() => {}); }
     // Every few hours (Settings → Backup), then the weekly restore test at night.
     await backupIfDue();
     if (pkHour < 7) await restoreTestIfDue();
