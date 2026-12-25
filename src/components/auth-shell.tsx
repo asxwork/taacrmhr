@@ -46,21 +46,34 @@ export function AuthShell({ children, footer }: { children: React.ReactNode; foo
         </div>
       </section>
 
-      <section className="relative flex flex-col px-6 py-8 sm:py-10">
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-gradient-to-b from-navy-950 to-transparent opacity-[0.06] lg:hidden" />
-        <div className="relative flex justify-end text-xs text-muted"><a href="mailto:?subject=AMS%20sign-in%20help" className="rounded-full border border-line px-3 py-1 hover:bg-canvas hover:text-ink">Need help? Ask HR or your admin</a></div>
-        <div className="relative flex flex-1 items-center justify-center py-8">
-          <div className="w-full max-w-sm">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/logo-blue.svg" alt="The Advisor Associates" className="only-light mx-auto mb-10 h-16 w-auto lg:hidden" />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/logo-gold.svg" alt="" className="only-dark mx-auto mb-10 h-16 w-auto lg:hidden" />
+      {/* Phones & tablets: the brand panel becomes a navy header with a curved edge; the form card rises over it. */}
+      <section className="relative overflow-hidden bg-navy-950 px-6 pb-14 pt-[max(1.25rem,env(safe-area-inset-top))] lg:hidden [@media(max-height:620px)]:pb-12">
+        <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.05] [background-image:linear-gradient(rgba(255,255,255,.6)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.6)_1px,transparent_1px)] [background-size:36px_36px]" />
+        <div aria-hidden className="pointer-events-none absolute -right-20 -top-24 size-72 rounded-full bg-gold-400/25 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 flex h-20 items-end gap-1 px-4 opacity-40">
+          {TOWERS.map((h, i) => <span key={i} className="flex-1 rounded-t-sm border-t border-gold-300/40 bg-gradient-to-b from-white/[0.09] to-white/[0.02] [background-image:repeating-linear-gradient(180deg,rgba(245,217,143,.18)_0_2px,transparent_2px_10px)]" style={{ height: `${h}%` }} />)}
+        </div>
+        <div className="relative flex items-start justify-between gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/logo-gold.svg" alt="The Advisor Associates" className="h-10 w-auto" />
+          <AuthClock compact />
+        </div>
+        <p className="relative mt-5 text-[11px] font-medium [@media(max-height:620px)]:hidden uppercase tracking-[0.25em] text-gold-300/90">Advisor Management System</p>
+        <p className="relative mt-1.5 font-display text-xl [@media(max-height:620px)]:hidden font-semibold leading-snug text-white">Every client, deal and rupee, <span className="text-gold-300">in one place.</span></p>
+      </section>
+
+      <section className="relative -mt-10 flex flex-col rounded-t-[2rem] bg-surface px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 shadow-[0_-12px_30px_-12px_rgba(10,34,60,0.35)] lg:mt-0 lg:rounded-none lg:py-10 lg:shadow-none">
+        <span aria-hidden className="mx-auto -mt-4 mb-4 block h-1.5 w-10 rounded-full bg-line lg:hidden" />
+        <div className="relative hidden justify-end text-xs text-muted lg:flex"><a href="mailto:?subject=AMS%20sign-in%20help" className="rounded-full border border-line px-3 py-1 hover:bg-canvas hover:text-ink">Need help? Ask HR or your admin</a></div>
+        <div className="relative flex flex-1 items-start justify-center lg:items-center lg:py-8">
+          <div className="w-full max-w-sm [&_.input]:max-lg:h-13 [&_.input]:max-lg:text-base [&_button[type=submit]]:max-lg:h-13">
             {isTestSite() && <p className="mb-3 inline-block rounded-md bg-fuchsia-700 px-2.5 py-1 text-xs font-semibold text-white">TEST SITE · not the real AMS</p>}
             {children}
             {footer}
+            <p className="mt-6 text-center text-xs text-muted lg:hidden">Trouble signing in? <a href="mailto:?subject=AMS%20sign-in%20help" className="font-medium text-navy-900 underline-offset-2 hover:underline">Ask HR or your admin</a></p>
           </div>
         </div>
-        <p className="relative text-center text-xs text-muted">© {new Date().getFullYear()} The Advisor Associates · <Link href="/privacy" className="hover:underline">Privacy</Link> · <Link href="/terms" className="hover:underline">Terms</Link></p>
+        <p className="relative mt-8 flex items-center justify-center gap-1.5 text-center text-xs text-muted lg:mt-0"><ShieldCheck className="size-3.5 text-emerald-600 lg:hidden" />© {new Date().getFullYear()} The Advisor Associates · <Link href="/privacy" className="hover:underline">Privacy</Link> · <Link href="/terms" className="hover:underline">Terms</Link></p>
       </section>
     </main>
   );

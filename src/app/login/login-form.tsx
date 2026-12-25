@@ -72,10 +72,10 @@ export function LoginForm({ action, resetAction, greeting = "Welcome" }: { actio
 
   return (
     <form action={(fd) => { store.set(remember ? email.trim() : ""); formAction(fd); }} className="space-y-4">
-      <div className="mb-6">
+      <div className="mb-5 lg:mb-6">
         <p className="text-sm font-medium text-gold-600">{greeting}</p>
-        <h1 className="font-display text-3xl font-semibold tracking-tight">{needCode ? "One more step" : "Welcome back"}</h1>
-        <p className="mt-1.5 text-sm text-muted">{needCode ? "Enter the 6-digit code from your authenticator app." : "Sign in with your work email to continue."}</p>
+        <h1 className="font-display text-[1.7rem] font-semibold tracking-tight lg:text-3xl">{needCode ? "One more step" : "Welcome back"}</h1>
+        <p className="mt-1 text-sm text-muted lg:mt-1.5">{needCode ? "Enter the 6-digit code from your authenticator app." : "Sign in with your work email to continue."}</p>
       </div>
       {updated && <p role="status" className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800">AMS was just updated. Please sign in again.</p>}
       <label className="block">
