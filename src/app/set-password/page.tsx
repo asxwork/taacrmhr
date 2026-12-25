@@ -3,6 +3,7 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Field } from "@/components/ui";
 import { findPasswordToken } from "@/lib/invites";
 import { setPassword } from "./actions";
+import { AuthShell } from "@/components/auth-shell";
 
 export const metadata = { title: "Set your password", referrer: "no-referrer" as const };
 
@@ -12,19 +13,15 @@ export default async function SetPasswordPage({ searchParams }: { searchParams: 
   const row = await findPasswordToken(token);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-surface px-6 py-12">
-      <div className="w-full max-w-sm">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/logo-blue.svg" alt="The Advisor Associates" className="only-light mx-auto mb-10 h-16 w-auto" />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/logo-gold.svg" alt="" className="only-dark mx-auto mb-10 h-16 w-auto" />
+    <AuthShell>
+      <div>
         {row ? (
           <>
             <h1 className="font-display text-3xl font-semibold tracking-tight">Welcome, {row.user.name.split(" ")[0]}</h1>
             <p className="mb-8 mt-1.5 text-sm text-muted">Choose a password for {row.user.email}.</p>
             <ActionForm action={setPassword} className="space-y-4">
               <input type="hidden" name="token" value={token} />
-              <Field label="New password" hint="At least 8 characters.">
+              <Field label="New password" hint="At least 8 characters. A short sentence you remember works well, e.g. Sea view at 7pm!">
                 <input name="password" type="password" autoComplete="new-password" required minLength={8} autoFocus className="input" />
               </Field>
               <Field label="Repeat password">
@@ -41,6 +38,6 @@ export default async function SetPasswordPage({ searchParams }: { searchParams: 
           </>
         )}
       </div>
-    </main>
+    </AuthShell>
   );
 }

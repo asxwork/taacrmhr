@@ -9,7 +9,7 @@ const REMEMBER = "ams.login.email";
 const store = { get: () => { try { return localStorage.getItem(REMEMBER) ?? ""; } catch { return ""; } }, set: (v: string) => { try { if (v) localStorage.setItem(REMEMBER, v); else localStorage.removeItem(REMEMBER); } catch {} } };
 
 /** Email and password (show/hide, Caps Lock warning, remember email), then the 6-digit code for two-step accounts. */
-export function LoginForm({ action, resetAction }: { action: (s: FormState, fd: FormData) => Promise<FormState>; resetAction: (s: FormState, fd: FormData) => Promise<FormState> }) {
+export function LoginForm({ action, resetAction, greeting = "Welcome" }: { action: (s: FormState, fd: FormData) => Promise<FormState>; resetAction: (s: FormState, fd: FormData) => Promise<FormState>; greeting?: string }) {
   const [state, formAction] = useActionState(action, undefined);
   const [resetState, resetFormAction] = useActionState(resetAction, undefined);
   const needCode = !!state?.needCode;
@@ -43,9 +43,21 @@ export function LoginForm({ action, resetAction }: { action: (s: FormState, fd: 
   }, []);
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => setCaps(e.getModifierState?.("CapsLock") ?? false);
 
+  // Forgot password: its own screen; after sending, a clear "check your inbox".
+  if (forgot && resetState?.message) return (
+    <div className="text-center">
+      <span className="mx-auto mb-5 flex size-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600"><Mail className="size-7" /></span>
+      <h1 className="font-display text-3xl font-semibold tracking-tight">Check your inbox</h1>
+      <p className="mx-auto mt-2 max-w-xs text-sm text-muted">{resetState.message}</p>
+      <p className="mt-4 text-xs text-muted">No email after a few minutes? Check spam, or ask HR or your admin to reset it for you.</p>
+      <button type="button" onClick={() => setForgot(false)} className="mt-8 inline-flex h-11 w-full items-center justify-center rounded-lg bg-navy-900 text-sm font-semibold text-white hover:bg-navy-800">Back to sign in</button>
+    </div>
+  );
   if (forgot) return (
     <form action={resetFormAction} className="space-y-4">
-      <p className="text-sm text-muted">Enter your work email and we&apos;ll send you a link to choose a new password.</p>
+      <span className="mb-1 flex size-12 items-center justify-center rounded-2xl bg-gold-100 text-gold-700"><KeyRound className="size-6" /></span>
+      <h1 className="font-display text-3xl font-semibold tracking-tight">Forgot password?</h1>
+      <p className="text-sm text-muted">No problem. Enter your work email and we&apos;ll send you a link to choose a new one. The link works once, for a short time.</p>
       <label className="relative block">
         <span className="sr-only">Email</span>
         <Mail className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
@@ -60,6 +72,11 @@ export function LoginForm({ action, resetAction }: { action: (s: FormState, fd: 
 
   return (
     <form action={(fd) => { store.set(remember ? email.trim() : ""); formAction(fd); }} className="space-y-4">
+      <div className="mb-6">
+        <p className="text-sm font-medium text-gold-600">{greeting}</p>
+        <h1 className="font-display text-3xl font-semibold tracking-tight">{needCode ? "One more step" : "Welcome back"}</h1>
+        <p className="mt-1.5 text-sm text-muted">{needCode ? "Enter the 6-digit code from your authenticator app." : "Sign in with your work email to continue."}</p>
+      </div>
       {updated && <p role="status" className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800">AMS was just updated. Please sign in again.</p>}
       <label className="block">
         <span className="mb-1.5 block text-sm font-medium">Username or email</span>

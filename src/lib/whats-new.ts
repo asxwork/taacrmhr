@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "login-refresh", who: "Everyone", title: "Refreshed sign-in, password and policy pages",
+        body: "The sign-in page keeps its look with a cleaner finish: a live Karachi clock, a soft skyline, a clearer welcome, a proper “Forgot password?” screen with a “Check your inbox” confirmation, and the same style on the set-password page from the welcome email. Privacy and Terms have a new header, tabs between them and an “On this page” list.",
+        href: "/privacy", show: () => true,
+        check: ["Sign out → the new sign-in page; Forgot password? → send → “Check your inbox”.", "Open /privacy and /terms."],
+      },
+      {
         id: "health-plus", who: "Super Admin", title: "System health: one status, instant alerts, security watch",
         body: "Settings → System health now starts with one status — green (normal), amber (needs a look) or red (broken now). When it turns red (a job stopped, backups failing, disk almost full, errors piling up, someone guessing passwords, a connection down) every Super Admin gets an email at once. New: memory, database speed and disk space with the last 48 hours, the biggest database tables, a security watch (failed sign-ins and from where, who has no 2-step, new devices, logins unused for 60 days) and the state of every connection (Google Drive, email, Meta ads, Zameen, phone system, attendance machines).",
         href: "/settings/health", show: sa,
