@@ -3,3 +3,4 @@ AMS.apk
 *.p12
 *.jks
 *.keystore
+*.idsig

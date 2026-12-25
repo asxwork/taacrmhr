@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "android-app-2", who: "Everyone with the Android app", title: "New AMS Android app 2.0",
+        body: "The Android app is rebuilt for Android 15 with Google's latest security settings: HTTPS-only with the phone's trusted certificates, sign-in never copied into phone backups, Google Safe Browsing on, and the screen no longer hides under the status bar or keyboard. It also tells you itself when a newer app is ready. If you have the old app: uninstall it once, then install the new one from the sign-in page or the yellow banner.",
+        href: "/app/AMS.apk", show: () => true,
+        check: ["On an Android phone with the old app: the yellow banner shows; Download new app → uninstall old → install.", "Open the new app: sign in, check-in with camera/location, download a payslip PDF."],
+      },
+      {
         id: "login-refresh", who: "Everyone", title: "Refreshed sign-in, password and policy pages",
         body: "The sign-in page keeps its look with a cleaner finish: a live Karachi clock, a soft skyline, a clearer welcome, a proper “Forgot password?” screen with a “Check your inbox” confirmation, and the same style on the set-password page from the welcome email. Privacy and Terms have a new header, tabs between them and an “On this page” list.",
         href: "/privacy", show: () => true,

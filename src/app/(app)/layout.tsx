@@ -48,6 +48,8 @@ import { needsTerms, termsSettings } from "@/lib/terms";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  // Phones still on AMS app 1.x (signed with the old key, no built-in update check) are told to reinstall once.
+  const oldApp = /AMSApp\/1\./.test((await headers()).get("user-agent") ?? "");
   maybeRunHoldRules(); // background, at most every 5 minutes
   maybeCleanupRawStages(); // background, hourly: removes nameless "UC_…" stages left by old Bitrix imports
   maybeRunBitrixSync(); // background, when a Bitrix sync is due (Settings → CRM → Bitrix sync)
@@ -173,6 +175,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <Suspense><NavHistory /></Suspense>
               <Suspense><BackLink pages={pages.map((x) => ({ href: x.href, label: x.label }))} apps={apps.map((a) => ({ key: a.key, name: a.name, home: a.home, prefixes: a.prefixes }))} /></Suspense>
               <Suspense><FlashToast /></Suspense>
+              {oldApp && (
+                <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  <span className="min-w-0 flex-1"><b>New AMS app (version 2.0) is ready</b>, safer and built for the latest Android. Uninstall this app once, then install the new one. Your data stays in AMS.</span>
+                  {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+                  <a href="/app/AMS.apk" className="rounded-lg bg-navy-900 px-3 py-1.5 text-xs font-semibold text-white">Download new app</a>
+                </div>
+              )}
               {!offFeature && <Suspense><SectionTabs sections={SECTIONS
                 // In My Space (e.g. a manager's My team pages) HR's own tabs — shifts, machines, logs — stay hidden.
                 .filter((sec) => current.key !== "me" || sec.app === "me" || !sec.tabs.some((t) => t.href.startsWith("/hr")))

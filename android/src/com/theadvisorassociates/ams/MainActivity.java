@@ -24,6 +24,14 @@ import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.SharedPreferences;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import org.json.JSONObject;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.GeolocationPermissions;
@@ -54,6 +62,9 @@ import java.util.ArrayList;
 public class MainActivity extends Activity {
     static final String HOME = "https://ams.theadvisorassociates.com/";
     static final String HOST = "ams.theadvisorassociates.com";
+    static final String VERSION = "2.0";
+    static final int VERSION_CODE = 2;
+    private boolean updateChecked = false;
     private static final int REQ_FILE = 10, REQ_PERM_CAMERA = 11, REQ_PERM_LOCATION = 12, REQ_PERM_FILE = 13;
 
     private WebView web;
@@ -72,9 +83,26 @@ public class MainActivity extends Activity {
         Window w = getWindow();
         w.setStatusBarColor(Color.parseColor("#06121E"));
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.WHITE);
+        final FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#06121E"));
+        // Android 15 draws apps under the status / navigation bars and ignores adjustResize: keep AMS inside the
+        // bars and above the keyboard by padding the frame with the system insets.
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets in) {
+                int l, t, rr, b;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets bars = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                    android.graphics.Insets ime = in.getInsets(WindowInsets.Type.ime());
+                    l = bars.left; t = bars.top; rr = bars.right; b = Math.max(bars.bottom, ime.bottom);
+                } else {
+                    l = in.getSystemWindowInsetLeft(); t = in.getSystemWindowInsetTop(); rr = in.getSystemWindowInsetRight(); b = in.getSystemWindowInsetBottom();
+                }
+                v.setPadding(l, t, rr, b);
+                return in;
+            }
+        });
         web = new WebView(this);
+        web.setBackgroundColor(Color.WHITE);
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
@@ -93,13 +121,18 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
-        s.setAllowContentAccess(true);
+        s.setAllowContentAccess(false);
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
+        s.setGeolocationEnabled(true);
+        if (Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(true);
+        WebView.setWebContentsDebuggingEnabled(false);
         s.setSupportMultipleWindows(false);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setBuiltInZoomControls(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setUserAgentString(s.getUserAgentString() + " AMSApp/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " AMSApp/" + VERSION);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
 
@@ -185,6 +218,7 @@ public class MainActivity extends Activity {
             bar.setVisibility(View.GONE);
             CookieManager.getInstance().flush();
             v.evaluateJavascript(Js.HOOKS, null);
+            if (!updateChecked) { updateChecked = true; checkForUpdate(); }
         }
 
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
@@ -321,11 +355,14 @@ public class MainActivity extends Activity {
     /** Called from the page (see Js): PDFs made in the browser, and Print. */
     private class Bridge {
         @JavascriptInterface public void save(final String base64, final String mime, final String fileName) {
-            runOnUiThread(new Runnable() { @Override public void run() { saveFile(base64, mime, fileName); } });
+            runOnUiThread(new Runnable() { @Override public void run() { if (onAms()) saveFile(base64, mime, fileName); } });
         }
+
+        @JavascriptInterface public String version() { return VERSION; }
 
         @JavascriptInterface public void print(final String title) {
             runOnUiThread(new Runnable() { @Override public void run() {
+                if (!onAms()) return;
                 PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
                 String name = title == null || title.isEmpty() ? "AMS" : title;
                 PrintDocumentAdapter a = web.createPrintDocumentAdapter(name);
@@ -365,5 +402,55 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             Toast.makeText(this, "Could not save the file", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    /** The page bridge only works while the AMS website itself is showing. */
+    private boolean onAms() {
+        String u = web.getUrl();
+        if (u == null) return false;
+        Uri x = Uri.parse(u);
+        return "https".equals(x.getScheme()) && HOST.equals(x.getHost());
+    }
+
+    /**
+     * Once per launch: asks the server for the newest app version (app/version.json). When this copy is older,
+     * offers the new AMS.apk. "Later" hides it for a day; a "required" version can't be skipped.
+     */
+    private void checkForUpdate() {
+        new Thread(new Runnable() { @Override public void run() {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(HOME + "app/version.json?v=" + System.currentTimeMillis()).openConnection();
+                c.setConnectTimeout(8000); c.setReadTimeout(8000);
+                if (c.getResponseCode() != 200) return;
+                InputStream in = c.getInputStream();
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                byte[] b = new byte[4096]; int n;
+                while ((n = in.read(b)) > 0) buf.write(b, 0, n);
+                in.close();
+                final JSONObject j = new JSONObject(buf.toString("UTF-8"));
+                final int latest = j.optInt("versionCode", 0);
+                if (latest <= VERSION_CODE) return;
+                runOnUiThread(new Runnable() { @Override public void run() { offerUpdate(j, latest); } });
+            } catch (Exception ignored) { }
+        }}).start();
+    }
+
+    private void offerUpdate(JSONObject j, int latest) {
+        final SharedPreferences p = getSharedPreferences("ams", MODE_PRIVATE);
+        boolean required = j.optBoolean("required", false);
+        if (!required && p.getLong("skip" + latest, 0) > System.currentTimeMillis()) return;
+        final String url = j.optString("url", HOME + "app/AMS.apk");
+        final int code = latest;
+        AlertDialog.Builder d = new AlertDialog.Builder(this)
+            .setTitle("AMS update available")
+            .setMessage("Version " + j.optString("versionName", "") + " is ready." + (j.optString("notes", "").isEmpty() ? "" : "\n\n" + j.optString("notes", "")) + "\n\nTap Update, open the downloaded file and press Install.")
+            .setPositiveButton("Update", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface di, int w) {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { Toast.makeText(MainActivity.this, "Open " + url + " in Chrome", Toast.LENGTH_LONG).show(); }
+            }})
+            .setCancelable(!required);
+        if (!required) d.setNegativeButton("Later", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface di, int w) {
+            p.edit().putLong("skip" + code, System.currentTimeMillis() + 24L * 3600 * 1000).apply();
+        }});
+        d.show();
     }
 }

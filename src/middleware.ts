@@ -25,5 +25,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/|brand/|app/AMS.apk|app/AMS-Windows.exe|icon.png|manifest.webmanifest|sw.js|api/cron|api/zameen/sync|api/webhooks|api/v1|api/rest/|api/mcp|api/version|ocr/|iclock|tutorials/).*)"],
+  matcher: ["/((?!_next/|brand/|app/AMS.apk|app/AMS-Windows.exe|app/version.json|icon.png|manifest.webmanifest|sw.js|api/cron|api/zameen/sync|api/webhooks|api/v1|api/rest/|api/mcp|api/version|ocr/|iclock|tutorials/).*)"],
 };
