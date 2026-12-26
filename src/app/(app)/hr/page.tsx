@@ -262,21 +262,21 @@ export default async function HrDashboard({ searchParams }: { searchParams: Prom
     </>),
     headcount: (<>
       <Grid>
-        <Widget title="Head Count By Age"><BarList rows={h.age} empty="No Record Found!" /></Widget>
-        <Widget title="Head Count By Branch"><BarList rows={h.branch} empty="No Record Found!" /></Widget>
+        <Widget title="Head Count By Age"><BarList rows={h.age} empty="Nothing here yet" /></Widget>
+        <Widget title="Head Count By Branch"><BarList rows={h.branch} empty="Nothing here yet" /></Widget>
       </Grid>
       <Grid>
-        <Widget title="Head Count By Department"><BarList rows={h.department} empty="No Record Found!" /></Widget>
-        <Widget title="Head Count By Designation"><BarList rows={h.designation} empty="No Record Found!" /></Widget>
+        <Widget title="Head Count By Department"><BarList rows={h.department} empty="Nothing here yet" /></Widget>
+        <Widget title="Head Count By Designation"><BarList rows={h.designation} empty="Nothing here yet" /></Widget>
       </Grid>
       <Grid>
-        <Widget title="Head Count By Employment Type"><BarList rows={h.type} empty="No Record Found!" /></Widget>
-        <Widget title="Head Count By Location"><BarList rows={h.location} empty="No Record Found!" /></Widget>
+        <Widget title="Head Count By Employment Type"><BarList rows={h.type} empty="Nothing here yet" /></Widget>
+        <Widget title="Head Count By Location"><BarList rows={h.location} empty="Nothing here yet" /></Widget>
       </Grid>
     </>),
     money: (<>
       <Grid>
-        <Widget title="Head Count By Service"><BarList rows={h.service} empty="No Record Found!" /></Widget>
+        <Widget title="Head Count By Service"><BarList rows={h.service} empty="Nothing here yet" /></Widget>
         <Widget title="Attrition By Separation Type" action={<span className="text-xs text-muted">Last 12 months</span>}>{h.attrition.length ? <BarList rows={h.attrition} /> : <Empty />}</Widget>
       </Grid>
       <Grid>
@@ -292,7 +292,7 @@ export default async function HrDashboard({ searchParams }: { searchParams: Prom
     </>),
     gender: (<>
       <Grid>
-        <Widget title="Gender Wise Head Count"><BarList rows={h.gender} empty="No Record Found!" /></Widget>
+        <Widget title="Gender Wise Head Count"><BarList rows={h.gender} empty="Nothing here yet" /></Widget>
         <Widget title="Company Documents and Policies" action={<Link href={mine ? "/me/policies" : "/hr/policies"} className="text-xs text-navy-700 hover:underline">View all</Link>}>
           {policies.length ? (
             <ul className="divide-y divide-line">
@@ -395,22 +395,25 @@ function Grid({ children }: { children: React.ReactNode }) {
   return <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2">{children}</div>;
 }
 
-function Empty({ text = "No Record Found!" }: { text?: string }) {
+function Empty({ text = "Nothing here yet" }: { text?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 py-8 text-center text-xs text-muted">
-      <FileWarning className="size-9 opacity-40" />
+    <div className="flex flex-col items-center justify-center gap-2 py-8 text-center text-sm text-muted">
+      <span className="flex size-10 items-center justify-center rounded-full bg-canvas" aria-hidden><FileWarning className="size-5 opacity-60" /></span>
       {text}
     </div>
   );
 }
 
 function Kpi({ tone, value, label, href, delta }: { tone: string; value: number; label: string; href: string; delta?: { value: number; hint: string } }) {
+  // Same card style as the other apps: white card, coloured number and a thin coloured top line.
+  const c = tone.includes("emerald") ? ["text-emerald-700", "bg-emerald-500"] : tone.includes("sky") ? ["text-sky-700", "bg-sky-500"] : tone.includes("amber") ? ["text-amber-700", "bg-amber-500"] : ["text-red-700", "bg-red-500"];
   return (
-    <Link href={href} className={cn("group relative flex items-center gap-3 rounded-xl bg-gradient-to-br p-4 text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md", tone)}>
-      <span className="flex size-10 items-center justify-center rounded-full bg-white/15 text-lg font-semibold tabular-nums">{value}</span>
-      <span className="text-sm font-medium leading-tight">{label}</span>
+    <Link href={href} className="card group relative flex flex-col gap-1 overflow-hidden p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+      <span className={cn("absolute inset-x-0 top-0 h-1", c[1])} />
+      <span className="text-xs font-medium text-muted">{label}</span>
+      <span className={cn("font-display text-3xl font-semibold tabular-nums", c[0])}>{value}</span>
       {delta && delta.value !== 0 && (
-        <span title={delta.hint} className="absolute right-3 top-2.5 rounded-full bg-white/20 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums">{delta.value > 0 ? `+${delta.value}` : `−${Math.abs(delta.value)}`}</span>
+        <span title={delta.hint} className="absolute right-3 top-3 rounded-full bg-canvas px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted">{delta.value > 0 ? `+${delta.value}` : `−${Math.abs(delta.value)}`}</span>
       )}
     </Link>
   );

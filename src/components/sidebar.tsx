@@ -102,6 +102,12 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
   }, [rail, app.layout]);
   useEffect(() => { setHovered(false); setSwitcher(false); }, [pathname, params]);
 
+  // Smaller laptops (under 1400 px wide): the section menu starts folded to give the page room, until the person
+  // picks open or folded themselves (their choice is kept in the cookie).
+  useEffect(() => {
+    if (!/(^|; )sidebar=/.test(document.cookie) && window.innerWidth >= 1024 && window.innerWidth < 1400) setCollapsed(true);
+  }, []);
+
   // Remember the choice (cookie, so the server renders the right width with no flash).
   function toggle() {
     const next = !collapsed;

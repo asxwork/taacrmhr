@@ -58,6 +58,19 @@ export function DatePickerHost() {
     setEl(input); place(input);
   }, [place]);
 
+  // Empty date fields hide the browser's "mm/dd/yyyy --:--" pattern (CSS on [data-empty]) until a date is set.
+  useEffect(() => {
+    const sel = "input:is([type=date],[type=datetime-local],[type=month])";
+    const mark = (x: HTMLInputElement) => { if (x.value) delete x.dataset.empty; else x.dataset.empty = ""; };
+    const scan = () => document.querySelectorAll<HTMLInputElement>(sel).forEach(mark);
+    const on = (e: Event) => { const t = e.target as HTMLInputElement; if (t?.matches?.(sel)) mark(t); };
+    scan();
+    const mo = new MutationObserver(scan);
+    mo.observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("input", on, true); document.addEventListener("change", on, true);
+    return () => { mo.disconnect(); document.removeEventListener("input", on, true); document.removeEventListener("change", on, true); };
+  }, []);
+
   useEffect(() => {
     if (!window.matchMedia("(pointer: fine)").matches) return; // touch screens: native picker
     const isOurs = (t: EventTarget | null): t is HTMLInputElement => t instanceof HTMLInputElement && ["date", "datetime-local", "month"].includes(t.type) && !t.disabled && !t.readOnly && !t.dataset.native;
