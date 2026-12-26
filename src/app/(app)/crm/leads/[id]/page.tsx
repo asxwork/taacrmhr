@@ -15,6 +15,7 @@ import { ArrowLeft, ArrowRightLeft, CalendarClock, ChevronDown, FileText, Mail, 
 import { disabledFeatures } from "@/lib/features";
 import { planNextCall, startFollowUpPlan } from "../../activity-actions";
 import { CADENCES } from "@/lib/deal-health";
+import { ContactProcessCard } from "@/components/crm/contact-process-card";
 import { db } from "@/lib/db";
 import { can, requirePermission, scopeWhere } from "@/lib/permissions";
 import { TIMELINE_INCLUDE, assignableUsers, editableActivityIds, fmtPKR, INTERESTS } from "@/lib/crm";
@@ -70,7 +71,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
     fieldAccess(user),
     db.leadStatus.findMany({ where: { kind: "junk", active: true }, orderBy: { sortOrder: "asc" } }),
     import("@/lib/lead-score-data").then((m) => m.sourceRates()),
-    db.leadEvent.findMany({ where: { leadId: id }, orderBy: { at: "asc" } }),
+    db.leadEvent.findMany({ where: { leadId: id, kind: { notIn: ["process", "process-end"] } }, orderBy: { at: "asc" } }),
   ]);
   const canEdit = can(user, "crm.leads", "edit") && editMatch(row);
   const canDelete = can(user, "crm.leads", "delete") && deleteMatch(row);
@@ -304,6 +305,21 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
       </div>
 
       <LeadJourney createdAt={lead.createdAt} events={events} activities={activities} />
+      {await (async () => {
+        // Contact process (Settings → CRM → Contact process): open leads from the last 30 days, or any lead already in it.
+        if ((await disabledFeatures()).has("crm-contact-process")) return null;
+        const { processState } = await import("@/lib/lead-process");
+        const st = await processState(lead.id, lead.createdAt);
+        const recent = lead.status.kind === "open" && !closed && Date.now() - +lead.createdAt < 30 * 86_400_000;
+        if (!st.proc.on || (!recent && !st.tries.length && !st.ended) || (st.ended && Date.now() - +st.ended.at > 3 * 86_400_000)) return null;
+        const { fillMessage } = await import("@/lib/lead-process-shared");
+        const msg = st.step?.message ? fillMessage(st.step.message, { name: lead.name, agent: lead.owner?.name ?? user.name }) : "";
+        const wa = waLink && msg && pm === "full" ? `${waLink}?text=${encodeURIComponent(msg)}` : waLink;
+        const { logProcessStep, skipProcess } = await import("../../process-actions");
+        return <ContactProcessCard leadId={lead.id} steps={st.proc.steps} outcomes={st.proc.outcomes} index={st.index} dueAt={st.dueAt ? st.dueAt.toISOString() : null}
+          tries={st.tries.map((t) => ({ ...t, at: t.at.toISOString() }))} ended={st.ended ? { at: st.ended.at.toISOString(), why: st.ended.why } : null}
+          message={msg} waHref={wa} telHref={callHref} action={logProcessStep} skip={skipProcess} canAct={can(user, "crm.activities", "create") && !closed} />;
+      })()}
       {lead.status.kind === "open" && !activities.some((x) => x.type !== "system" && !x.doneAt && x.dueAt) && can(user, "crm.activities", "create") && (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
           <CalendarClock className="size-4" /> <b>Nothing planned</b> for this lead — it won&apos;t show in anyone&apos;s Today or Overdue list.

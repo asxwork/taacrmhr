@@ -33,6 +33,18 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "leave-cover", who: "Super Admin", title: "Leave cover for leads (off until you switch it on)",
+        body: "When an agent goes on leave, Settings → CRM → Leave cover moves their open leads and planned calls to a colleague, and gives the ones still open back the day after the leave ends. It shows who is on approved leave today. Switch it on in Settings → Company → Apps & features → “Leads: leave cover”.",
+        href: "/settings/crm/leave-cover", show: (c) => c.user.isSuperAdmin,
+        check: ["Switch on “Leads: leave cover”.", "Settings → CRM → Leave cover: pick an agent, a colleague and a date → their open leads move; the lead history shows it.", "Give back now: the leads return."],
+      },
+      {
+        id: "contact-process", who: "Sales agents and CRM managers", title: "Contact process on new leads",
+        body: "New leads now show a step-by-step contact process: first call within 5 minutes, a WhatsApp intro if there's no answer, then calls later that day, the next day and on day 3, and a last message on day 7. Each step has a tip and a ready message. After each try, pick what happened and the next step is planned for you. You still move stages and plan calls yourself. Super Admins change the steps in Settings → CRM → Contact process.",
+        href: "/settings/crm/contact-process", show: m("crm"),
+        check: ["Open a new lead: the Contact process card shows step 1 with a Call button.", "Pick “No answer” and Save: step 2 (WhatsApp intro) is next with the message ready.", "Settings → CRM → Contact process: change a step and save; the lead shows the change."],
+      },
+      {
         id: "android-app-2", who: "Everyone with the Android app", title: "New AMS Android app 2.0",
         body: "The Android app is rebuilt for Android 15 with Google's latest security settings: HTTPS-only with the phone's trusted certificates, sign-in never copied into phone backups, Google Safe Browsing on, and the screen no longer hides under the status bar or keyboard. It also tells you itself when a newer app is ready. If you have the old app: uninstall it once, then install the new one from the sign-in page or the yellow banner.",
         href: "/app/AMS.apk", show: () => true,

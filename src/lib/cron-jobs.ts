@@ -26,6 +26,8 @@ export async function runDaily(forceWeekly = false) {
   await (async () => { const { purgeChangeLog } = await import("./change-log"); await purgeChangeLog(db); })().catch(() => {});
   // Leads added or changed yesterday (imports, Bitrix sync, edits): budget / area / property type read from source info.
   await (async () => { const { fillLeadRequirements } = await import("./lead-requirement-fill"); await fillLeadRequirements({ since: subDays(today, 2) }); })().catch(() => {});
+  // Leave cover: leads go back to agents whose leave ended (only when "Leads: leave cover" is switched on).
+  await (async () => { const { returnFinishedCovers } = await import("./lead-cover"); await returnFinishedCovers(); })().catch(() => {});
 
   // HR: yesterday's overtime becomes requests for HR to accept (Policy Planner → Overtime needs HR's OK).
   await (await import("./overtime-auto")).createOvertimeRequests(yesterday).catch((e) => console.error("Overtime requests failed:", e));

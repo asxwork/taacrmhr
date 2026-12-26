@@ -47,6 +47,8 @@ export const FEATURES = [
   { key: "automations", label: "Lead automations", group: "CRM", app: "crm", paths: ["/crm/automations"], about: "Rules that act on leads in bulk" },
   { key: "crm-home", label: "CRM home", group: "CRM", app: "crm", paths: ["/dashboard"], exact: true, about: "The CRM start page with today's numbers" },
   { key: "crm-sla", label: "Leads: response time (SLA)", group: "CRM", app: "crm", paths: ["/reports/sla"], about: "New leads must be contacted within 15 minutes (Settings → CRM); late ones alert the agent and their manager, with a response-time report. Off until you switch it on." },
+  { key: "crm-contact-process", label: "Leads: contact process", group: "CRM", app: "crm", paths: ["/settings/crm/contact-process"], about: "Step-by-step guide on new leads (first call, WhatsApp intro, retries) with tips and ready messages; steps are changed in Settings → CRM → Contact process" },
+  { key: "crm-leave-cover", label: "Leads: leave cover", group: "CRM", app: "crm", paths: ["/settings/crm/leave-cover"], about: "While an agent is on leave, move their open leads to a colleague and give them back after (Settings → CRM → Leave cover). Off until you switch it on." },
   { key: "crm-cadence", label: "Leads: follow-up plans", group: "CRM", app: "crm", paths: [], about: "Pick a plan on a lead (e.g. call on day 1, 3, 7 and 14) and every follow-up is scheduled for the agent" },
   { key: "crm-sourceroi", label: "Reports: source ROI", group: "CRM", app: "crm", paths: ["/reports/sources"], about: "Per source: money spent, leads, deals, commission earned and return on the spend" },
   { key: "crm-scorecard", label: "Reports: agent scorecard PDF", group: "CRM", app: "crm", paths: [], about: "A one-page monthly PDF per agent, sent to them and their manager on the 1st" },
@@ -237,7 +239,7 @@ export type FeatureKey = (typeof FEATURES)[number]["key"];
 export const FEATURES_SETTING = "features.off";
 
 /** Features that start switched off until someone turns them on in Apps & features (not live yet). */
-export const DEFAULT_OFF = new Set<string>(["crm-sla"]);
+export const DEFAULT_OFF = new Set<string>(["crm-sla", "crm-leave-cover"]);
 /** Every feature key the Apps & features page knew at its last save: a default-off feature not in it is still off. */
 export const FEATURES_SEEN_SETTING = "features.seen";
 
