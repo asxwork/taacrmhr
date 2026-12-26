@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import type { Prisma } from "@prisma/client";
 import { addMonths, differenceInCalendarDays, endOfMonth, format, getDaysInMonth, parse, startOfMonth, startOfYear, subMonths } from "date-fns";
-import { ChevronLeft, ChevronRight, Download, FileWarning, Paperclip } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileWarning, Paperclip } from "lucide-react";
 import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/permissions";
 import { categoryTree, companyExpense, financeLimit, listLimit, pkr, PROOF_WHERE } from "@/lib/finance";
@@ -11,6 +11,19 @@ import { Card, PageHeader } from "@/components/ui";
 import { BarList, ColumnChart } from "@/components/charts";
 import { CopyReport } from "@/components/reports/copy-report";
 import { ReportButtons } from "../report-buttons";
+import { PeriodReport } from "./period-report";
+import { FIN_PERIODS } from "@/lib/finance-period";
+
+/** Week · Month · Quarter · Year switch at the top of the Finance report. */
+function PeriodTabs({ active, at }: { active: string; at: string }) {
+  return (
+    <div className="flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5 text-sm">
+      {FIN_PERIODS.map((x) => (
+        <Link key={x.key} href={x.key === "month" ? `/finance/report?month=${at.slice(0, 7)}` : `/finance/report?period=${x.key}&at=${at}`} className={cn("rounded-md px-3 py-1.5", active === x.key ? "bg-navy-900 font-medium text-white" : "text-muted hover:bg-canvas hover:text-ink")}>{x.label}</Link>
+      ))}
+    </div>
+  );
+}
 
 export const metadata = { title: "Finance report" };
 
@@ -18,9 +31,24 @@ export const metadata = { title: "Finance report" };
  * Finance → Report: one month in detail. Spending against last month and the 12-month average, by category (with
  * budget), by day, by payer, payee and tag; money in vs out; bills attached; and every expense in date order.
  */
-export default async function FinanceReport({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+export default async function FinanceReport({ searchParams }: { searchParams: Promise<{ month?: string; period?: string; at?: string }> }) {
   const user = await requirePermission("finance.report");
   const sp = await searchParams;
+  // Week / Quarter / Year: their own report; Month (default) keeps the detailed month page below.
+  const period = (["week", "quarter", "year"] as const).find((k) => k === sp.period);
+  const canExcel = can(user, "finance.report", "export");
+  if (period) {
+    const at = sp.at && /^\d{4}-\d{2}-\d{2}$/.test(sp.at) ? new Date(`${sp.at}T12:00:00`) : new Date();
+    const lim0 = financeLimit(user);
+    const T0 = (w: Prisma.FinEntryWhereInput): Prisma.FinEntryWhereInput => (lim0 ? { AND: [w, lim0] } : w);
+    return (
+      <>
+        <PageHeader eyebrow="Finance" title="Finance report" description="Pick week, month, quarter or year. Export gives exactly that period as PDF, print or Excel."
+          actions={<div className="flex flex-wrap items-center gap-2"><PeriodTabs active={period} at={format(at, "yyyy-MM-dd")} />{!lim0 && <ReportButtons month={format(at, "yyyy-MM")} period={period} at={format(at, "yyyy-MM-dd")} excel={canExcel} />}</div>} />
+        <PeriodReport kind={period} at={at} T={T0} />
+      </>
+    );
+  }
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? parse(sp.month, "yyyy-MM", new Date()) : new Date();
   const mFrom = startOfMonth(month), mTo = endOfMonth(month), pFrom = startOfMonth(subMonths(month, 1)), pTo = endOfMonth(subMonths(month, 1));
   const yFrom = startOfYear(month), avgFrom = startOfMonth(subMonths(month, 12));
@@ -121,11 +149,11 @@ export default async function FinanceReport({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader eyebrow="Finance" title="Finance report" description="The month in detail: against last month and the 12-month average, by category, day, payer, payee and tag, with every expense in date order."
+      <PageHeader eyebrow="Finance" title="Finance report" description="Pick week, month, quarter or year. The month in detail: against last month and the 12-month average, by category, day, payer, payee and tag, with every expense in date order."
         actions={<div className="flex flex-wrap items-center gap-2">
           <CopyReport target="fin-report" text={text} fileName={`Finance report ${format(month, "MMMM yyyy")}`} />
-          {!lim && <ReportButtons month={format(month, "yyyy-MM")} />}
-          {can(user, "finance.report", "export") && <a href={`/api/finance/export?month=${mk(month)}&kind=expense`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><Download className="size-4" /> Excel</a>}
+          <PeriodTabs active="month" at={`${mk(month)}-15`} />
+          {!lim && <ReportButtons month={format(month, "yyyy-MM")} excel={canExcel} />}
           <div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1">
             <Link href={`/finance/report?month=${mk(subMonths(month, 1))}`} aria-label="Previous month" className="rounded-md p-1.5 text-muted hover:bg-canvas"><ChevronLeft className="size-4" /></Link>
             <span className="min-w-28 text-center text-sm font-medium">{format(month, "MMMM yyyy")}</span>

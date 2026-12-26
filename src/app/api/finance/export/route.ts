@@ -34,5 +34,5 @@ export async function GET(req: Request) {
   ws.views = [{ state: "frozen", ySplit: 1 }];
   await audit(user.id, "export", "finEntry", null, `Exported ${rows.length} finance entries`);
   const buf = await wb.xlsx.writeBuffer();
-  return new Response(buf as ArrayBuffer, { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="finance-${format(new Date(), "yyyy-MM-dd")}.xlsx"` } });
+  return new Response(buf as ArrayBuffer, { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="finance-${sp.from && sp.to ? `${sp.from}_to_${sp.to}` : sp.month ?? format(new Date(), "yyyy-MM-dd")}.xlsx"` } });
 }

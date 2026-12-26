@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { differenceInCalendarMonths, isValid, endOfMonth, format, parse, startOfMonth, startOfYear, subMonths } from "date-fns";
+import { addDays, differenceInCalendarDays, differenceInCalendarMonths, endOfDay, isValid, endOfMonth, format, parse, startOfDay, startOfMonth, startOfYear, subDays, subMonths } from "date-fns";
 import { db } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import { requireUser } from "@/lib/auth";
@@ -10,7 +10,11 @@ import { fileUrl } from "@/lib/files";
 import { PrintButton } from "@/components/print-button";
 import { categoryBreakdown } from "@/lib/finance-breakdown";
 
-export const metadata = { title: "Monthly finance report" };
+export async function generateMetadata({ params }: { params: Promise<{ month: string }> }) {
+  // The title is also the PDF's file name, so it names the period (a year export must not say "monthly").
+  const { month: m } = await params;
+  return { title: `Finance report ${m.replace("_", " to ")}` };
+}
 const isImage = (p: string) => /\.(jpe?g|png|webp|gif)$/i.test(p);
 
 /** Printable monthly report (Print, or Download PDF): summary, categories, offices, holders, Sir personal, bill images. */
@@ -25,20 +29,25 @@ export default async function FinanceReport({ params, searchParams }: { params: 
   const { month: m } = await params;
   // One month ("2026-11"), a whole year ("2026") or a range of months ("2026-01_2026-06").
   const range = m.match(/^(\d{4}-\d{2})_(\d{4}-\d{2})$/);
-  if (!/^\d{4}(-\d{2})?$/.test(m) && !range) notFound();
+  // Days ("2026-12-21_2026-12-27"): a week or any run of days.
+  const days = m.match(/^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/);
+  if (!/^\d{4}(-\d{2})?$/.test(m) && !range && !days) notFound();
+  const dFrom = days ? startOfDay(parse(days[1]!, "yyyy-MM-dd", new Date())) : null, dTo = days ? endOfDay(parse(days[2]!, "yyyy-MM-dd", new Date())) : null;
+  if (days && (!isValid(dFrom!) || !isValid(dTo!) || dTo! < dFrom! || differenceInCalendarDays(dTo!, dFrom!) > 400)) notFound();
   const whole = /^\d{4}$/.test(m);
-  const month = parse(whole ? `${m}-01` : range ? range[1]! : m, "yyyy-MM", new Date());
-  const lastMonth = whole ? parse(`${m}-12`, "yyyy-MM", new Date()) : range ? parse(range[2]!, "yyyy-MM", new Date()) : month;
+  const month = dFrom ? startOfMonth(dFrom) : parse(whole ? `${m}-01` : range ? range[1]! : m, "yyyy-MM", new Date());
+  const lastMonth = dTo ? startOfMonth(dTo) : whole ? parse(`${m}-12`, "yyyy-MM", new Date()) : range ? parse(range[2]!, "yyyy-MM", new Date()) : month;
   if (!isValid(month) || !isValid(lastMonth) || lastMonth < month || differenceInCalendarMonths(lastMonth, month) > 59) notFound();
-  const multi = whole || !!range;
+  const multi = whole || !!range || !!days;
   const months = differenceInCalendarMonths(lastMonth, month) + 1;
-  const mFrom = startOfMonth(month), mTo = endOfMonth(lastMonth);
-  // Previous period of the same length (last month, last year, or the months just before the range).
-  const pFrom = startOfMonth(subMonths(month, months)), pTo = endOfMonth(subMonths(month, 1));
+  const nDays = days ? differenceInCalendarDays(dTo!, dFrom!) + 1 : 0;
+  const mFrom = dFrom ?? startOfMonth(month), mTo = dTo ?? endOfMonth(lastMonth);
+  // Previous period of the same length (last month, last year, the months or days just before).
+  const pFrom = days ? startOfDay(subDays(dFrom!, nDays)) : startOfMonth(subMonths(month, months)), pTo = days ? endOfDay(subDays(dFrom!, 1)) : endOfMonth(subMonths(month, 1));
   // Second column: year to date for one month; the previous period for a year / range.
   const yFrom = multi ? pFrom : startOfYear(month), yTo = multi ? pTo : mTo;
-  const title = whole ? `Year ${m}` : range ? `${format(month, "MMM yyyy")} – ${format(lastMonth, "MMM yyyy")}` : format(month, "MMMM yyyy");
-  const prevLabel = whole ? String(Number(m) - 1) : range ? `${format(pFrom, "MMM yy")} – ${format(pTo, "MMM yy")}` : format(pFrom, "MMMM");
+  const title = days ? `${format(dFrom!, "d MMM")} – ${format(dTo!, "d MMM yyyy")}` : whole ? `Year ${m}` : range ? `${format(month, "MMM yyyy")} – ${format(lastMonth, "MMM yyyy")}` : format(month, "MMMM yyyy");
+  const prevLabel = days ? `${format(pFrom, "d MMM")} – ${format(pTo, "d MMM")}` : whole ? String(Number(m) - 1) : range ? `${format(pFrom, "MMM yy")} – ${format(pTo, "MMM yy")}` : format(pFrom, "MMMM");
   const seePersonal = can(user, "finance.personal");
   const [tree, byCat, byCatYear, prevTotal, entries, personal, holders, company] = await Promise.all([
     categoryTree(),
@@ -73,8 +82,13 @@ export default async function FinanceReport({ params, searchParams }: { params: 
   // No data for the earlier period (e.g. last year not entered): leave the comparison out.
   // Whole year: no comparison with the year before (earlier years aren't in AMS). Ranges: only when there's data.
   const showSecond = !multi || (!whole && yearTotal > 0);
-  const perMonth = Array.from({ length: months }, (_, i) => { const d = startOfMonth(subMonths(lastMonth, months - 1 - i)); const k = format(d, "yyyy-MM");
+  // Bars: day by day for a run of up to 31 days, otherwise month by month.
+  const byDays = !!days && nDays <= 31;
+  const perMonth = byDays
+    ? Array.from({ length: nDays }, (_, i) => { const d = addDays(dFrom!, i); const k = format(d, "yyyy-MM-dd"); return { k, label: format(d, nDays <= 7 ? "EEE d" : "d"), v: entries.filter((e) => format(e.date, "yyyy-MM-dd") === k).reduce((a, e) => a + e.amount, 0) }; })
+    : Array.from({ length: months }, (_, i) => { const d = startOfMonth(subMonths(lastMonth, months - 1 - i)); const k = format(d, "yyyy-MM");
     return { k, label: format(d, months > 12 ? "MMM yy" : "MMM"), v: entries.filter((e) => format(e.date, "yyyy-MM") === k).reduce((a, e) => a + e.amount, 0) }; });
+  const unit = byDays ? "day" : "month";
   const delta = prev ? Math.round(((total - prev) / prev) * 100) : null;
   const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
   const th = "px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-500";
@@ -95,8 +109,8 @@ export default async function FinanceReport({ params, searchParams }: { params: 
       <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {([
           ["Company spent", pkr(total), `${entries.length} expenses`],
-          showSecond && prev ? [`vs ${prevLabel}`, delta == null ? "—" : `${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta)}%`, `was ${pkr(prev)}`] : ["Busiest month", multi ? (perMonth.reduce((a, b) => (b.v > a.v ? b : a), perMonth[0]!)?.label ?? "—") : "—", multi ? pkr(Math.max(0, ...perMonth.map((x) => x.v))) : "no earlier data"],
-          multi ? ["Average a month", pkr(total / months), `${months} months`] : ["Year so far", pkr(yearTotal), `since ${format(yFrom, "d MMM")}`],
+          showSecond && prev ? [`vs ${prevLabel}`, delta == null ? "—" : `${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta)}%`, `was ${pkr(prev)}`] : [`Busiest ${unit}`, multi ? (perMonth.reduce((a, b) => (b.v > a.v ? b : a), perMonth[0]!)?.label ?? "—") : "—", multi ? pkr(Math.max(0, ...perMonth.map((x) => x.v))) : "no earlier data"],
+          multi ? [`Average a ${unit}`, pkr(total / (byDays ? nDays : months)), byDays ? `${nDays} days` : `${months} months`] : ["Year so far", pkr(yearTotal), `since ${format(yFrom, "d MMM")}`],
           ["With a bill", `${proofPct}%`, `${withProof.length} of ${entries.length}`],
         ] as const).map(([l, v, sub], i) => (
           <div key={l} className={card + " p-3"}><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{l}</p>
@@ -126,7 +140,7 @@ export default async function FinanceReport({ params, searchParams }: { params: 
 
       {multi && (
         <section className="mb-6 break-inside-avoid">
-          <h2 className="mb-2 text-sm font-semibold">Month by month</h2>
+          <h2 className="mb-2 text-sm font-semibold">{byDays ? "Day by day" : "Month by month"}</h2>
           <div className={card + " p-4"}>
             {(() => { const max = Math.max(1, ...perMonth.map((x) => x.v)); return perMonth.map((x) => (
               <div key={x.k} className="flex items-center gap-3 py-1 text-[12px]"><span className="w-16 shrink-0 text-slate-500">{x.label}</span><div className="h-2.5 flex-1 rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#0f2a4a]" style={{ width: `${(x.v / max) * 100}%` }} /></div><span className="w-28 shrink-0 text-right font-medium tabular-nums">{pkr(x.v)}</span></div>

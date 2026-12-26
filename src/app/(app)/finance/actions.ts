@@ -408,6 +408,28 @@ export async function saveBill(_: FormState, fd: FormData): Promise<FormState> {
   redirect("/finance/bills");
 }
 
+/** Entries → "Monthly bill" (calendar icon on an expense): this entry becomes a monthly bill (K-Electric, maintenance…),
+ * with its amount, day, category, holder and payee; the entry counts as this month's payment. Again = no longer monthly. */
+export async function markMonthlyBill(fd: FormData) {
+  const user = await requirePermission("finance.bills", "create");
+  const e = await db.finEntry.findUnique({ where: { id: str(fd, "id") } });
+  if (!e || e.kind !== "expense") return;
+  if (e.recurringId) {
+    const others = await db.finEntry.count({ where: { recurringId: e.recurringId, id: { not: e.id } } });
+    await db.finEntry.update({ where: { id: e.id }, data: { recurringId: null } });
+    if (!others) await db.finRecurring.update({ where: { id: e.recurringId }, data: { active: false } }).catch(() => {});
+    await audit(user.id, "update", "finCategory", e.recurringId, `“${e.description}” is no longer a monthly bill`);
+  } else {
+    // Same payee/description already a monthly bill → just link this payment to it.
+    const name = (e.party || e.description).slice(0, 80);
+    const existing = await db.finRecurring.findFirst({ where: { active: true, OR: [{ name }, ...(e.party ? [{ party: e.party }] : [])] } });
+    const b = existing ?? await db.finRecurring.create({ data: { name, amount: e.amount, dayOfMonth: Math.min(28, Math.max(1, e.date.getDate())), categoryId: e.categoryId, accountId: e.accountId, party: e.party?.slice(0, 120) ?? null, lastPaid: e.date.toISOString().slice(0, 7) } });
+    await db.finEntry.update({ where: { id: e.id }, data: { recurringId: b.id } });
+    await audit(user.id, "create", "finCategory", b.id, `Marked “${e.description}” as monthly bill ${b.name}`);
+  }
+  revalidatePath("/finance/entries"); revalidatePath("/finance/bills");
+}
+
 /** Monthly bills → Found in your entries: add a suggested bill; its past payments are linked so they show as paid. */
 export async function addSuggestedBill(key: string) {
   const user = await requirePermission("finance.bills", "create");

@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "finance-periods", who: "Finance team and Super Admin", title: "Finance: week, month, quarter and year reports, monthly bills from entries",
+        body: "Finance → Report now switches between Week, Month, Quarter and Year. One Export button: pick the period, then PDF, Print or Excel, and you get exactly that period (the yearly export no longer gives the month). On Entries, the calendar icon on an expense marks it as a monthly bill (K-Electric, maintenance…) so you don't type it again in Monthly bills.",
+        href: "/finance/report?period=year", show: m("finance.report"),
+        check: ["Finance → Report → Year: totals, a bar per month and categories against last year.", "Export → Year → PDF: the PDF says the year, not a month.", "Entries → calendar icon on K-Electric: it shows “Monthly” and appears in Monthly bills."],
+      },
+      {
         id: "leave-cover", who: "Super Admin", title: "Leave cover for leads (off until you switch it on)",
         body: "When an agent goes on leave, Settings → CRM → Leave cover moves their open leads and planned calls to a colleague, and gives the ones still open back the day after the leave ends. It shows who is on approved leave today. Switch it on in Settings → Company → Apps & features → “Leads: leave cover”.",
         href: "/settings/crm/leave-cover", show: (c) => c.user.isSuperAdmin,

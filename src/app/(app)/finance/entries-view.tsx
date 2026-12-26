@@ -1,7 +1,7 @@
 import { memo } from "@/lib/memo";
 import Link from "@/components/link";
 import { format, parse } from "date-fns";
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarDays, Download, Paperclip, Plus, Search, ShieldCheck, Tag, Trash2, Copy, Lock, FileText, UserRound, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarDays, Download, Paperclip, Plus, Search, ShieldCheck, Tag, Trash2, Copy, CalendarClock, Lock, FileText, UserRound, Wallet } from "lucide-react";
 import { ProofInputs } from "./proof-inputs";
 import { EdgeScrollBox } from "@/components/edge-scroll-box";
 import { db } from "@/lib/db";
@@ -15,7 +15,7 @@ import { Card, Dialog, EmptyState, Field, PageHeader } from "@/components/ui";
 import { BigAmount, SaveWithAmount } from "./entry-pop";
 import { AutoFilterForm } from "@/components/auto-filter-form";
 import { ConfirmButton } from "@/components/confirm-button";
-import { bulkEntries, deleteAllPersonal, deleteEntry, saveEntry, setDefaultView } from "./actions";
+import { bulkEntries, deleteAllPersonal, deleteEntry, markMonthlyBill, saveEntry, setDefaultView } from "./actions";
 import { BulkAll, BulkBar, BulkTick } from "@/components/calls/bulk-bar";
 import { SORTS, defaultViewFor, viewQuery } from "./entry-view-prefs";
 import { QuickProof } from "./quick-proof";
@@ -72,7 +72,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
     return `${base}${p.size ? `?${p}` : ""}`;
   };
   const mod = personal ? "finance.personal" : "finance";
-  const canAdd = can(user, mod, "create"), canEdit = can(user, mod, "edit"), canDel = can(user, mod, "delete");
+  const canAdd = can(user, mod, "create"), canEdit = can(user, mod, "edit"), canDel = can(user, mod, "delete"), canBills = can(user, "finance.bills", "create");
   const canApprove = can(user, "finance", "approve");
   const canBulk = canEdit || canDel || canApprove;
   // Default view (holder, sort, filters) the Entries list opens on for this user: defaultView, loaded above.
@@ -147,6 +147,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
                       <span className="flex items-center gap-1.5">
                         {e.kind === "in" ? <ArrowDownLeft className="size-3.5 shrink-0 text-emerald-600" /> : e.kind === "transfer" ? <ArrowRight className="size-3.5 shrink-0 text-sky-600" /> : <ArrowUpRight className="size-3.5 shrink-0 text-red-500" />}
                         <Link href={`/finance/entries/${e.id}`} className={cn("truncate hover:underline", e.status === "rejected" && "line-through opacity-60")} title={e.description}>{e.description}</Link>
+                        {e.recurringId && <Link href="/finance/bills" title="Monthly bill" className="shrink-0 rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">Monthly</Link>}
                         {e.status === "pending" && <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Waiting approval</span>}
                         {e.status === "rejected" && <span className="shrink-0 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700">Rejected</span>}
                       </span>
@@ -166,6 +167,7 @@ export async function EntriesView({ user, sp, personal, base }: { user: SessionU
                       <span className="flex items-center justify-end gap-1 opacity-60 group-hover:opacity-100">
                         {isClosed(e.date, cfg) && <span title={`${cfg.closedThrough} and earlier are closed`} className="p-1 text-muted"><Lock className="size-3.5" /></span>}
                         {canEdit && !isClosed(e.date, cfg) && <Link href={href({ edit: e.id })} scroll={false} className="rounded px-2 py-1 text-xs font-medium text-navy-900 hover:bg-canvas">Edit</Link>}
+                        {canBills && e.kind === "expense" && <form action={markMonthlyBill}><input type="hidden" name="id" value={e.id} /><button title={e.recurringId ? "Monthly bill: click to stop treating it as monthly" : "Mark as monthly bill (K-Electric, maintenance…)"} className={cn("rounded p-1 hover:text-ink", e.recurringId ? "text-sky-700" : "text-muted")}><CalendarClock className="size-3.5" /></button></form>}
                         {canAdd && <Link href={href({ copy: e.id })} scroll={false} title="Duplicate (same details, new date / amount / bill)" className="rounded p-1 text-muted hover:text-ink"><Copy className="size-3.5" /></Link>}
                         <a href={`/print/finance/voucher/${e.id}`} target="_blank" rel="noopener" title="Payment voucher (print / PDF)" className="rounded p-1 text-muted hover:text-ink"><FileText className="size-3.5" /></a>
                         {canDel && !isClosed(e.date, cfg) && <form action={deleteEntry}><input type="hidden" name="id" value={e.id} /><ConfirmButton message={`Delete “${e.description}” (${pkr(e.amount)})?`} title="Delete" className="rounded p-1 text-muted hover:text-red-600"><Trash2 className="size-3.5" /></ConfirmButton></form>}
