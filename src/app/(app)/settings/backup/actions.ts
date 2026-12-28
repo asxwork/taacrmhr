@@ -58,7 +58,7 @@ export async function restoreTestNow() {
   revalidatePath("/settings/backup");
 }
 
-const restoreFilter = (fd: FormData) => ({ holderId: str(fd, "holderId") || undefined, from: str(fd, "from") || undefined, to: str(fd, "to") || undefined });
+const restoreFilter = (fd: FormData) => ({ holderId: str(fd, "holderId") || undefined, from: str(fd, "from") || undefined, to: str(fd, "to") || undefined, models: fd.get("billsOnly") === "on" ? ["FinProof"] : undefined });
 
 /**
  * Settings → Backup → Restore missing rows of one app from a chosen backup (nothing existing is changed).

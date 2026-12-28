@@ -617,7 +617,17 @@ export async function restoreMissingFromBackup(runId: string, group: BackupGroup
   const dump = openBackup(await r.get(f.id), await backupRunKey(r, opts.recoveryKey));
   const order = (BACKUP_GROUPS.find((g) => g.key === group)?.models ?? []) as readonly string[];
   const { restoreMissingRows } = await import("./data-safety");
-  return { backupAt: r.run.startedAt, ...(await restoreMissingRows(dump, order, { dryRun: opts.dryRun, filter: opts.filter })) };
+  const res = await restoreMissingRows(dump, order, { dryRun: opts.dryRun, filter: opts.filter });
+  // "Bills only": besides the attached bills (FinProof rows), the single bill kept on the entry itself (receipt) comes
+  // back where it is empty now. Nothing else on the entry changes.
+  if (opts.filter?.models?.length === 1 && opts.filter.models[0] === "FinProof") {
+    const rows = ((dump.models.FinEntry ?? []) as { id: string; receipt?: string | null }[]).filter((e) => e.receipt);
+    const now = rows.length ? await db.finEntry.findMany({ where: { id: { in: rows.map((e) => e.id) } }, select: { id: true, receipt: true } }) : [];
+    const empty = rows.filter((e) => now.some((n) => n.id === e.id && !n.receipt));
+    if (!opts.dryRun) for (const e of empty) await db.finEntry.update({ where: { id: e.id }, data: { receipt: e.receipt } });
+    res.plan.push({ model: "FinEntry", missing: empty.length, added: opts.dryRun ? 0 : empty.length, skipped: 0 });
+  }
+  return { backupAt: r.run.startedAt, ...res };
 }
 
 /** "Test my recovery key": opens the newest backup with the printed key (nothing is changed). */

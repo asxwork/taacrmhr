@@ -26,6 +26,8 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
     safetyConfig(), safetySnapshots().catch(() => []), offsiteKeys(), db.finAccount.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })]);
   // Finance-only filters for a restore: one money holder, a date range.
   const finFilters = (
+    <>
+    <label className="flex w-full items-start gap-2 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900"><input type="checkbox" name="billsOnly" className="mt-0.5 size-4 accent-sky-700" /><span><b>Bills only</b> (Finance): bring back the bills / receipts attached to entries, nothing else. Then press <b>Restore missing files</b> in Settings → System health so the bill pictures come back too.</span></label>
     <details className="w-full text-xs"><summary className="cursor-pointer text-muted">Only some finance entries (holder / dates)…</summary>
       <div className="mt-2 flex flex-wrap gap-2">
         <select name="holderId" defaultValue="" className="input h-9 w-48" aria-label="Holder"><option value="">Every holder</option>{holders.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>
@@ -33,6 +35,7 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
         <label className="flex items-center gap-1">To <input type="date" name="to" className="input h-9" /></label>
       </div>
     </details>
+    </>
   );
   const opPick = (
     <span className="flex flex-wrap gap-3 text-xs">
