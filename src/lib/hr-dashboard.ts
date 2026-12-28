@@ -1,5 +1,6 @@
 // Numbers for the HR dashboard (ResourceInn layout). Company widgets respect the viewer's attendance scope; the
 // "my" widgets (clock in/out, leave summary, attendance summary, check-in trend, my team) are the viewer's own.
+import { expectedShiftMin } from "./shift-length";
 import { addDays, differenceInCalendarDays, differenceInMonths, differenceInYears, format, setYear, startOfDay, startOfMonth, subDays, subMonths } from "date-fns";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
@@ -179,8 +180,7 @@ export async function myWidgets(userId: string) {
   const days = att.get(emp.id) ?? [];
   const month = days.filter((d) => d.date >= startOfMonth(now) && d.date <= today);
   const shift = emp.shift;
-  const toMin = (t: string) => { const [h, m] = t.split(":").map(Number); return (h ?? 0) * 60 + (m ?? 0); };
-  const shiftMin = shift ? ((toMin(shift.end) - toMin(shift.start) + 1440) % 1440 || 480) : 540;
+  const shiftMin = expectedShiftMin(shift as Parameters<typeof expectedShiftMin>[0]);
   const planned = month.filter((d) => !["weekend", "holiday", "leave"].includes(d.status) && d.date < today);
   const expected = planned.length * shiftMin;
   const worked = planned.reduce((s, d) => s + d.workedMin, 0);

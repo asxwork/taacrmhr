@@ -1,5 +1,6 @@
 // Attendance reports (Attendance → Reports): time, scheduling and travel, for a date range and the viewer's scope.
 // Shared by the report page and its CSV export.
+import { expectedShiftMin } from "./shift-length";
 import { differenceInCalendarDays, format } from "date-fns";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
@@ -13,10 +14,7 @@ export const ATT_REPORTS = [
 export type AttReport = (typeof ATT_REPORTS)[number]["value"];
 
 const hrs = (min: number) => Math.round((min / 60) * 10) / 10;
-const shiftMin = (s: { start: string; end: string }) => {
-  const m = (t: string) => { const [h, mm] = t.split(":").map(Number); return (h ?? 0) * 60 + (mm ?? 0); };
-  return (m(s.end) - m(s.start) + 1440) % 1440 || 480;
-};
+const shiftMin = (s: { start: string; end: string }) => expectedShiftMin(s as Parameters<typeof expectedShiftMin>[0]);
 
 export async function attendanceReport(type: AttReport, from: Date, to: Date, scope: Prisma.EmployeeWhereInput): Promise<{ head: string[]; rows: (string | number)[][] }> {
   if (type === "travel") {

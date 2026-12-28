@@ -139,3 +139,28 @@ export async function ensureHrHeadRole() {
   await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
   return made;
 }
+
+/**
+ * Owner (Dec 2026): HR managers see every HR report of every person. Every role named HR (HR team, HR Head,
+ * HR Manager…) gets "whole company" on all its HR rights and can view every HR page and HR report. Once.
+ */
+export async function hrRolesSeeEveryone() {
+  const flag = "roles.hrAllScope.v1";
+  if (await db.setting.findUnique({ where: { key: flag } })) return 0;
+  const { MODULES } = await import("./rbac");
+  const hrKeys = [...MODULES.filter((m) => m.group === "HR").map((m) => m.key), "reports.hr"];
+  const roles = (await db.role.findMany({ select: { id: true, name: true } })).filter((r) => /\bHR\b/i.test(r.name));
+  let n = 0;
+  for (const r of roles) {
+    n += (await db.permission.updateMany({ where: { roleId: r.id, OR: [{ module: { startsWith: "hr." } }, { module: "hr" }, { module: "reports.hr" }], scope: { not: "all" } }, data: { scope: "all" } })).count;
+    for (const k of hrKeys) {
+      const had = await db.permission.findUnique({ where: { roleId_module_action: { roleId: r.id, module: k, action: "view" } } });
+      if (!had) { await db.permission.create({ data: { roleId: r.id, module: k, action: "view", scope: "all" } }); n++; }
+    }
+    // Per-person overrides of people with this role that would narrow it again.
+    const users = await db.userRole.findMany({ where: { roleId: r.id }, select: { userId: true } });
+    n += (await db.userPermission.updateMany({ where: { userId: { in: users.map((u) => u.userId) }, OR: [{ module: { startsWith: "hr." } }, { module: "reports.hr" }], scope: { in: ["own", "team", "branch"] } }, data: { scope: "all" } })).count;
+  }
+  await db.setting.create({ data: { key: flag, value: new Date().toISOString() } });
+  return n;
+}

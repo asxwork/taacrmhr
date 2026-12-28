@@ -1,3 +1,4 @@
+import { expectedShiftMin } from "@/lib/shift-length";
 import { AttendanceEditForm } from "@/components/hr/attendance-edit-form";
 import Link from "@/components/link";
 import { addDays, endOfMonth, format, isSameDay, isSameMonth, parse, startOfDay, startOfMonth, subDays, addMonths, subMonths } from "date-fns";
@@ -102,12 +103,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   else if (view === "people") {
     // One card per person for the month: attendance score, worked vs expected time, and the day counts.
     const shiftMin = (e: (typeof employees)[number]) => {
-      const sh = e.shift ?? { start: "09:00", end: "18:00" };
-      // Flexible hours: the hours a day the shift asks for (9h), not the whole window it can be worked in (10 am–3 am).
-      const flex = sh as { mode?: string | null; needMin?: number | null };
-      if (flex.mode === "flexible" && flex.needMin) return flex.needMin;
-      const [a, b] = sh.start.split(":").map(Number); const [c, d] = sh.end.split(":").map(Number);
-      const m = c! * 60 + d! - (a! * 60 + b!); return m > 0 ? m : m + 1440;
+      return expectedShiftMin((e.shift ?? { start: "09:00", end: "18:00" }) as Parameters<typeof expectedShiftMin>[0]);
     };
     body = (
       <>

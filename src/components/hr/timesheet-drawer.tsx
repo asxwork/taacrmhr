@@ -1,6 +1,7 @@
 // Attendance → Summary → click a person: their timesheet for the month in a side panel (ResourceInn style, cleaner):
 // header with score, a legend of day types, and one row per day with in/out against the shift and hours, plus
 // actions per day — Edit, View (punches), Relaxation request, Calculate.
+import { expectedShiftMin } from "@/lib/shift-length";
 import Link from "@/components/link";
 import { format, isSameDay } from "date-fns";
 import { Calculator, Eye, Hourglass, MapPin, Pencil, Building2, X } from "lucide-react";
@@ -18,7 +19,6 @@ import { calculateAttendance } from "@/app/(app)/hr/attendance/actions";
 type Emp = { id: string; code: string; fullName: string; photo: string | null; location: string | null; department: { name: string } | null; designation: { name: string } | null; branch: { name: string } | null; shift: { name: string; start: string; end: string } | null; joiningDate: Date };
 
 const t12 = (hhmm: string) => format(new Date(`2000-01-01T${hhmm}:00`), "hh:mm a");
-const span = (s: { start: string; end: string }) => { const m = (t: string) => { const [h, mm] = t.split(":").map(Number); return h! * 60 + mm!; }; const d = m(s.end) - m(s.start); return d > 0 ? d : d + 1440; };
 
 function Pill({ tone, children }: { tone: string; children: React.ReactNode }) {
   return <span className={cn("inline-flex whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold", color(tone).pill)}>{children}</span>;
@@ -33,7 +33,7 @@ export async function TimesheetDrawer({ emp, days, monthLabel, closeHref, hrefFo
   canEdit: boolean; day?: string;
 }) {
   const sh = emp.shift ?? { name: "Default", start: "09:00", end: "18:00" };
-  const shiftMin = span(sh);
+  const shiftMin = expectedShiftMin(sh as Parameters<typeof expectedShiftMin>[0]);
   const sum = summarize(days);
   const due = days.filter((d) => !["weekend", "holiday", "leave", "upcoming"].includes(d.status));
   const expected = due.length * shiftMin;
