@@ -25,6 +25,9 @@ const nextConfig: NextConfig = {
     middlewareClientMaxBodySize: "150mb",
     // Shared hosting (Hostinger) caps threads per account; parallel build workers exhaust it.
     cpus: 1,
+    // Don't load the code of all ~280 pages into memory at start: the host stops apps that use too much memory, and
+    // every restart makes the next click wait. Each page's code loads the first time someone opens it.
+    preloadEntriesOnStart: false,
     // "Create" buttons prefetch their screen in the background; keep that copy at most a minute.
     // Recently visited pages are reused too, so Cancel and Back are instant; any save clears this.
     staleTimes: { static: 60, dynamic: 30 },

@@ -6,6 +6,15 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { recordStart } = await import("./lib/app-starts");
     void recordStart();
+    // Why does the app stop? Each way out is written to the host's log with the memory it was using, and memory is
+    // noted every 10 minutes: a stop with no line at all means the host killed it outright (usually memory).
+    const mem = () => `${Math.round(process.memoryUsage().rss / 1048576)} MB, up ${Math.round(process.uptime() / 60)} min`;
+    console.log(`[ams] started · ${mem()}`);
+    for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, () => console.log(`[ams] stopped by ${sig} · ${mem()}`));
+    process.on("uncaughtException", (e) => { console.error(`[ams] crashed · ${mem()} · ${e?.stack ?? e}`); process.exit(1); });
+    process.on("unhandledRejection", (e) => console.error(`[ams] unhandled promise · ${mem()} · ${(e as Error)?.stack ?? e}`));
+    process.once("exit", (code) => console.log(`[ams] exit code ${code} · ${mem()}`));
+    setInterval(() => console.log(`[ams] memory · ${mem()}`), 10 * 60_000).unref();
     // Uploads now live outside the app folder (deploys rebuild it): move over whatever is still in the old one.
     // 2nd rounds now stay inside their campaign: fold older separate "… — 2nd round" campaigns back in.
     void import("./lib/calls").then((m) => m.mergeSecondRoundCampaigns()).then((n) => { if (n) console.log(`Merged ${n} 2nd-round campaign(s) into their original campaign`); }).catch((e) => console.error("2nd-round merge failed:", e));
