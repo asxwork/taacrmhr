@@ -225,6 +225,9 @@ export const FEATURES = [
   // Messenger
   { key: "chat-groups", label: "Group chats", group: "Messenger", app: "chat", paths: [], about: "Starting new group chats (existing groups stay)" },
   { key: "chat-files", label: "Photos & files in chat", group: "Messenger", app: "chat", paths: [], about: "Sending photos and PDFs" },
+  { key: "chat-voice", label: "Voice notes", group: "Messenger", app: "chat", paths: [], about: "Record and send voice notes" },
+  { key: "chat-polls", label: "Polls", group: "Messenger", app: "chat", paths: [], about: "Ask a quick question with answers people vote on" },
+  { key: "chat-teams", label: "Team groups", group: "Messenger", app: "chat", paths: [], about: "Company, department and branch groups kept in step with HR every day" },
   // Boss dashboard
   { key: "boss-crm", label: "CRM report", group: "Boss dashboard", app: "boss", paths: ["/boss?tab=crm"], about: "Detailed sales report tab" },
   { key: "boss-agent", label: "Agent detail", group: "Boss dashboard", app: "boss", paths: ["/boss?tab=agent"], about: "Pick an agent: leads by stage, calls, follow-ups, closed deals and commission" },

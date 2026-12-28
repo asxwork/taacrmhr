@@ -24,6 +24,8 @@ export async function runDaily(forceWeekly = false) {
   // Recycle bin: copies older than 90 days are forgotten (the Drive backups go further back).
   await (async () => { const { purgeRecycle } = await import("./recycle"); await purgeRecycle(db); })().catch(() => {});
   await (async () => { const { purgeChangeLog } = await import("./change-log"); await purgeChangeLog(db); })().catch(() => {});
+  // Messenger team groups follow HR (joiners added, leavers taken out) once they've been set up.
+  await (async () => { const { disabledFeatures } = await import("./features"); if ((await disabledFeatures()).has("chat-teams")) return; if (!(await db.chatThread.count({ where: { autoKey: { not: null } } }))) return; const { syncTeamGroups } = await import("./chat"); await syncTeamGroups(); })().catch(() => {});
   // Leads added or changed yesterday (imports, Bitrix sync, edits): budget / area / property type read from source info.
   await (async () => { const { fillLeadRequirements } = await import("./lead-requirement-fill"); await fillLeadRequirements({ since: subDays(today, 2) }); })().catch(() => {});
   // Leave cover: leads go back to agents whose leave ended (only when "Leads: leave cover" is switched on).

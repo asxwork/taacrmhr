@@ -473,6 +473,8 @@ a, button, label, summary, select { touch-action: manipulation; }
   /* Folded filters (phones): only the search box and the "Filters" button show until it is opened. */
   .auto-filter[data-folded] > :is(select, input[type="date"], input[type="month"], input[type="datetime-local"]),
   .auto-filter[data-folded] > :has(select, input[type="date"], input[type="month"]):not(:has(input[type="search"], input[type="text"], input:not([type]))) { display: none !important; }
+  /* Nested rows of dropdowns too (e.g. Listings: type, area, beds, price). */
+  .auto-filter[data-folded] select, .auto-filter[data-folded] input:is([type="date"], [type="month"], [type="number"], [inputmode="numeric"]) { display: none !important; }
   /* Page header buttons: one line that scrolls sideways, instead of 3–4 wrapped rows before any data. */
   .page-actions { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; mask-image: linear-gradient(to right, #000 85%, transparent); }
   .page-actions::-webkit-scrollbar { display: none; }

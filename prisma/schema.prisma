@@ -2714,6 +2714,12 @@ model ChatThread {
   /// direct chats: the two user ids sorted and joined, so a pair has one conversation
   pairKey       String?       @unique
   createdById   String?
+  /// Announcement channel: only group admins can post; everyone reads.
+  adminsOnly    Boolean       @default(false)
+  /// Team groups kept in step with HR: "dept:<id>", "branch:<id>" or "all" (members added / removed by AMS).
+  autoKey       String?
+  /// Group picture (stored upload path).
+  photo         String?
   lastMessageAt DateTime      @default(now())
   createdAt     DateTime      @default(now())
   members       ChatMember[]
@@ -2730,6 +2736,10 @@ model ChatMember {
   lastReadAt DateTime   @default(now())
   isAdmin    Boolean    @default(false)
   joinedAt   DateTime   @default(now())
+  /// Muted: no unread badge or alerts from this chat (except @mentions).
+  muted      Boolean    @default(false)
+  /// Pinned to the top of my chat list.
+  pinned     Boolean    @default(false)
 
   @@unique([threadId, userId])
   @@index([userId])
@@ -2746,8 +2756,40 @@ model ChatMessage {
   createdAt  DateTime   @default(now())
   editedAt   DateTime?
   deletedAt  DateTime?
+  /// The message this one answers (reply).
+  replyToId  String?
+  /// text (default) | voice | poll | forward
+  kind       String?
+  /// Extra data as JSON: poll {q, options[]}, forwarded-from name.
+  meta       String? @db.Text // @text
+  /// Pinned at the top of the chat.
+  pinnedAt   DateTime?
 
   @@index([threadId, createdAt])
+}
+
+/// Emoji reactions on Messenger messages (one row per person per emoji).
+model ChatReaction {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
+}
+
+/// Poll votes in Messenger (one choice per person per poll).
+model ChatVote {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  option    Int
+  createdAt DateTime @default(now())
+
+  @@unique([messageId, userId])
+  @@index([messageId])
 }
 
 /// Invoices app: client invoices with approval (e-signed by the approver), client e-signature by link, payments and reminders.
