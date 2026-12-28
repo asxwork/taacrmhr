@@ -242,7 +242,7 @@ export type FeatureKey = (typeof FEATURES)[number]["key"];
 export const FEATURES_SETTING = "features.off";
 
 /** Features that start switched off until someone turns them on in Apps & features (not live yet). */
-export const DEFAULT_OFF = new Set<string>(["crm-sla", "crm-leave-cover"]);
+export const DEFAULT_OFF = new Set<string>(["crm-sla", "crm-leave-cover", "crm-contact-process"]);
 /** Every feature key the Apps & features page knew at its last save: a default-off feature not in it is still off. */
 export const FEATURES_SEEN_SETTING = "features.seen";
 

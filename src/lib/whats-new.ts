@@ -33,6 +33,12 @@ export const RELEASES: Release[] = [
     title: "Agents can add projects, new Site visits page, Areas fixed",
     items: [
       {
+        id: "messenger-2", who: "Everyone", title: "Messenger: replies, reactions, voice notes, polls, @mentions and team groups",
+        body: "Hover a message (or tap the small icon on a phone) to react with an emoji, reply, forward it, pin it or turn it into a task. Type @ and a name in a group to mention someone: they get an urgent alert even if they muted the chat. Hold a quick voice note with the mic button, start a poll in a group, mute or pin a chat, and search all your messages. A green dot shows who is online and groups show who has seen your message. Admins can make announcement channels where only they post, and team groups (whole company, each department, each branch) that follow HR every day.",
+        href: "/chat", show: m("chat"),
+        check: ["Messenger → refresh icon (top): team groups appear for the company, each department and branch.", "Open a group → hover a message → 👍 and Reply; type @ and pick a name.", "Mic button → record a few seconds → Send: a voice note plays.", "New → New group → tick Announcement channel: other members see “only admins post here”."],
+      },
+      {
         id: "finance-periods", who: "Finance team and Super Admin", title: "Finance: week, month, quarter and year reports, monthly bills from entries",
         body: "Finance → Report now switches between Week, Month, Quarter and Year. One Export button: pick the period, then PDF, Print or Excel, and you get exactly that period (the yearly export no longer gives the month). On Entries, the calendar icon on an expense marks it as a monthly bill (K-Electric, maintenance…) so you don't type it again in Monthly bills.",
         href: "/finance/report?period=year", show: m("finance.report"),
@@ -47,7 +53,7 @@ export const RELEASES: Release[] = [
       {
         id: "contact-process", who: "Sales agents and CRM managers", title: "Contact process on new leads",
         body: "New leads now show a step-by-step contact process: first call within 5 minutes, a WhatsApp intro if there's no answer, then calls later that day, the next day and on day 3, and a last message on day 7. Each step has a tip and a ready message. After each try, pick what happened and the next step is planned for you. You still move stages and plan calls yourself. Super Admins change the steps in Settings → CRM → Contact process.",
-        href: "/settings/crm/contact-process", show: m("crm"),
+        href: "/settings/crm/contact-process", show: m("crm"), feature: "crm-contact-process",
         check: ["Open a new lead: the Contact process card shows step 1 with a Call button.", "Pick “No answer” and Save: step 2 (WhatsApp intro) is next with the message ready.", "Settings → CRM → Contact process: change a step and save; the lead shows the change."],
       },
       {
