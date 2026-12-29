@@ -33,6 +33,16 @@ export const RELEASES: Release[] = [
     title: "Attendance rules for each employee",
     items: [
       {
+        id: "windows-tabs", who: "Everyone (computers)", title: "Windows app 1.1: tabs, AMS-coloured top bar",
+        body: "Download the new AMS-Windows.exe from ams.theadvisorassociates.com/app/AMS-Windows.exe and replace the old one. Open several AMS pages as tabs (+ or Ctrl+T; Ctrl+click or middle-click a link opens it in a new tab), drag tabs to reorder, Ctrl+W closes, Ctrl+Tab switches, Ctrl+Shift+T reopens a closed tab. The green Windows bar is gone: back, forward and reload sit on the dark top strip. Your tabs come back the next time you open AMS. Ctrl + / − zoom, Ctrl+P prints.",
+        check: ["Download AMS-Windows.exe again and open it", "Press Ctrl+T: a second tab opens; close AMS and open it: both tabs are back"],
+      },
+      {
+        id: "approvals-fix", who: "HR admins", show: m("hr.employees", "edit"), title: "Approvals: HR sees every request, never her own",
+        body: "Anyone given HR access for the whole company, also through a personal exception in Settings → Users, now gets every staff request to approve. Nobody can approve a request about themselves (their own leave, overtime or profile change), even one AMS made for them — a Super Admin approves those.",
+        check: ["Sign in as HR → Approvals → Waiting for me lists other people's requests", "Her own leave request has no Approve button for her"],
+      },
+      {
         id: "employee-rules", who: "HR admins", show: m("hr.attendance", "edit"), feature: "hr-attrules",
         title: "Set overtime, grace and salary cuts per person", href: "/hr/attendance/rules",
         body: "Attendance → Employee rules. Tick one person or many, then choose: overtime (follow the shift, always, or none), the most overtime a day, their own grace minutes before late, whether lates cut salary, whether absent or short days cut salary, and attendance exempt. Each row shows this month's overtime, lates and absences, so you see what a rule changes. Attendance and the next payroll use it straight away.",

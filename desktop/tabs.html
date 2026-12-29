@@ -1,0 +1,66 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 38px; overflow: hidden; background: #0A223C; color: #fff; font: 12.5px "Segoe UI", system-ui, sans-serif; user-select: none; }
+  /* The empty parts of the strip move the window, like a title bar; the right 140px hold Windows' own buttons. */
+  .bar { display: flex; align-items: flex-end; height: 38px; padding: 0 140px 0 6px; -webkit-app-region: drag; }
+  .nav { display: flex; gap: 2px; align-self: center; margin-right: 6px; }
+  button { -webkit-app-region: no-drag; border: 0; background: none; color: rgba(255,255,255,.75); width: 28px; height: 28px; border-radius: 6px; font-size: 15px; cursor: pointer; display: grid; place-items: center; }
+  button:hover:not(:disabled) { background: rgba(255,255,255,.12); color: #fff; }
+  button:disabled { opacity: .3; cursor: default; }
+  .tabs { display: flex; align-items: flex-end; min-width: 0; flex: 0 1 auto; overflow: hidden; height: 38px; }
+  .tab { -webkit-app-region: no-drag; position: relative; display: flex; align-items: center; gap: 6px; height: 31px; min-width: 60px; width: 220px; flex: 0 1 220px;
+         padding: 0 6px 0 12px; margin-right: 1px; border-radius: 8px 8px 0 0; color: rgba(255,255,255,.72); cursor: default; }
+  .tab:hover { background: rgba(255,255,255,.07); }
+  .tab.on { background: #F4F6FA; color: #0A223C; }
+  .tab .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tab .x { width: 20px; height: 20px; font-size: 13px; border-radius: 4px; color: inherit; opacity: .7; }
+  .tab.on .x:hover { background: rgba(10,34,60,.1); }
+  .dot { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; opacity: .8; }
+  .logo { width: 12px; height: 12px; flex: none; border-radius: 3px; background: #C9A24B; }
+  .tab.drag { opacity: .5; }
+  .plus { align-self: center; margin-left: 4px; font-size: 18px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style></head>
+<body>
+<div class="bar">
+  <div class="nav">
+    <button id="back" title="Back (Alt+←)">&#x2190;</button>
+    <button id="fwd" title="Forward (Alt+→)">&#x2192;</button>
+    <button id="reload" title="Reload (F5)">&#x21bb;</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <button class="plus" id="new" title="New tab (Ctrl+T)">+</button>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  $("back").onclick = () => ams.tab({ do: "back" });
+  $("fwd").onclick = () => ams.tab({ do: "forward" });
+  $("reload").onclick = () => ams.tab({ do: "reload" });
+  $("new").onclick = () => ams.tab({ do: "new" });
+  document.querySelector(".bar").ondblclick = (e) => { if (e.target.classList.contains("bar") || e.target.id === "tabs") ams.tab({ do: "new" }); };
+  let dragId = null;
+  ams.onTabs((s) => {
+    $("back").disabled = !s.canBack; $("fwd").disabled = !s.canForward;
+    const box = $("tabs"); box.textContent = "";
+    s.tabs.forEach((t, i) => {
+      const el = document.createElement("div");
+      el.className = "tab" + (t.id === s.active ? " on" : ""); el.title = t.title; el.draggable = true;
+      const ic = document.createElement("span"); ic.className = t.loading ? "dot" : "logo";
+      const tt = document.createElement("span"); tt.className = "t"; tt.textContent = t.title;
+      const x = document.createElement("button"); x.className = "x"; x.textContent = "\u2715"; x.title = "Close (Ctrl+W)";
+      x.onclick = (e) => { e.stopPropagation(); ams.tab({ do: "close", id: t.id }); };
+      el.onmousedown = (e) => { if (e.button === 0) ams.tab({ do: "select", id: t.id }); };
+      el.onauxclick = (e) => { if (e.button === 1) ams.tab({ do: "close", id: t.id }); };
+      el.ondblclick = (e) => { e.stopPropagation(); ams.tab({ do: "duplicate", id: t.id }); };
+      el.ondragstart = () => { dragId = t.id; el.classList.add("drag"); };
+      el.ondragend = () => { dragId = null; el.classList.remove("drag"); };
+      el.ondragover = (e) => e.preventDefault();
+      el.ondrop = (e) => { e.preventDefault(); if (dragId != null) ams.tab({ do: "move", id: dragId, to: i }); };
+      el.append(ic, tt, x); box.append(el);
+    });
+  });
+</script>
+</body></html>
