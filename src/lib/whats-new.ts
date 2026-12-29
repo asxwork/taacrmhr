@@ -28,6 +28,33 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-29f",
+    date: "2026-12-29",
+    title: "Calls: campaign groups, tags and clearer batches",
+    items: [
+      {
+        id: "calls-groups", who: "Calling supervisors", href: "/calls/campaigns", show: m("calls", "assign"), feature: "calls-groups", title: "Campaign groups, tags and filters",
+        body: "Calls → Campaigns now has groups (Groups button) with a summary card each, tags on campaigns, and filters by group, tag, type, who made it and date. Open \"batches\" under any campaign to see each batch, who has it and how far it's got. Tick campaigns to move them to a group, tag them, merge them into one, or move one into another as batches.",
+        check: ["Calls → Campaigns → Groups: add a group and tick two campaigns", "Click a group card: only its campaigns show", "Under a campaign, click \"batches\": each batch with agent and progress"],
+      },
+      {
+        id: "calls-batches-tools", who: "Calling supervisors", href: "/calls/campaigns", show: m("calls", "assign"), feature: "calls-campaigns", title: "Batches: Numbers button, duplicate for another agent, download choice",
+        body: "On a campaign page each batch has a Numbers button that shows just its numbers below. The Numbers list has filters (name or number, status, agent, batch, outcome, round, tries) and shows 20 at a time. Tick batches → Duplicate for another agent gives the same numbers to someone else, each with their own results. Downloads let you pick Calls, Numbers or Both. Batches made from the Numbers page now get a batch number too.",
+        check: ["Open a campaign, click Numbers on a batch: the list shows only that batch", "Tick a batch → Duplicate for another agent → pick someone: a new batch appears for them", "Download → Numbers: the Excel has only the numbers sheet"],
+      },
+      {
+        id: "calls-dialer-picker", who: "Calling agents", href: "/calls", show: m("calls", "edit"), feature: "calls", title: "Dialer: easier campaign picker and My batches tabs",
+        body: "The campaign box on the dialer lists each campaign with its batches under it, how far each has got and how many are left, with a search. My batches has Ongoing, Completed and All tabs, so finished batches don't make the list long.",
+        check: ["Open the dialer, click the campaign box: batches show under each campaign", "My batches → Completed: only finished batches"],
+      },
+      {
+        id: "hr-headcount-fix", who: "HR and the owner", href: "/boss", show: (c) => boss(c) || can(c.user, "hr", "view"), title: "Headcount and \"in office today\" count only current staff",
+        body: "People whose last working day has passed, and the Boss account, are no longer counted in headcount or in office today. Anyone on notice whose last day has passed should still be marked Left in HR → Employees.",
+        check: ["Boss dashboard: In office today shows the right number of staff"],
+      },
+    ],
+  },
+  {
     id: "2026-12-29e",
     date: "2026-12-29",
     title: "Windows app 1.2: Chrome-style tabs, split view, pop-up notifications",

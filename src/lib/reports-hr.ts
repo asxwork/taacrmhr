@@ -22,7 +22,8 @@ export async function hrReport(user: SessionUser, f: { from: Date; to: Date; bra
       orderBy: { month: "asc" },
     }),
   ]);
-  const active = employees.filter((e) => e.status !== "left");
+  const staff = await (await import("./hr-staff")).currentStaffIds();
+  const active = employees.filter((e) => e.status !== "left" && staff.has(e.id));
 
   const group = (key: (e: (typeof active)[number]) => string) => {
     const m = new Map<string, number>();

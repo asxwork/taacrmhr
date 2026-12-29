@@ -89,7 +89,9 @@ export async function GET(req: Request) {
   ws.autoFilter = { from: "A1", to: "O1" };
 
   // Where each number stands (campaign or batch).
-  if (batchIds || campaignId) {
+  // only=calls: just the calls (and summary); only=numbers: just the numbers sheet; neither: both.
+  const only = sp.get("only");
+  if ((batchIds || campaignId) && only !== "calls") {
     const targets = await db.callTarget.findMany({ where: { ...(batchIds ? { batchId: { in: batchIds } } : { campaignId: campaignId! }), ...(team ? { assigneeId: { in: team } } : {}) }, orderBy: [{ position: { sort: "asc", nulls: "last" } }], take: 100_000, select: { name: true, phone: true, status: true, outcome: true, round: true, attempts: true, lastCalledAt: true, assigneeId: true, batchId: true, leadId: true, notes: true } });
     const more = await db.user.findMany({ where: { id: { in: [...new Set(targets.map((t) => t.assigneeId).filter((x): x is string => !!x && !uName.has(x)))] } }, select: { id: true, name: true } });
     for (const u of more) uName.set(u.id, u.name);
@@ -106,5 +108,6 @@ export async function GET(req: Request) {
 
   await audit(user.id, "export", "callLog", null, `Downloaded ${logs.length} call(s): ${title}`);
   const file = `${title.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "calls"}${everyDate ? "" : `-${from}${to !== from ? `-to-${to}` : ""}`}.xlsx`;
+  if (only === "numbers" && (batchIds || campaignId)) { wb.removeWorksheet(sum.id); wb.removeWorksheet(ws.id); }
   return new Response(new Uint8Array(await wb.xlsx.writeBuffer()), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="${file}"`, "Cache-Control": "private, no-store" } });
 }

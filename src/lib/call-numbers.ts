@@ -109,7 +109,7 @@ export async function applyToNumbers(op: string, value: string, sel: { ids?: str
     const camps = new Map((await db.callCampaign.findMany({ where: { id: { in: [...byCamp.keys()] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
     const now = new Date();
     for (const [cid, ids] of byCamp) {
-      const b = await db.callBatch.create({ data: { campaignId: cid, name: byCamp.size > 1 ? `${name} · ${camps.get(cid) ?? ""}` : name, assigneeId: agent?.id ?? null, givenById: agent ? by.id : null } });
+      const b = await db.callBatch.create({ data: { campaignId: cid, name: await batchName(cid, byCamp.size > 1 ? `${name} · ${camps.get(cid) ?? ""}` : name, agent), assigneeId: agent?.id ?? null, givenById: agent ? by.id : null } });
       for (let i = 0; i < ids.length; i += 1000) n += (await db.callTarget.updateMany({ where: { id: { in: ids.slice(i, i + 1000) } }, data: { batchId: b.id, assigneeId: agent?.id ?? null, status: "new", outcome: null, notes: null, attempts: 0, callbackAt: null, round: 1, freshSince: now, givenById: agent ? by.id : null, givenAt: agent ? now : null } })).count;
     }
     if (agent && agent.id !== by.id) await (await import("./notify")).notify(agent.id, `${by.name} gave you ${n.toLocaleString()} number(s) to call`, { body: `New batch “${name}”. They're in your dialer now.`, link: "/calls" }).catch(() => {});
@@ -119,16 +119,23 @@ export async function applyToNumbers(op: string, value: string, sel: { ids?: str
     const [rawName, agentId] = value.split("|");
     const name = (rawName ?? "").trim().slice(0, 120);
     if (!name) return { error: "Type a name for the new batch." };
-    const agent = agentId ? await db.user.findFirst({ where: { id: agentId, active: true }, select: { id: true } }) : null;
+    const agent = agentId ? await db.user.findFirst({ where: { id: agentId, active: true }, select: { id: true, name: true } }) : null;
     const rows = await db.callTarget.findMany({ where: { AND: [where, { status: { not: "dnc" } }] }, select: { id: true, campaignId: true } });
     const byCamp = new Map<string, string[]>();
     for (const t of rows) byCamp.set(t.campaignId, [...(byCamp.get(t.campaignId) ?? []), t.id]);
     const camps = new Map((await db.callCampaign.findMany({ where: { id: { in: [...byCamp.keys()] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
     for (const [cid, ids] of byCamp) {
-      const b = await db.callBatch.create({ data: { campaignId: cid, name: byCamp.size > 1 ? `${name} · ${camps.get(cid) ?? ""}` : name, assigneeId: agent?.id ?? null, givenById: agent ? by.id : null } });
+      const b = await db.callBatch.create({ data: { campaignId: cid, name: await batchName(cid, byCamp.size > 1 ? `${name} · ${camps.get(cid) ?? ""}` : name, agent), assigneeId: agent?.id ?? null, givenById: agent ? by.id : null } });
       for (let i = 0; i < ids.length; i += 1000) n += (await db.callTarget.updateMany({ where: { id: { in: ids.slice(i, i + 1000) } }, data: { batchId: b.id, assigneeId: agent?.id ?? null, status: "new", outcome: null, attempts: 0, callbackAt: null, round: 1, ...(agent ? { givenById: by.id, givenAt: new Date() } : { givenById: null, givenAt: null }) } })).count;
     }
     msg = `put in the new batch “${name}”${byCamp.size > 1 ? ` (${byCamp.size} batches, one per campaign)` : ""}${agent ? "" : ", unassigned"}, ready to call`;
   } else return { error: "Choose what to do." };
   return { n, message: `${n.toLocaleString()} number(s) ${msg}.` };
+}
+
+/** "Batch 4 · UAE · Urwah": the next batch number in the campaign, the name typed, and the agent (unless the name already has it). */
+async function batchName(campaignId: string, name: string, agent: { name: string } | null) {
+  const no = (await db.callBatch.count({ where: { campaignId, parentId: null, NOT: { name: { startsWith: "2nd round" } } } })) + 1;
+  const who = agent && !name.toLowerCase().includes(agent.name.toLowerCase()) ? ` · ${agent.name}` : "";
+  return `Batch ${no} · ${name}${who}`.slice(0, 190);
 }

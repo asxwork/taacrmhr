@@ -41,7 +41,7 @@ async function moneySnapshot(from: Date, to: Date) {
 export async function BossOverview({ user, from, to, links, money }: { user: SessionUser; from: Date; to: Date; links: BossLinks; money?: boolean }) {
   const today = startOfDay(new Date());
 
-  const active = await db.employee.findMany({ where: { status: { not: "left" } }, select: { id: true, fullName: true, photo: true } });
+  const active = await db.employee.findMany({ where: { id: { in: [...(await (await import("@/lib/hr-staff")).currentStaffIds())] } }, select: { id: true, fullName: true, photo: true } });
   const [crm, hr, agents, lastActs, wonDeals, att, pending, pendingCount, leaveSoon] = await Promise.all([
     crmReport(user, { from, to }),
     hrReport(user, { from, to }),

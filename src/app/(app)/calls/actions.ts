@@ -13,6 +13,8 @@ import { str, type FormState } from "@/lib/utils";
 
 /** Campaigns, numbers and batches: supervisors (calls with company-wide create rights) and Super Admins. */
 const manager = (u: SessionUser) => isCallSupervisor(u);
+/** "uae,  Investors ,uae" → "uae, Investors" (no repeats, at most 12 tags of 30 letters). */
+const cleanTags = (t: string) => [...new Map(t.split(",").map((x) => x.trim().slice(0, 30)).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()].slice(0, 12).join(", ") || null;
 const refresh = () => ["/calls", "/calls/campaigns", "/calls/wallboard", "/calls/callbacks"].forEach((p) => revalidatePath(p));
 
 export async function saveCampaign(_: FormState, fd: FormData): Promise<FormState> {
@@ -26,6 +28,8 @@ export async function saveCampaign(_: FormState, fd: FormData): Promise<FormStat
     dialPrefix: str(fd, "dialPrefix").replace(/[^0-9*#+]/g, "").slice(0, 10) || null,
     kind: str(fd, "kind") === "sales" ? "sales" : "csr",
     numbersFrom: str(fd, "numbersFrom").slice(0, 190) || null,
+    ...(fd.has("groupId") && { groupId: str(fd, "groupId") || null }),
+    ...(fd.has("tags") && { tags: cleanTags(str(fd, "tags")) }),
   };
   const id = str(fd, "id");
   const c = id ? await db.callCampaign.update({ where: { id }, data }) : await db.callCampaign.create({ data: { ...data, createdById: user.id } });
@@ -304,6 +308,58 @@ export async function bulkCampaigns(_: FormState, fd: FormData): Promise<FormSta
     await audit(user.id, "delete", "callCampaign", null, `Deleted ${n} campaign(s)`);
     refresh();
     return { ok: true, message: `${n} campaign(s) deleted.` };
+  }
+  if (op === "merge" || op === "asbatches") {
+    // merge: the ticked campaigns' numbers, batches and calls go into the chosen one (batch names kept).
+    // asbatches: the same, but each campaign becomes batches named after it there (its loose numbers become one batch).
+    const into = await db.callCampaign.findUnique({ where: { id: str(fd, "value") }, select: { id: true, name: true } });
+    if (!into) return { error: "Choose the campaign to move them into." };
+    const from = await db.callCampaign.findMany({ where: { id: { in: ids.filter((i) => i !== into.id) } }, select: { id: true, name: true } });
+    if (!from.length) return { error: "Tick at least one other campaign than the one you're moving into." };
+    await (await import("@/lib/data-safety")).safetySnapshot("calls", `campaigns ${op}`);
+    let nums = 0;
+    for (const c of from) {
+      if (op === "asbatches") {
+        const loose = await db.callTarget.count({ where: { campaignId: c.id, batchId: null } });
+        if (loose) {
+          const b = await db.callBatch.create({ data: { campaignId: c.id, name: c.name.slice(0, 190), givenById: user.id } });
+          await db.callTarget.updateMany({ where: { campaignId: c.id, batchId: null }, data: { batchId: b.id } });
+        }
+        for (const b of await db.callBatch.findMany({ where: { campaignId: c.id }, select: { id: true, name: true } }))
+          if (!b.name.startsWith(c.name)) await db.callBatch.update({ where: { id: b.id }, data: { name: `${c.name} · ${b.name}`.slice(0, 190) } });
+      }
+      await db.callBatch.updateMany({ where: { campaignId: c.id }, data: { campaignId: into.id } });
+      nums += (await db.callTarget.updateMany({ where: { campaignId: c.id }, data: { campaignId: into.id } })).count;
+      await db.callLog.updateMany({ where: { campaignId: c.id }, data: { campaignId: into.id } });
+      await db.callImportFile.updateMany({ where: { campaignId: c.id }, data: { campaignId: into.id } });
+      await db.callTemplate.updateMany({ where: { campaignId: c.id }, data: { campaignId: into.id } });
+      await db.callCampaign.delete({ where: { id: c.id } });
+    }
+    await audit(user.id, "update", "callCampaign", into.id, `${op === "merge" ? "Merged" : "Moved as batches"} ${from.map((c) => c.name).join(", ")} into ${into.name} (${nums} numbers)`);
+    refresh(); revalidatePath(`/calls/campaigns/${into.id}`);
+    return { ok: true, message: `${from.length} campaign(s) ${op === "merge" ? "merged" : "moved as batches"} into ${into.name}: ${nums.toLocaleString()} numbers, with their batches and calls.` };
+  }
+  if (op === "tag" || op === "untag") {
+    const tag = str(fd, "value").trim().slice(0, 30);
+    if (!tag) return { error: "Type the tag." };
+    const rows = await db.callCampaign.findMany({ where: { id: { in: ids } }, select: { id: true, tags: true } });
+    for (const r of rows) {
+      const cur = (r.tags ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+      const next = op === "tag" ? [...cur, tag] : cur.filter((x) => x.toLowerCase() !== tag.toLowerCase());
+      await db.callCampaign.update({ where: { id: r.id }, data: { tags: cleanTags(next.join(",")) } });
+    }
+    await audit(user.id, "update", "callCampaign", null, `${op === "tag" ? "Tagged" : "Untagged"} ${rows.length} campaign(s) "${tag}"`);
+    refresh();
+    return { ok: true, message: `${op === "tag" ? "Tag added to" : "Tag taken off"} ${rows.length} campaign(s).` };
+  }
+  if (op === "group") {
+    const groupId = str(fd, "value") === "none" ? null : str(fd, "value") || null;
+    const g = groupId ? await db.callCampaignGroup.findUnique({ where: { id: groupId } }) : null;
+    if (groupId && !g) return { error: "Choose a group." };
+    const n = (await db.callCampaign.updateMany({ where: { id: { in: ids } }, data: { groupId: g?.id ?? null } })).count;
+    await audit(user.id, "update", "callCampaign", null, `${n} campaign(s) moved to ${g ? `group ${g.name}` : "no group"}`);
+    refresh();
+    return { ok: true, message: g ? `${n} campaign(s) moved to ${g.name}.` : `${n} campaign(s) taken out of their group.` };
   }
   if (!["active", "paused", "done", "archived"].includes(op)) return { error: "Choose what to do." };
   const n = (await db.callCampaign.updateMany({ where: { id: { in: ids } }, data: { status: op } })).count;
@@ -759,6 +815,28 @@ export async function bulkBatches(_: FormState, fd: FormData): Promise<FormState
     await db.callTarget.updateMany({ where: { batchId: { in: ids }, ...open }, data: { assigneeId: to?.id ?? null, ...(to ? { givenById: user.id, givenAt: new Date() } : {}) } });
     if (to && to.id !== user.id) await (await import("@/lib/notify")).notify(to.id, `${user.name} gave you ${picked.length} batch(es)`, { body: batches.filter((b) => !b.parentId).map((b) => b.name).join(", ").slice(0, 300), link: "/calls" }).catch(() => {});
     msg = to ? `given to ${to.name}` : "unassigned (numbers stay in their batches)";
+  } else if (op === "duplicate") {
+    // Same numbers, a second batch for another agent: both keep their own calls and results.
+    const to = await db.user.findFirst({ where: { id: value, active: true }, select: { id: true, name: true } });
+    if (!to) return { error: "Choose the agent to give the copy to." };
+    let made = 0, copied = 0;
+    for (const b of batches.filter((x) => picked.includes(x.id))) {
+      const rows = await db.callTarget.findMany({ where: { batchId: b.id, status: { not: "dnc" } }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { name: true, phone: true, phoneKey: true, extra: true, rowNo: true, position: true, bestHour: true } });
+      if (!rows.length) continue;
+      const no = (await db.callBatch.count({ where: { campaignId: b.campaignId, parentId: null, NOT: { name: { startsWith: "2nd round" } } } })) + 1;
+      const base = b.name.replace(/^Batch \d+ · /, "").replace(/ · [^·]+$/, "") || b.name;
+      const nb = await db.callBatch.create({ data: { campaignId: b.campaignId, name: `Batch ${no} · ${base} (copy) · ${to.name}`.slice(0, 190), assigneeId: to.id, givenById: user.id } });
+      const now = new Date();
+      for (let i = 0; i < rows.length; i += 500) {
+        copied += (await db.callTarget.createMany({ data: rows.slice(i, i + 500).map((r) => ({ ...r, campaignId: b.campaignId, batchId: nb.id, assigneeId: to.id, givenById: user.id, givenAt: now, status: "new" })) })).count;
+      }
+      made++;
+    }
+    if (!made) return { error: "Those batches have no numbers to copy." };
+    await audit(user.id, "create", "callBatch", null, `Duplicated ${made} batch(es) (${copied} numbers) for ${to.name}`);
+    if (to.id !== user.id) await (await import("@/lib/notify")).notify(to.id, `${user.name} gave you ${copied.toLocaleString()} number(s) to call`, { body: `${made} new batch(es). They're in your dialer now.`, link: "/calls" }).catch(() => {});
+    refresh(); revalidatePath("/calls/campaigns/[id]", "page");
+    return { ok: true, message: `${made} batch(es) copied for ${to.name}: ${copied.toLocaleString()} numbers, called fresh. The original batches keep their own results.` };
   } else if (op === "reset") {
     await db.callTarget.updateMany({ where: { batchId: { in: ids }, status: { not: "dnc" } }, data: { status: "new", outcome: null, attempts: 0, callbackAt: null } });
     await db.callBatch.updateMany({ where: { id: { in: ids } }, data: { completedAt: null } });
@@ -788,4 +866,35 @@ export async function bulkBatches(_: FormState, fd: FormData): Promise<FormState
   for (const c of new Set(batches.map((b) => b.campaignId))) revalidatePath(`/calls/campaigns/${c}`);
   refresh();
   return { ok: true, message: `${picked.length} batch(es) ${msg}.` };
+}
+
+/** Calls → Campaigns → Groups: add or rename a group (name + colour). */
+export async function saveCampaignGroup(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!manager(user)) return { error: "Only calling supervisors can manage groups." };
+  const name = str(fd, "name").trim().slice(0, 80);
+  if (!name) return { error: "Name the group." };
+  const color = /^#[0-9a-f]{6}$/i.test(str(fd, "color")) ? str(fd, "color") : "#2F6FEB";
+  const id = str(fd, "id");
+  const clash = await db.callCampaignGroup.findFirst({ where: { name, ...(id && { id: { not: id } }) } });
+  if (clash) return { error: "There's already a group with that name." };
+  const g = id ? await db.callCampaignGroup.update({ where: { id }, data: { name, color } })
+    : await db.callCampaignGroup.create({ data: { name, color, sortOrder: await db.callCampaignGroup.count() } });
+  const add = fd.getAll("campaignIds").map(String).filter(Boolean);
+  if (add.length) await db.callCampaign.updateMany({ where: { id: { in: add } }, data: { groupId: g.id } });
+  await audit(user.id, id ? "update" : "create", "callCampaignGroup", g.id, `Campaign group ${name}`);
+  refresh();
+  return { ok: true, message: id ? "Group saved." : `Group ${name} added${add.length ? ` with ${add.length} campaign(s)` : ""}.` };
+}
+
+/** Deletes a group; its campaigns stay, with no group. */
+export async function deleteCampaignGroup(fd: FormData) {
+  const user = await requireUser();
+  if (!manager(user)) return;
+  const g = await db.callCampaignGroup.findUnique({ where: { id: str(fd, "id") } });
+  if (!g) return;
+  await db.callCampaignGroup.delete({ where: { id: g.id } });
+  await audit(user.id, "delete", "callCampaignGroup", g.id, `Deleted campaign group ${g.name} (campaigns kept)`);
+  refresh();
+  redirect("/calls/campaigns");
 }

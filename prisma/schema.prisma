@@ -1154,6 +1154,17 @@ model LayoutProfile {
 /**
  * A calling campaign: a list of numbers, a script and a WhatsApp message. status: active | paused | done.
  */
+/// A folder of call campaigns, so supervisors and agents see which campaigns belong together.
+model CallCampaignGroup {
+  id        String         @id @default(cuid())
+  name      String
+  /// Tailwind-free hex colour for the group chip.
+  color     String         @default("#2F6FEB")
+  sortOrder Int            @default(0)
+  createdAt DateTime       @default(now())
+  campaigns CallCampaign[]
+}
+
 model CallCampaign {
   id          String       @id @default(cuid())
   name        String
@@ -1180,6 +1191,11 @@ model CallCampaign {
   /// completes their batch there).
   roundOf     String?
   status      String       @default("active")
+  /// Campaign group (Calls → Campaigns → Groups), e.g. "UAE investors" or "DHA projects". Empty = no group.
+  /// Tags, comma separated (e.g. "UAE, Investors, Fresh data"): chips on Campaigns, a filter, and found by the dialer's search.
+  tags        String?      @db.Text // @text
+  groupId     String?
+  group       CallCampaignGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
   createdById String?
   createdAt   DateTime     @default(now())
   batches     CallBatch[]

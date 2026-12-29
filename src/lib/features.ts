@@ -94,6 +94,7 @@ export const FEATURES = [
   { key: "calls-templates", label: "Calls: message templates", group: "CRM", app: "crm", paths: ["/calls/templates"], about: "WhatsApp message templates agents pick in the dialer" },
   { key: "calls-history", label: "Calls: history", group: "CRM", app: "crm", paths: ["/calls/history"], about: "Every call made" },
   { key: "calls-recordings", label: "Calls: recordings", group: "CRM", app: "crm", paths: ["/calls/recordings"], about: "Call recordings" },
+  { key: "calls-groups", label: "Calls: campaign groups & tags", group: "CRM", app: "crm", paths: [], about: "Put campaigns in groups and tag them; group summaries, filters, and the dialer picker sorted by group" },
   { key: "calls-campaigns", label: "Calls: campaigns & batches", group: "CRM", app: "crm", paths: ["/calls/campaigns"], about: "Number lists split into batches per agent" },
   { key: "calls-batchreport", label: "Calls: batch reports", group: "CRM", app: "crm", paths: ["/calls/batches"], about: "Each batch start to finish (1st and 2nd round) with a WhatsApp report sent when the agent completes it; add more numbers to a batch" },
   { key: "calls-wallboard", label: "Calls: wallboard", group: "CRM", app: "crm", paths: ["/calls/wallboard"], about: "Live board of agents and batches" },

@@ -3,7 +3,7 @@ import { Field } from "@/components/ui";
 import { saveCampaign } from "@/app/(app)/calls/actions";
 
 /** New / edit campaign: name, script, WhatsApp message, tries and the CRM lead source. */
-export function CampaignForm({ c }: { c?: { id: string; name: string; description: string | null; script: string | null; waMessage: string | null; maxAttempts: number; sourceName: string | null; dialPrefix?: string | null; kind?: string; numbersFrom?: string | null } }) {
+export function CampaignForm({ c, groups = [] }: { groups?: { id: string; name: string }[]; c?: { groupId?: string | null; tags?: string | null; id: string; name: string; description: string | null; script: string | null; waMessage: string | null; maxAttempts: number; sourceName: string | null; dialPrefix?: string | null; kind?: string; numbersFrom?: string | null } }) {
   return (
     <ActionForm action={saveCampaign} className="space-y-4">
       {c && <input type="hidden" name="id" value={c.id} />}
@@ -21,6 +21,17 @@ export function CampaignForm({ c }: { c?: { id: string; name: string; descriptio
             <option value="csr">CSR (calling team)</option>
             <option value="sales">Sales agents</option>
           </select>
+        </Field>
+        {groups.length > 0 && (
+          <Field label="Group" hint="Campaigns in the same group show together for supervisors and on agents' dialers.">
+            <select name="groupId" defaultValue={c?.groupId ?? ""} className="input">
+              <option value="">No group</option>
+              {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+          </Field>
+        )}
+        <Field label="Tags (optional)" hint="Comma separated, e.g. UAE, Investors, Fresh data. Filter by them on Campaigns; agents can search them on the dialer.">
+          <input name="tags" defaultValue={c?.tags ?? ""} maxLength={400} placeholder="e.g. UAE, Investors" className="input" />
         </Field>
         <Field label="Numbers came from (optional)" hint="Shown to agents on every call, e.g. “Emaar buyers list, provided by Ahmed”.">
           <input name="numbersFrom" defaultValue={c?.numbersFrom ?? ""} maxLength={190} placeholder="e.g. Emaar buyers list, provided by Ahmed" className="input" />

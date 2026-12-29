@@ -28,7 +28,7 @@ import { disabledFeatures } from "@/lib/features";
 export const metadata = { title: "Campaign" };
 const STATUS_LABEL: Record<string, string> = { new: "New", retry: "Retry later", callback: "Callback", done: "Done", dnc: "Do not call" };
 
-export default async function CampaignPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ status?: string; edit?: string }> }) {
+export default async function CampaignPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ status?: string; edit?: string; per?: string; page?: string; nq?: string; agent?: string; batch?: string; out?: string; round?: string; tries?: string }> }) {
   // Supervisors only: CSR agents work their own queue and never manage campaigns, batches or the team.
   if (!isCallSupervisor(await requirePermission("calls"))) redirect("/no-access");
   const [{ id }, sp] = await Promise.all([params, searchParams]);
@@ -41,12 +41,26 @@ export default async function CampaignPage({ params, searchParams }: { params: P
   for (const l of hourLogs) { const b = byHour[new Date(+l.startedAt + 5 * 3_600_000).getUTCHours()]!; b.n++; if (outcome(l.outcome)?.reached) b.r++; }
   const bestHours = byHour.map((b, h) => ({ h, n: b.n, pct: b.n ? Math.round((b.r / b.n) * 100) : 0 })).filter((b) => b.n >= 10).sort((a, b) => b.pct - a.pct).slice(0, 3);
   await (await import("@/lib/call-batch-report")).linkLegacyRounds(id);
+  // Numbers list: 20 a page by default (50, 100 or 500 to choose), with pages.
+  const per = [20, 50, 100, 500].includes(Number(sp.per)) ? Number(sp.per) : 20;
+  const nq = (sp.nq ?? "").trim(), digits = nq.replace(/\D/g, "");
+  const numWhere = {
+    campaignId: id, ...(sp.status === "round2" ? { round: 2 } : sp.status ? { status: sp.status } : {}),
+    ...(sp.agent && { assigneeId: sp.agent === "none" ? null : sp.agent }), ...(sp.batch && { batchId: sp.batch === "none" ? null : sp.batch }),
+    ...(sp.out && { outcome: sp.out === "none" ? null : sp.out }), ...(sp.round && { round: Number(sp.round) === 2 ? 2 : 1 }),
+    ...(sp.tries === "0" ? { attempts: 0 } : sp.tries === "1" ? { attempts: 1 } : sp.tries === "2" ? { attempts: 2 } : sp.tries === "3" ? { attempts: { gte: 3 } } : {}),
+    ...(nq && { OR: [{ name: { contains: nq } }, ...(digits.length >= 3 ? [{ phone: { contains: digits } }] : [])] }),
+  };
+  const numFiltered = !!(sp.status || sp.agent || sp.batch || sp.out || sp.round || sp.tries || nq);
+  const numTotal = await db.callTarget.count({ where: numWhere });
+  const pages = Math.max(1, Math.ceil(numTotal / per)), page = Math.min(pages, Math.max(1, Number(sp.page) || 1));
+  const pageHref = (p: number, n = per) => { const q = new URLSearchParams(); for (const k of ["status", "nq", "agent", "batch", "out", "round", "tries"] as const) if (sp[k]) q.set(k, sp[k]!); if (n !== 20) q.set("per", String(n)); if (p > 1) q.set("page", String(p)); const t = q.toString(); return `/calls/campaigns/${id}${t ? `?${t}` : ""}#numbers`; };
   const [byStatus, byOutcome, batches, agents, targets, unassigned, samples, people] = await Promise.all([
     db.callTarget.groupBy({ by: ["status"], where: { campaignId: id }, _count: true }),
     db.callTarget.groupBy({ by: ["outcome"], where: { campaignId: id, outcome: { not: null } }, _count: true }),
     db.callBatch.findMany({ where: { campaignId: id }, include: { targets: { select: { status: true } } }, orderBy: { createdAt: "asc" } }),
     callAgents(true),
-    db.callTarget.findMany({ where: { campaignId: id, ...(sp.status === "round2" ? { round: 2 } : sp.status ? { status: sp.status } : {}) }, orderBy: [{ lastCalledAt: "desc" }, { createdAt: "asc" }], take: 200 }),
+    db.callTarget.findMany({ where: numWhere, orderBy: [{ lastCalledAt: "desc" }, { createdAt: "asc" }, { id: "asc" }], take: per, skip: (page - 1) * per }),
     db.callTarget.count({ where: { campaignId: id, assigneeId: null, status: { in: ["new", "retry"] } } }),
     db.callTarget.findMany({ where: { campaignId: id, extra: { not: null } }, select: { extra: true }, take: 300 }),
     dialerPeople(),
@@ -142,7 +156,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           </Card>
         </section>
       )}
-      <div className="mb-2 flex items-baseline justify-between"><h2 className="text-sm font-semibold">Batches <span className="font-normal text-muted">· {ordered.filter((o) => !o.parent).length} batch(es), 2nd rounds shown under their batch</span></h2><a href={`/api/export/calls?campaign=${id}&all=1`} download className="text-xs font-medium text-navy-700 hover:underline">Download all calls (Excel)</a></div>
+      <div className="mb-2 flex items-baseline justify-between"><h2 className="text-sm font-semibold">Batches <span className="font-normal text-muted">· {ordered.filter((o) => !o.parent).length} batch(es), 2nd rounds shown under their batch</span></h2><span className="flex items-center gap-1 text-xs"><span className="text-muted">Download (Excel):</span>{([["calls", "Calls"], ["numbers", "Numbers"], ["", "Both"]] as const).map(([o, l]) => <a key={l} href={`/api/export/calls?campaign=${id}&all=1${o ? `&only=${o}` : ""}`} download className="rounded-md border border-line px-2 py-0.5 font-medium text-navy-700 hover:bg-canvas">{l}</a>)}</span></div>
       <Card className="mb-6 overflow-x-auto">
         {batches.length === 0 ? <p className="px-4 py-6 text-center text-sm text-muted">No batches yet.</p> : (
           <table className="w-full min-w-[640px] text-sm">
@@ -166,7 +180,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
                       </form>
                     </td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right text-xs">
-                      <Link href={`/calls/batches/${b.id}`} className="mr-3 font-medium text-navy-700 hover:underline">Report</Link>
+                      <Link href={`/calls/campaigns/${id}?batch=${b.id}#numbers`} title="Show this batch's numbers in the Numbers list below" className="mr-3 inline-flex items-center rounded-md border border-line px-2 py-0.5 font-medium text-navy-700 hover:bg-canvas">Numbers</Link><Link href={`/calls/batches/${b.id}`} className="mr-3 font-medium text-navy-700 hover:underline">Report</Link>
                       <details className="relative inline-block text-left">
                         <summary className="cursor-pointer list-none font-medium text-navy-700 hover:underline">+ Add numbers</summary>
                         <div className="absolute right-0 z-20 mt-2 w-80 rounded-xl border border-line bg-surface p-4 shadow-xl">
@@ -247,10 +261,22 @@ export default async function CampaignPage({ params, searchParams }: { params: P
       )}
         </div>
       </details>
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Numbers {sp.status ? `· ${sp.status === "round2" ? "2nd round" : STATUS_LABEL[sp.status] ?? sp.status}` : ""}</h2>
-        <AutoFilterForm><select name="status" defaultValue={sp.status ?? ""} className="input h-8 w-40 text-xs" aria-label="Status"><option value="">All</option>{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="round2">2nd round</option></select></AutoFilterForm>
+      <div id="numbers" className="mb-2 flex scroll-mt-20 flex-wrap items-baseline gap-2">
+        <h2 className="text-sm font-semibold">Numbers</h2>
+        <span className="text-xs text-muted">{numTotal.toLocaleString()} {numFiltered ? "match" : "in this campaign"}</span>
       </div>
+      <form action={`/calls/campaigns/${id}#numbers`} className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-2.5">
+        {per !== 20 && <input type="hidden" name="per" value={per} />}
+        <input name="nq" defaultValue={nq} placeholder="Name or number" className="input h-9 w-48" aria-label="Search numbers" />
+        <select name="status" defaultValue={sp.status ?? ""} className="input h-9 w-auto" aria-label="Status"><option value="">Any status</option>{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        <select name="agent" defaultValue={sp.agent ?? ""} className="input h-9 w-auto" aria-label="Agent"><option value="">Any agent</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}<option value="none">Unassigned</option></select>
+        <select name="batch" defaultValue={sp.batch ?? ""} className="input h-9 w-auto max-w-52" aria-label="Batch"><option value="">Any batch</option>{batches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}<option value="none">Not in a batch</option></select>
+        <select name="out" defaultValue={sp.out ?? ""} className="input h-9 w-auto" aria-label="Last outcome"><option value="">Any outcome</option>{OUTCOMES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}<option value="none">Not called yet</option></select>
+        <select name="round" defaultValue={sp.round ?? ""} className="input h-9 w-auto" aria-label="Round"><option value="">1st &amp; 2nd round</option><option value="1">1st round</option><option value="2">2nd round</option></select>
+        <select name="tries" defaultValue={sp.tries ?? ""} className="input h-9 w-auto" aria-label="Tries"><option value="">Any tries</option><option value="0">Not tried</option><option value="1">1 try</option><option value="2">2 tries</option><option value="3">3 or more</option></select>
+        <button className="h-9 rounded-lg bg-navy-900 px-3 text-sm font-medium text-white hover:bg-navy-800">Filter</button>
+        {numFiltered && <Link href={`/calls/campaigns/${id}#numbers`} scroll={false} className="text-xs text-muted underline">Clear</Link>}
+      </form>
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
           <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr><th className="w-10 px-4 py-2.5"><BulkAll form="bulk-numbers" /></th><th className="px-4 py-2.5">Number</th><th className="px-4 py-2.5">Agent · given by</th><th className="px-4 py-2.5">Status</th><th className="px-4 py-2.5">Last outcome</th><th className="px-4 py-2.5">Tries</th><th className="px-4 py-2.5" /></tr></thead>
@@ -275,6 +301,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
       <BulkBar form="bulk-batches" action={bulkBatches} noun="batch(es)" people={agents.map((a) => ({ id: a.id, name: a.name }))} ops={[
         { value: "assign", label: "Give to an agent", needsPerson: true },
         { value: "unassign", label: "Unassign (keep the batches)" },
+        { value: "duplicate", label: "Duplicate for another agent (same numbers, own results)", needsPerson: true },
         { value: "merge", label: "Merge into one batch…", needsText: "Name of the merged batch" },
         { value: "reset", label: "Call every number again" },
         { value: "complete", label: "Mark completed" },
@@ -283,9 +310,19 @@ export default async function CampaignPage({ params, searchParams }: { params: P
         { value: "delete", label: "Delete batches and their numbers", danger: true },
       ]} />
       <BulkBar form="bulk-numbers" action={bulkTargets} noun="number(s)" people={agents.map((a) => ({ id: a.id, name: a.name }))} ops={[{ value: "assign", label: "Give to an agent", needsPerson: true }, { value: "unassign", label: "Back to unassigned" }, { value: "reset", label: "Call again (reset)" }, { value: "dnc", label: "Do not call", danger: true }, { value: "delete", label: "Delete", danger: true }]} />
-      <p className="mt-2 text-xs text-muted">Showing up to 200 numbers. Outcomes: {OUTCOMES.map((o) => o.label).join(", ")}.</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+        <span>{numTotal ? `${((page - 1) * per + 1).toLocaleString()}–${Math.min(numTotal, page * per).toLocaleString()} of ${numTotal.toLocaleString()}` : "No numbers"}</span>
+        <span className="ml-2">Show</span>
+        {[20, 50, 100, 500].map((n) => <Link key={n} href={pageHref(1, n)} scroll={false} className={cn("rounded-md px-2 py-1", per === n ? "bg-navy-900 font-medium text-white" : "border border-line hover:bg-canvas")}>{n}</Link>)}
+        {pages > 1 && <span className="ml-auto flex items-center gap-1">
+          {page > 1 ? <Link href={pageHref(page - 1)} scroll={false} className="rounded-md border border-line px-2.5 py-1 hover:bg-canvas">← Previous</Link> : <span className="rounded-md border border-line px-2.5 py-1 opacity-40">← Previous</span>}
+          <span className="px-2 tabular-nums">Page {page} of {pages}</span>
+          {page < pages ? <Link href={pageHref(page + 1)} scroll={false} className="rounded-md border border-line px-2.5 py-1 hover:bg-canvas">Next →</Link> : <span className="rounded-md border border-line px-2.5 py-1 opacity-40">Next →</span>}
+        </span>}
+      </div>
+      <p className="mt-2 text-xs text-muted">Outcomes: {OUTCOMES.map((o) => o.label).join(", ")}.</p>
 
-      {sp.edit && <Drawer title={`Edit ${c.name}`} closeHref={`/calls/campaigns/${id}`} width="max-w-xl"><CampaignForm c={c} /></Drawer>}
+      {sp.edit && <Drawer title={`Edit ${c.name}`} closeHref={`/calls/campaigns/${id}`} width="max-w-xl"><CampaignForm c={c} groups={await db.callCampaignGroup.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } })} /></Drawer>}
     </>
   );
 }

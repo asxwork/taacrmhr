@@ -29,7 +29,7 @@ export async function BossLive({ money, hr }: { money: boolean; hr: boolean }) {
     money ? db.finEntry.aggregate({ where: { kind: "expense", personal: false, status: { not: "rejected" }, createdAt: { gte: today } }, _sum: { amount: true } }) : null,
     money ? db.finEntry.findMany({ where: { personal: false, kind: { in: ["expense", "in"] }, createdAt: { gte: today } }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, kind: true, amount: true, description: true, status: true, createdAt: true, account: { select: { name: true } } } }) : [],
     hr ? db.attendancePunch.findMany({ where: { at: { gte: today } }, orderBy: { at: "asc" }, select: { employeeId: true, at: true, employee: { select: { fullName: true } } } }) : [],
-    hr ? db.employee.count({ where: { status: { not: "left" } } }) : 0,
+    hr ? (await import("@/lib/hr-staff")).currentStaffIds().then((s) => s.size) : 0,
     db.approvalRequest.findMany({ where: { createdAt: { gte: today } }, orderBy: { createdAt: "desc" }, take: 10, select: { id: true, title: true, createdAt: true } }),
   ]);
   const agentName = new Map((await db.user.findMany({ where: { id: { in: [...new Set(goodCalls.map((c) => c.agentId))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));

@@ -43,7 +43,8 @@ export async function companyWidgets(scope: Prisma.EmployeeWhereInput) {
   memo("att:firstPunch", 30 * 60_000, () => db.attendancePunch.findFirst({ orderBy: { at: "asc" }, select: { at: true } })),
   db.hrPost.findMany({ orderBy: { createdAt: "desc" }, take: 30 }),
   ]);
-  const active = all.filter((e) => e.status !== "left");
+  const staff = await (await import("./hr-staff")).currentStaffIds();
+  const active = all.filter((e) => e.status !== "left" && staff.has(e.id));
   const ids = active.map((e) => e.id);
 
   const kpis = {

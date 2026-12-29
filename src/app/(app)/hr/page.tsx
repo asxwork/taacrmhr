@@ -48,7 +48,7 @@ export default async function HrDashboard({ searchParams }: { searchParams: Prom
   const isHr = can(user, "hr.employees", "edit");
   const [employees, branches, company, mine, mode, staff] = await Promise.all([
     db.employee.findMany({
-      where: { ...scope, status: { not: "left" }, ...(sp.branch && { branchId: sp.branch }) },
+      where: { ...scope, status: { not: "left" }, id: { in: [...(await (await import("@/lib/hr-staff")).currentStaffIds())] }, ...(sp.branch && { branchId: sp.branch }) },
       select: { id: true, fullName: true, photo: true, code: true, designation: { select: { name: true } } },
       orderBy: { fullName: "asc" },
     }),

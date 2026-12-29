@@ -64,7 +64,7 @@ export default async function BatchReportPage({ params }: { params: Promise<{ id
           <CopyLink url={text} label="Copy text" />
           <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-sm font-medium text-white hover:bg-[#1ebe5b]"><MessageCircle className="size-4" /> WhatsApp</a>
           {sup && <Link href={`/calls/numbers?batch=${root.id}`} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><ListChecks className="size-4" /> Manage numbers</Link>}
-          <a href={`/api/export/calls?batch=${root.id}&all=1`} download className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-canvas"><Download className="size-4" /> Excel</a>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-line bg-surface px-2 text-sm"><Download className="size-4 text-muted" />{([["calls", "Calls"], ["numbers", "Numbers"], ["", "Both"]] as const).map(([o, l]) => <a key={l} href={`/api/export/calls?batch=${root.id}&all=1${o ? `&only=${o}` : ""}`} download className="rounded px-2 py-1.5 hover:bg-canvas">{l}</a>)}</span>
         </>} />
 
       {sup && (

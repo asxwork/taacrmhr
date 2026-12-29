@@ -46,7 +46,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const scope = (await attendanceEmployeeWhere(user))!;
   const [employees, branches] = await Promise.all([
     db.employee.findMany({
-      where: { ...scope, status: { not: "left" }, ...(sp.branch && { branchId: sp.branch }) },
+      where: { ...scope, status: { not: "left" }, id: { in: [...(await (await import("@/lib/hr-staff")).currentStaffIds())] }, ...(sp.branch && { branchId: sp.branch }) },
       include: { designation: true, branch: true, shift: true, department: { select: { name: true } } }, orderBy: { fullName: "asc" },
     }),
     scopeFor(user, "hr.attendance") === "all" ? db.branch.findMany({ where: { active: true }, orderBy: { name: "asc" } }) : [],
