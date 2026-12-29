@@ -30,16 +30,22 @@ export async function flowSteps(type: string): Promise<Step[]> {
   }
 }
 
-/** Users with company-wide HR edit rights, plus Super Admins. */
+/** Users with company-wide HR edit rights, plus Super Admins. Worked out exactly like a signed-in user's access
+ *  (roles + personal exceptions in Settings → Users), so whoever HR pages treat as HR admin also gets HR requests. */
 export async function hrApproverIds() {
-  const users = await db.user.findMany({
+  const { loadUserById } = await import("./auth");
+  const { isHrAdmin } = await import("./permissions");
+  const perm = { module: "hr.employees", action: "edit", scope: "all" };
+  const candidates = await db.user.findMany({
     where: {
       active: true,
-      OR: [{ isSuperAdmin: true }, { roles: { some: { role: { permissions: { some: { module: "hr.employees", action: "edit", scope: "all" } } } } } }],
+      OR: [{ isSuperAdmin: true }, { roles: { some: { role: { permissions: { some: perm } } } } }, { permissionOverrides: { some: perm } }],
     },
     select: { id: true },
   });
-  return users.map((u) => u.id);
+  const out: string[] = [];
+  for (const c of candidates) { const u = await loadUserById(c.id); if (u && isHrAdmin(u)) out.push(u.id); }
+  return out;
 }
 
 type RequestCore = { type: string; step: number; employeeId: string; requesterId: string | null };
@@ -60,9 +66,14 @@ export async function approversFor(req: RequestCore) {
 
 export async function canAct(user: SessionUser, req: RequestCore & { status: string }) {
   if (req.status !== "pending") return false;
+  // Nobody approves a request about themselves: one they sent, or one for their own employee record (sent for them,
+  // or made by AMS like an overtime request). A Super Admin may only when nobody else could approve it.
+  const own = req.requesterId === user.id
+    || !!(await db.employee.findFirst({ where: { id: req.employeeId, userId: user.id }, select: { id: true } }));
+  const approvers = await approversFor(req);
+  if (own) return user.isSuperAdmin && !approvers.some((id) => id !== user.id);
   if (user.isSuperAdmin) return true;
-  if (req.requesterId === user.id) return false; // nobody approves their own request
-  return (await approversFor(req)).includes(user.id);
+  return approvers.includes(user.id);
 }
 
 export async function submitRequest(input: { type: string; employeeId: string; requesterId: string; title: string; summary?: string; payload: unknown }) {
@@ -74,8 +85,9 @@ export async function submitRequest(input: { type: string; employeeId: string; r
     },
   });
   const msg = await renderTemplate("approval_needed", { title: input.title, type: APPROVAL_TYPES[input.type] ?? input.type });
+  const self = (await db.employee.findUnique({ where: { id: input.employeeId }, select: { userId: true } }))?.userId;
   for (const id of await approversFor(req)) {
-    if (id !== input.requesterId) await notify(id, msg.title, { body: msg.body, link: `/approvals?open=${req.id}`, email: true });
+    if (id !== input.requesterId && id !== self) await notify(id, msg.title, { body: msg.body, link: `/approvals?open=${req.id}`, email: true });
   }
   return req;
 }
