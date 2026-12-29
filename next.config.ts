@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Bill reading on the server (OCR) runs these as they are, with their own worker files.
   serverExternalPackages: ["tesseract.js", "pdfjs-dist"],
+  // The bill reader's engine files are read from disk at run time, so the host's build copy must include them (they
+  // were missing live, and attaching a bill stopped the app).
+  outputFileTracingIncludes: { "/**": ["./node_modules/tesseract.js-core/*.wasm", "./node_modules/tesseract.js-core/*.wasm.js", "./node_modules/tesseract.js/src/worker-script/**"] },
   // Tutorial videos, their previews and brand images change rarely: browsers keep them for a week instead of
   // downloading them again on every open (a new version gets a new deploy, and the week is short enough).
   // unzipper (Excel reading) can open zips on Amazon S3 if that SDK is installed; we never do, so don't look for it.

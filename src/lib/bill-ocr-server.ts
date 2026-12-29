@@ -14,6 +14,10 @@ let idle: ReturnType<typeof setTimeout> | null = null;
 async function getWorker(): Promise<W> {
   if (!worker) {
     worker = (async () => {
+      // Without its engine file the reader throws outside any try (it stopped the whole app): check first.
+      const { existsSync } = await import("node:fs");
+      const core = path.join(process.cwd(), "node_modules", "tesseract.js-core");
+      if (!["tesseract-core-simd.wasm", "tesseract-core.wasm", "tesseract-core-simd-lstm.wasm", "tesseract-core-lstm.wasm"].every((f) => existsSync(path.join(core, f)))) throw new Error("Bill reader engine files are missing on the server");
       const { createWorker } = await import("tesseract.js");
       return (await createWorker("eng", 1, { langPath: path.join(process.cwd(), "public", "ocr"), cachePath: path.join(process.cwd(), ".ocr-cache"), gzip: true })) as unknown as W;
     })().catch((e) => { worker = null; throw e; });

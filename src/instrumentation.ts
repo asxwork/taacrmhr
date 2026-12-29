@@ -11,10 +11,16 @@ export async function register() {
     const mem = () => `${Math.round(process.memoryUsage().rss / 1048576)} MB, up ${Math.round(process.uptime() / 60)} min`;
     console.log(`[ams] started · ${mem()}`);
     for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, () => console.log(`[ams] stopped by ${sig} · ${mem()}`));
-    process.on("uncaughtException", (e) => { console.error(`[ams] crashed · ${mem()} · ${e?.stack ?? e}`); process.exit(1); });
+    process.on("uncaughtException", (e) => console.error(`[ams] uncaught error (kept running) · ${mem()} · ${e?.stack ?? e}`));
     process.on("unhandledRejection", (e) => console.error(`[ams] unhandled promise · ${mem()} · ${(e as Error)?.stack ?? e}`));
     process.once("exit", (code) => console.log(`[ams] exit code ${code} · ${mem()}`));
     setInterval(() => console.log(`[ams] memory · ${mem()}`), 10 * 60_000).unref();
+    // The host stops the app after 5 minutes without a visit ("lsnode: no request in 300 seconds") and the next click
+    // waits for a cold start. A tiny visit to itself through the public address every 4 minutes keeps it awake.
+    if (process.env.NODE_ENV === "production" && process.env.APP_URL?.startsWith("https://")) {
+      const url = `${process.env.APP_URL.replace(/\/+$/, "")}/api/version`;
+      setInterval(() => void fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20_000) }).catch(() => {}), 4 * 60_000).unref();
+    }
     // Uploads now live outside the app folder (deploys rebuild it): move over whatever is still in the old one.
     // 2nd rounds now stay inside their campaign: fold older separate "… — 2nd round" campaigns back in.
     void import("./lib/calls").then((m) => m.mergeSecondRoundCampaigns()).then((n) => { if (n) console.log(`Merged ${n} 2nd-round campaign(s) into their original campaign`); }).catch((e) => console.error("2nd-round merge failed:", e));
