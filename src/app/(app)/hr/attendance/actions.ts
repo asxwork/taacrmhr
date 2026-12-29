@@ -67,7 +67,16 @@ export async function saveDayOverride(_: FormState, fd: FormData): Promise<FormS
 
   // What HR changes: only the check-in, only the check-out, both, or just the status / note.
   const change = str(fd, "change") || "both";
-  const timeOf = (key: string) => { const t = str(fd, key); if (!/^\d{2}:\d{2}$/.test(t)) return undefined; const [h, m] = t.split(":").map(Number); return new Date(day.getTime() + (h! * 60 + m!) * 60_000); };
+  // Each time comes with its calendar date: the shift date or the day after (a check-out after midnight still
+  // belongs to the shift date's attendance).
+  const timeOf = (key: string) => {
+    const t = str(fd, key); if (!/^\d{2}:\d{2}$/.test(t)) return undefined;
+    const [h, m] = t.split(":").map(Number);
+    const ymd = str(fd, `${key}Date`);
+    const onDay = /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? startOfDay(new Date(`${ymd}T12:00:00`)) : day;
+    const base = +onDay === +addDays(day, 1) ? addDays(day, 1) : day;
+    return new Date(base.getTime() + (h! * 60 + m!) * 60_000);
+  };
   const newIn = change === "in" || change === "both" ? timeOf("addIn") : undefined;
   const newOut = change === "out" || change === "both" ? timeOf("addOut") : undefined;
   if ((change === "in" && !newIn) || (change === "out" && !newOut) || (change === "both" && !newIn && !newOut)) return { error: "Enter the time to set." };

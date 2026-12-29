@@ -1,7 +1,7 @@
 import { expectedShiftMin } from "@/lib/shift-length";
 import { AttendanceEditForm } from "@/components/hr/attendance-edit-form";
 import Link from "@/components/link";
-import { addDays, endOfMonth, format, isSameDay, isSameMonth, parse, startOfDay, startOfMonth, subDays, addMonths, subMonths } from "date-fns";
+import { addDays, endOfDay, endOfMonth, format, isSameDay, isSameMonth, parse, startOfDay, startOfMonth, subDays, addMonths, subMonths } from "date-fns";
 import { ChevronLeft, ChevronRight, Upload } from "lucide-react";
 import { db } from "@/lib/db";
 import { can, requirePermission, scopeFor } from "@/lib/permissions";
@@ -20,7 +20,9 @@ import { formatDistanceToNowStrict } from "date-fns";
 
 export const metadata = { title: "Attendance" };
 
-type SP = { view?: string; date?: string; month?: string; branch?: string; import?: string; edit?: string; status?: string; page?: string; sheet?: string; day?: string };
+type SP = { view?: string; date?: string; month?: string; branch?: string; import?: string; edit?: string; status?: string; page?: string; sheet?: string; day?: string;
+  /** Timesheet filters: from / to, status, punch source, edited by HR, check-in and check-out time ranges. */
+  tf?: string; tt?: string; tst?: string; tsrc?: string; tman?: string; tin1?: string; tin2?: string; tout1?: string; tout2?: string };
 
 /** Monthly register rows per page: a full company on one page made a multi-megabyte page. */
 const REGISTER_PAGE = 50;
@@ -35,7 +37,9 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const month = sp.month ? parse(sp.month, "yyyy-MM", now) : now;
   const isAdmin = user.isSuperAdmin || scopeFor(user, "hr.attendance", "edit") === "all";
   const canEdit = can(user, "hr.attendance", "edit");
-  const keep = { view: sp.view, date: sp.date, month: sp.month, branch: sp.branch, status: sp.status, sheet: sp.sheet };
+  const tsKeys = ["tf", "tt", "tst", "tsrc", "tman", "tin1", "tin2", "tout1", "tout2"] as const;
+  const tsFilters = Object.fromEntries(tsKeys.map((k) => [k, sp[k] || undefined])) as Record<(typeof tsKeys)[number], string | undefined>;
+  const keep = { view: sp.view, date: sp.date, month: sp.month, branch: sp.branch, status: sp.status, sheet: sp.sheet, ...tsFilters };
   // Drill-down from the HR dashboard tiles: only the employees in that category (daily view).
   const drill = ATTENDANCE_DRILL.find((c) => c.key === sp.status);
 
@@ -288,8 +292,16 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
 
   // Summary → a person: their timesheet for the month.
   const sheetEmp = sp.sheet ? employees.find((e) => e.id === sp.sheet) : null;
-  const sheetMonth = startOfMonth(month), sheetTo = isSameMonth(month, now) ? now : endOfMonth(month);
-  const sheetDays = sheetEmp ? (view === "people" && att.has(sheetEmp.id) ? att.get(sheetEmp.id) : (await loadAttendance([sheetEmp.id], sheetMonth, sheetTo)).get(sheetEmp.id)) ?? [] : [];
+  // The timesheet's own From / To (up to 3 months) replace the month when set.
+  const ymdOk = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? startOfDay(parse(v, "yyyy-MM-dd", now)) : null);
+  const customFrom = ymdOk(tsFilters.tf), customTo = ymdOk(tsFilters.tt);
+  const custom = !!(customFrom || customTo);
+  let sheetMonth = customFrom ?? startOfMonth(month);
+  let sheetTo = customTo ? (isSameDay(customTo, now) || customTo > now ? now : endOfDay(customTo)) : isSameMonth(month, now) ? now : endOfMonth(month);
+  if (sheetTo < sheetMonth) [sheetMonth, sheetTo] = [startOfDay(sheetTo), endOfDay(sheetMonth)];
+  if (+sheetTo - +sheetMonth > 93 * 86_400_000) sheetTo = endOfDay(addDays(sheetMonth, 92));
+  const sheetDays = sheetEmp ? (!custom && view === "people" && att.has(sheetEmp.id) ? att.get(sheetEmp.id) : (await loadAttendance([sheetEmp.id], sheetMonth, sheetTo)).get(sheetEmp.id)) ?? [] : [];
+  const sheetLabel = custom ? `${format(sheetMonth, "d MMM")} – ${format(sheetTo, "d MMM yyyy")}` : format(sheetMonth, "MMMM yyyy");
 
   // Previous / next person: the people in the list on screen, in the same order.
   const navIds = sheetEmp ? (view === "day" && drill ? employees.filter((e) => { const d = (att.get(e.id) ?? [])[0]; return d && drill.test(d); }) : employees).map((e) => e.id) : [];
@@ -310,15 +322,20 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       {body}
 
       {sheetEmp && !editEmp && (
-        <TimesheetDrawer emp={sheetEmp} days={sheetDays as DayResult[]} monthLabel={format(sheetMonth, "MMMM yyyy")} closeHref={hrefWith("/hr/attendance", keep, { sheet: undefined })}
-          hrefFor={(q) => hrefWith("/hr/attendance", { ...keep, sheet: sheetEmp.id }, q)} canEdit={canEdit} day={sp.day} nav={sheetNav} />
+        <TimesheetDrawer emp={sheetEmp} days={sheetDays as DayResult[]} monthLabel={sheetLabel} closeHref={hrefWith("/hr/attendance", keep, { sheet: undefined, ...Object.fromEntries(tsKeys.map((k) => [k, undefined])) })}
+          hrefFor={(q) => hrefWith("/hr/attendance", { ...keep, sheet: sheetEmp.id }, q)} canEdit={canEdit} day={sp.day} nav={sheetNav}
+          filters={tsFilters} range={{ from: format(sheetMonth, "yyyy-MM-dd"), to: format(sheetTo, "yyyy-MM-dd") }}
+          formKeep={{ view: sp.view, date: sp.date, month: sp.month, branch: sp.branch, status: sp.status, sheet: sheetEmp.id }} />
       )}
       {editEmp && (
         <Drawer title={`${editEmp.fullName} · ${format(date, "EEE d MMM")}`} closeHref={closeHref} width="max-w-md">
+          {sp.sheet === editEmp.id && (
+            <Link href={closeHref} scroll={false} className="mb-4 inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm text-muted hover:bg-canvas hover:text-ink"><ChevronLeft className="size-4" /> Back to {editEmp.fullName.split(" ")[0]}&apos;s timesheet</Link>
+          )}
           <div className="mb-5 grid grid-cols-3 gap-2 rounded-xl bg-canvas/70 p-3 text-center">
             <div><p className="text-[11px] uppercase tracking-wide text-muted">Status</p><div className="mt-1">{editDay ? <StatusPill name={DAY_STATUSES[editDay.status].label} colorName={DAY_STATUSES[editDay.status].color} /> : "—"}</div>{editDay?.overridden && <p className="mt-0.5 text-[10px] text-muted">set by HR</p>}</div>
             <div><p className="text-[11px] uppercase tracking-wide text-muted">Check-in</p><p className="mt-1 text-lg font-semibold tabular-nums">{editDay?.checkIn ? format(editDay.checkIn, "h:mm a") : "—"}</p></div>
-            <div><p className="text-[11px] uppercase tracking-wide text-muted">Check-out</p><p className="mt-1 text-lg font-semibold tabular-nums">{editDay?.checkOut ? format(editDay.checkOut, "h:mm a") : "—"}</p></div>
+            <div><p className="text-[11px] uppercase tracking-wide text-muted">Check-out</p><p className="mt-1 text-lg font-semibold tabular-nums">{editDay?.checkOut ? format(editDay.checkOut, "h:mm a") : "—"}</p>{editDay?.checkOut && !isSameDay(editDay.checkOut, date) && <p className="text-[10px] text-muted">next day</p>}</div>
           </div>
           <div className="mb-5">
             <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted">Punches</p>
@@ -328,6 +345,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           </div>
           <AttendanceEditForm action={saveDayOverride} employeeId={editEmp.id} date={format(date, "yyyy-MM-dd")}
             checkIn={editDay?.checkIn ? format(editDay.checkIn, "HH:mm") : ""} checkOut={editDay?.checkOut ? format(editDay.checkOut, "HH:mm") : ""}
+            checkInDate={editDay?.checkIn ? format(editDay.checkIn, "yyyy-MM-dd") : undefined} checkOutDate={editDay?.checkOut ? format(editDay.checkOut, "yyyy-MM-dd") : undefined}
             status={editDay?.overridden ? editDay.status : "auto"} note={editDay?.note ?? ""}
             statuses={(["present", "half", "absent", "leave", "holiday", "weekend"] as const).map((s) => [s, DAY_STATUSES[s].label])} />
         </Drawer>

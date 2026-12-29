@@ -28,6 +28,25 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-29c",
+    date: "2026-12-29",
+    title: "Timesheet: filters, next person, and check-outs after midnight",
+    items: [
+      {
+        id: "ts-filters", who: "HR and managers who see attendance", show: m("hr.attendance"),
+        title: "Advanced filters on the timesheet", href: "/hr/attendance?view=people",
+        body: "Open anyone's timesheet and use Advanced filters: attendance status, where the punch came from (machine, web, added by HR), edited by HR or not, check-in and check-out between two times (22:00 – 03:00 works for late nights) and your own From – To dates, up to 3 months. Quick buttons for Came in late, No check-out, Absent, Short hours and Edited by HR.",
+        check: ["Attendance → Summary → open a timesheet", "Click Advanced filters → Came in late: only those days show", "Use ‹ › at the top: the next person opens with the same filters"],
+      },
+      {
+        id: "ts-next-day", who: "HR who edit attendance", show: m("hr.attendance", "edit"),
+        title: "Set a check-out on the next day", href: "/hr/attendance?view=people",
+        body: "When you edit a day, each time now has its date: the shift date or the next day. A check-out at 1 AM on the next day still counts for the shift date, and the timesheet shows it as \"next day\". If the check-out is earlier than the check-in, AMS offers to put it on the next day. A Back button takes you straight back to that person's timesheet.",
+        check: ["Open a timesheet → Edit a day → Check-out → type 01:00 → pick the next day → Save", "The timesheet shows 01:00 AM next day and the hours worked for the shift date"],
+      },
+    ],
+  },
+  {
     id: "2026-12-29b",
     date: "2026-12-29",
     title: "One CRM report for everything about leads",
