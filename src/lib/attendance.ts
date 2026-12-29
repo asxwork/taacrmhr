@@ -19,6 +19,8 @@ const OVERTIME_AFTER_MIN = 30;
 /** A check-out up to this long after the shift's end still belongs to that day, even past midnight (ResourceInn's
  *  punch window: a 3–9 pm shift checked out at 12:27 am is the day before's check-out, not a new day). */
 const AFTER_END_MIN = 300;
+/** Punches before this hour, after a day with daytime punches, belong to that day's shift. */
+const EARLY_HOURS_END = 6;
 /** A punch with the machine's In/Out button when known. */
 export type PunchLike = Date | { at: Date; kind?: string | null };
 
@@ -150,7 +152,7 @@ export async function loadAttendance(employeeIds: string[], from: Date, to: Date
   const endExcl = addDays(startOfDay(to), 1);
   const [emps, punches, leaves, holidays, overrides, defShift, roster, shifts, policy, breaks] = await Promise.all([
     db.employee.findMany({ where: { id: { in: employeeIds } }, select: { id: true, branchId: true, joiningDate: true, leftAt: true, shift: true, attendanceExempt: true } }),
-    db.attendancePunch.findMany({ where: { employeeId: { in: employeeIds }, at: { gte: start, lt: addDays(endExcl, 1) } }, select: { employeeId: true, at: true, kind: true } }),
+    db.attendancePunch.findMany({ where: { employeeId: { in: employeeIds }, at: { gte: addDays(start, -1), lt: addDays(endExcl, 1) } }, select: { employeeId: true, at: true, kind: true } }),
     db.leaveRequest.findMany({ where: { employeeId: { in: employeeIds }, status: "approved", from: { lt: endExcl }, to: { gte: start } }, include: { type: { select: { name: true } } } }),
     db.holiday.findMany({ where: { date: { gte: start, lt: endExcl } } }),
     db.attendanceDay.findMany({ where: { employeeId: { in: employeeIds }, date: { gte: start, lt: endExcl } } }),
@@ -187,14 +189,23 @@ export async function loadAttendance(employeeIds: string[], from: Date, to: Date
   // within AFTER_END_MIN of a day shift's end that falls past midnight (3–9 pm shift, out at 12:27 am).
   const usualShift = new Map(emps.map((e) => [e.id, e.shift ?? defShift]));
   const punchesBy = new Map<string, { at: Date; kind: string | null }[]>();
+  // Days someone punched in the daytime (6 am or later): a punch in the small hours after one of those days is the
+  // check-out of that shift (28 Dec shift, out at 12:44 am on 29 Dec = 28 Dec), whatever the shift or button.
+  const dayPunched = new Set(punches.filter((p) => p.at.getHours() >= EARLY_HOURS_END).map((p) => ek(p.employeeId, p.at)));
   for (const p of punches) {
     const prev = addDays(startOfDay(p.at), -1);
     const s = shiftOn(p.employeeId, usualShift.get(p.employeeId) ?? null, prev);
     const minutes = p.at.getHours() * 60 + p.at.getMinutes();
-    const toPrev = !!s && (isOvernight(s) ? minutes < (toMin(s.end) + toMin(s.start)) / 2 : p.kind !== "in" && minutes <= toMin(s.end) + AFTER_END_MIN - 1440);
+    const own = shiftOn(p.employeeId, usualShift.get(p.employeeId) ?? null, p.at);
+    // Not if today's own shift starts in the small hours (an early shift's check-in is today's).
+    const ownStartsEarly = !!own && own.mode !== "flexible" && !isOvernight(own) && toMin(own.start) - 120 <= minutes;
+    const smallHours = p.at.getHours() < EARLY_HOURS_END && !ownStartsEarly && dayPunched.has(ek(p.employeeId, prev));
+    const toPrev = smallHours || (!!s && (isOvernight(s) ? minutes < (toMin(s.end) + toMin(s.start)) / 2 : p.kind !== "in" && minutes <= toMin(s.end) + AFTER_END_MIN - 1440));
     const k = ek(p.employeeId, toPrev ? prev : p.at);
     const list = punchesBy.get(k);
-    if (list) list.push({ at: p.at, kind: p.kind }); else punchesBy.set(k, [{ at: p.at, kind: p.kind }]);
+    // Pressed "In" by mistake at the end of a shift: it's still that shift's check-out.
+    const kind = toPrev && p.kind === "in" ? "out" : p.kind;
+    if (list) list.push({ at: p.at, kind }); else punchesBy.set(k, [{ at: p.at, kind }]);
   }
   const now = new Date();
   // Break minutes per employee per day (a break still open counts up to now).

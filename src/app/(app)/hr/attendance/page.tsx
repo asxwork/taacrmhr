@@ -283,7 +283,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   // Edit drawer for one employee/day
   const editEmp = sp.edit && canEdit ? employees.find((e) => e.id === sp.edit) : null;
   const editDay = editEmp ? (await loadAttendance([editEmp.id], date, date)).get(editEmp.id)?.[0] : null;
-  const punches = editEmp ? await db.attendancePunch.findMany({ where: { employeeId: editEmp.id, at: { gte: date, lt: addDays(date, 1) } }, orderBy: { at: "asc" } }) : [];
+  const punches = editEmp ? await db.attendancePunch.findMany({ where: { employeeId: editEmp.id, at: { gte: date, lt: new Date(+addDays(date, 1) + 6 * 3_600_000) } }, orderBy: { at: "asc" } }) : [];
   const closeHref = hrefWith("/hr/attendance", keep, {});
 
   // Summary → a person: their timesheet for the month.
