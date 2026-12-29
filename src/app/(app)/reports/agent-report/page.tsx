@@ -67,7 +67,7 @@ export default async function AgentReportPage({ searchParams }: { searchParams: 
     db.activity.groupBy({ by: ["type"], where: { OR: [{ ownerId: id }, { createdById: id }], type: { not: "system" }, doneAt: { gte: from, lte: to } }, _count: true }),
     db.deal.findMany({ where: { ownerId: id, closedAt: { gte: from, lte: to }, stage: { kind: "won" } }, select: { id: true, title: true, value: true, commissionAmount: true, agentSharePct: true, closedAt: true } }),
     db.deal.aggregate({ where: { ownerId: id, stage: { kind: "open" } }, _count: true, _sum: { value: true } }),
-    db.lead.findMany({ where: { ownerId: id, createdAt: { gte: from, lte: to } }, select: { createdAt: true, source: { select: { name: true } } } }),
+    db.lead.findMany({ where: { ownerId: id, createdAt: { gte: from, lte: to }, NOT: { reshuffledAt: { gte: from, lte: to } } }, select: { createdAt: true, location: true, campaign: true, sourceInfo: true, projectName: true, project: { select: { name: true } }, status: { select: { kind: true, systemKey: true, name: true } }, source: { select: { name: true } } } }),
     db.leadStatus.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, color: true } }),
     db.lead.groupBy({ by: ["statusId"], where: { ownerId: id }, _count: true }),
     db.leadEvent.findMany({ where: { kind: "stage", byId: id, at: { gte: from, lte: to } }, select: { toId: true } }),
@@ -75,6 +75,8 @@ export default async function AgentReportPage({ searchParams }: { searchParams: 
     followUpLists({ ownerId: id }, from, 25),
     fieldAccess(user),
   ]);
+  const { shuffledReport } = await import("@/lib/shuffled-report");
+  const shuf = await shuffledReport({ ownerId: id }, from, to);
   const ranked = all.filter((r) => sales.has(r.id) || r.id === id).map((r) => ({ ...r, score: agentScore(r) })).sort((a, b) => b.score - a.score);
   const rank = ranked.findIndex((r) => r.id === id) + 1;
   const row = ranked.find((r) => r.id === id) ?? { open: 0, newLeads: 0, contactedNew: 0, avgFirstResponseH: null, neverContacted: 0, calls: 0, callsWithNotes: 0, callDays: 0, followUpsDue: 0, onTime: 0, late: 0, overdueNow: 0, noNextStep: 0, stale: 0, closedNoContact: 0, converted: 0, score: 0 };
@@ -95,6 +97,21 @@ export default async function AgentReportPage({ searchParams }: { searchParams: 
     return { label: bucket === "month" ? format(d, "MMMM yyyy") : bucket === "week" ? `Week of ${format(d, "d MMM")}` : format(d, "EEE d MMM"), short: bucket === "month" ? format(d, "MMM") : bucket === "week" ? format(d, "d MMM") : format(d, days.length > 14 ? "d" : "EEE d"), value: perKey.get(k) ?? 0 };
   });
   const sources = [...newLeads.reduce((m, l) => m.set(l.source?.name ?? "No source", (m.get(l.source?.name ?? "No source") ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
+  // Area / ad / project: how many of their new leads, and how they're doing now (still new, working, converted, closed).
+  const groupBy = (key: (l: (typeof newLeads)[number]) => string | null | undefined) => {
+    const m = new Map<string, { n: number; fresh: number; working: number; won: number; closed: number }>();
+    for (const l of newLeads) {
+      const k = key(l)?.trim() || "Not given";
+      const g = m.get(k) ?? { n: 0, fresh: 0, working: 0, won: 0, closed: 0 };
+      g.n++;
+      if (l.status.kind === "converted") g.won++; else if (l.status.kind === "junk") g.closed++; else if (l.status.systemKey === "new" || /^new request$/i.test(l.status.name)) g.fresh++; else g.working++;
+      m.set(k, g);
+    }
+    return [...m.entries()].sort((a, b) => (a[0] === "Not given" ? 1 : b[0] === "Not given" ? -1 : b[1].n - a[1].n));
+  };
+  const byArea = groupBy((l) => l.location);
+  const byAd = groupBy((l) => l.campaign || l.sourceInfo);
+  const byProject = groupBy((l) => l.project?.name ?? l.projectName);
   const movedTo = moves.reduce((m, e) => m.set(e.toId ?? "", (m.get(e.toId ?? "") ?? 0) + 1), new Map<string, number>());
   const stageRows = stages.map((s) => ({ ...s, now: nowBy.find((r) => r.statusId === s.id)?._count ?? 0, moved: movedTo.get(s.id) ?? 0 })).filter((s) => s.now || s.moved);
   const maxNow = Math.max(1, ...stageRows.map((r) => r.now));
@@ -105,9 +122,12 @@ export default async function AgentReportPage({ searchParams }: { searchParams: 
     `*AGENT REPORT – ${agent?.name} (${periodLabel})*`,
     `Score = *${row.score}/100*${ranked.length > 1 ? ` · rank ${rank} of ${ranked.length}` : ""}`,
     `New leads = *${row.newLeads}* · contacted ${row.contactedNew} (${contactRate}%)`,
+    ...(shuf.total ? [`Shuffled leads = *${shuf.total}* · contacted ${shuf.contacted} · untouched ${shuf.untouched}`] : []),
     `First response = ${hours(row.avgFirstResponseH)}`,
     `Calls logged = *${row.calls}* · dialer ${calling.calls} · reached ${calling.reached} (${calling.reachPct}%) · talk ${calling.talkMin} min`,
     `Site visits = ${visits} · Meetings = ${meetings}`,
+    ...(byArea.some(([k]) => k !== "Not given") ? [`Top areas = ${byArea.filter(([k]) => k !== "Not given").slice(0, 4).map(([k, g]) => `${k} ${g.n}`).join(" · ")}`] : []),
+    ...(byAd.some(([k]) => k !== "Not given") ? [`Top ads = ${byAd.filter(([k]) => k !== "Not given").slice(0, 3).map(([k, g]) => `${k} ${g.n}`).join(" · ")}`] : []),
     `Converted = *${row.converted}* · Deals won = ${deals.length}${dealValue ? ` (${money(dealValue)})` : ""}`,
     `Follow-ups on time = ${onTimeRate === null ? "—" : `${onTimeRate}%`} · Overdue now = ${row.overdueNow}`,
     `Open leads = ${row.open} · Never contacted = ${row.neverContacted} · No next step = ${row.noNextStep}`,
@@ -117,8 +137,10 @@ export default async function AgentReportPage({ searchParams }: { searchParams: 
     ["New leads", row.newLeads, `${row.contactedNew} contacted · ${contactRate}%`, row.newLeads && contactRate < 70 ? "bad" : null],
     ["First response", hours(row.avgFirstResponseH), "average, new leads", (row.avgFirstResponseH ?? 0) > 24 ? "bad" : row.avgFirstResponseH !== null && row.avgFirstResponseH <= 1 ? "good" : null],
     ["Calls logged", row.calls, `${pct(row.callsWithNotes, row.calls)}% with notes · ${calling.calls} dialer calls`, row.open && !row.calls ? "bad" : null],
-    ["Site visits", visits, `${meetings} meetings`, null],
+    ["Shuffled leads", shuf.total, shuf.total ? `${shuf.contacted} contacted · ${shuf.untouched} untouched · ${shuf.converted} won` : "none given in this period", shuf.untouched > shuf.contacted ? "bad" : null],
+    ["Site visits & meetings", `${visits} · ${meetings}`, "site visits · meetings", null],
     ["Converted", row.converted, `${deals.length} deals won${dealValue ? ` · ${money(dealValue)}` : ""}`, row.converted ? "good" : null],
+    ["Open leads", row.open, `${row.neverContacted} never contacted · ${row.noNextStep} no next step`, row.neverContacted ? "bad" : null],
     ["Follow-ups on time", onTimeRate === null ? "—" : `${onTimeRate}%`, `${row.onTime} of ${row.followUpsDue} due · ${row.overdueNow} overdue now`, onTimeRate !== null && onTimeRate < 70 ? "bad" : null],
   ];
 
@@ -143,7 +165,7 @@ export default async function AgentReportPage({ searchParams }: { searchParams: 
             <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/15"><div className={cn("h-full rounded-full", row.score >= 80 ? "bg-emerald-400" : row.score >= 60 ? "bg-amber-300" : "bg-red-400")} style={{ width: `${row.score}%` }} /></div>
             <p className="mt-2 text-xs text-white/60">Team average {team.score} · contact rate {contactRate}% vs team {team.contact}%</p>
           </div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {kpis.map(([l, v, sub, tone]) => (
               <Card key={l} className={cn("p-4", tone === "bad" && "border-red-200")}>
                 <p className="text-xs text-muted">{l}</p>
@@ -190,6 +212,33 @@ export default async function AgentReportPage({ searchParams }: { searchParams: 
             <Card className="p-5"><h2 className="mb-3 text-sm font-semibold">What they logged</h2><BarList rows={actTypes.filter((a) => TYPE_LABEL[a.type]).sort((a, b) => b._count - a._count).map((a) => ({ name: TYPE_LABEL[a.type]!, value: a._count, display: String(a._count) }))} empty="Nothing logged in this period." /></Card>
           </div>
         </div>
+
+        {newLeads.length > 0 && (
+          <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
+            {([["Leads by area", byArea, "area"], ["Leads by ad / campaign", byAd, "ad"], ["Leads by project", byProject, "project"]] as const).map(([title, rows]) => (
+              <Card key={title} className="overflow-hidden">
+                <div className="border-b border-line px-5 py-3"><h2 className="text-sm font-semibold">{title}</h2><p className="text-xs text-muted">New leads in this period and where they are now</p></div>
+                <div className="max-h-80 overflow-y-auto">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0 bg-canvas text-left text-[11px] uppercase tracking-wide text-muted"><tr><th className="px-4 py-1.5 font-medium">Name</th><th className="px-2 py-1.5 text-right font-medium">Leads</th><th className="px-2 py-1.5 text-right font-medium" title="Still in New Request">New</th><th className="px-2 py-1.5 text-right font-medium">Working</th><th className="px-2 py-1.5 text-right font-medium">Won</th><th className="px-4 py-1.5 text-right font-medium">Closed</th></tr></thead>
+                    <tbody className="divide-y divide-line">
+                      {rows.slice(0, 40).map(([name, g]) => (
+                        <tr key={name} className={cn(name === "Not given" && "text-muted")}>
+                          <td className="max-w-[12rem] truncate px-4 py-1.5" title={name}>{name}</td>
+                          <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{g.n}</td>
+                          <td className={cn("px-2 py-1.5 text-right tabular-nums", g.fresh && "text-red-600")}>{g.fresh || "·"}</td>
+                          <td className="px-2 py-1.5 text-right tabular-nums">{g.working || "·"}</td>
+                          <td className={cn("px-2 py-1.5 text-right tabular-nums", g.won && "font-semibold text-emerald-700")}>{g.won || "·"}</td>
+                          <td className="px-4 py-1.5 text-right tabular-nums text-muted">{g.closed || "·"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
 
         {(deals.length > 0 || openDeals._count > 0) && (
           <Card className="mb-6 overflow-hidden">

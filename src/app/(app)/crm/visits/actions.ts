@@ -1,5 +1,7 @@
 "use server";
 
+import { siteVisitSource } from "@/lib/site-visit-source";
+
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requirePermission, scopeMatcher, scopeWhere } from "@/lib/permissions";
@@ -57,20 +59,31 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
     const named = full.length === 1 ? full[0] : first.length === 1 ? first[0] : null;
     if (named) { onBehalfOfId = named.id; note = ` Linked to ${named.name} (named in the remarks) — they've been told.`; }
     const key = clientPhone ? phoneKey(clientPhone) : null;
-    const match = key ? await db.lead.findFirst({ where: { phoneKey: key }, select: { id: true, name: true, ownerId: true, owner: { select: { name: true } } }, orderBy: { createdAt: "desc" } }) : null;
+    const isBroker = fd.get("isBroker") === "on";
+    // Already a lead with this number (main or another of its numbers)? No new lead: the visit goes on it and the lead
+    // is brought up to date (Site visit source if it had none, broker tick, latest activity).
+    const match = key ? await db.lead.findFirst({ where: { OR: [{ phoneKey: key }, { phones: { contains: key.slice(-10) } }] }, select: { id: true, name: true, ownerId: true, sourceId: true, location: true, owner: { select: { name: true } } }, orderBy: { createdAt: "desc" } }) : null;
     if (match) {
       leadId = match.id;
       if (match.ownerId && match.ownerId !== user.id) onBehalfOfId = match.ownerId;
-      note += ` This number is already a lead (${match.name}${match.owner && match.ownerId !== user.id ? `, ${match.owner.name}'s` : ""}) — the visit is on that lead.`;
+      const sameAgent = match.ownerId === (onBehalfOfId ?? user.id);
+      await db.lead.update({ where: { id: match.id }, data: {
+        lastActivityAt: new Date(),
+        ...(!match.sourceId && { sourceId: await siteVisitSource() }),
+        ...(!match.location && place && { location: place }),
+        ...(isBroker && { isBroker: true }),
+      } });
+      const { logSystem } = await import("@/lib/crm");
+      await logSystem({ leadId: match.id }, `Site visit logged by ${user.name}${place ? ` at ${place}` : ""}${isBroker ? " · marked as broker" : ""}`, user.id);
+      note += ` This number is already a lead (${match.name}${match.owner && !sameAgent ? `, ${match.owner.name}'s` : ""}): the visit is on that lead and it was updated, no new lead made.`;
     } else if (key) {
       const owner = onBehalfOfId ?? user.id;
       const status = await db.leadStatus.findFirst({ where: { kind: "open", active: true }, orderBy: { sortOrder: "asc" }, select: { id: true } });
-      const source = await db.leadSource.findFirst({ where: { active: true, name: { contains: "visit" } }, select: { id: true } });
       const { nextNumber } = await import("@/lib/sequence");
       const { ownerBranch, logSystem } = await import("@/lib/crm");
       const lead = await db.lead.create({ data: {
-        name: clientName, phone: clientPhone!, phoneKey: key, phones: JSON.stringify([{ type: "Mobile", value: clientPhone }]),
-        location: place || null, sourceId: source?.id ?? null, sourceInfo: "Site visit", ownerId: owner, branchId: await ownerBranch(owner),
+        name: clientName, phone: clientPhone!, phoneKey: key, phones: JSON.stringify([{ type: "Mobile", value: clientPhone }]), isBroker,
+        location: place || null, sourceId: await siteVisitSource(), sourceInfo: "Site visit", ownerId: owner, branchId: await ownerBranch(owner),
         statusId: status!.id, number: await nextNumber("lead"), createdById: user.id,
       } });
       await logSystem({ leadId: lead.id }, `Lead created from a site visit by ${user.name}`, user.id);
@@ -110,12 +123,11 @@ export async function logVisit(_: FormState, fd: FormData): Promise<FormState> {
       // A new number: the client becomes a lead (owned by whose client it is), with this visit on it.
       const owner = onBehalfOfId ?? user.id;
       const status = await db.leadStatus.findFirst({ where: { kind: "open", active: true }, orderBy: { sortOrder: "asc" }, select: { id: true } });
-      const source = await db.leadSource.findFirst({ where: { active: true, name: { contains: "visit" } }, select: { id: true } });
       const { nextNumber } = await import("@/lib/sequence");
       const { ownerBranch, logSystem } = await import("@/lib/crm");
       const lead = await db.lead.create({ data: {
         name: clientName, phone: clientPhone, phoneKey: key, phones: JSON.stringify([{ type: "Mobile", value: clientPhone }]), email: clientEmail, notes: clientNote,
-        location: place || null, sourceId: source?.id ?? null, sourceInfo: "Site visit", ownerId: owner, branchId: await ownerBranch(owner),
+        location: place || null, sourceId: await siteVisitSource(), sourceInfo: "Site visit", ownerId: owner, branchId: await ownerBranch(owner),
         statusId: status!.id, number: await nextNumber("lead"), createdById: user.id,
       } });
       await logSystem({ leadId: lead.id }, `Lead created from a site visit by ${user.name}`, user.id);
@@ -246,3 +258,4 @@ export async function answerVisitCompanion(fd: FormData) {
   if (c.activity.ownerId && c.activity.ownerId !== user.id) await notify(c.activity.ownerId, `${user.name} ${yes ? "confirmed they're going" : "isn't going"} on your site visit`, { body: c.activity.subject, link: "/crm/visits" }).catch(() => {});
   revalidatePath("/crm/visits");
 }
+

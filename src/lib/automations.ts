@@ -52,6 +52,7 @@ export function describe(c: AutomationConfig, names: { stage?: string; users?: s
  * Steps that delete activities need a Super Admin (only they may delete activities).
  */
 export async function runAutomation(user: SessionUser, automationId: string, leadIds: string[], userIds?: string[]) {
+  if (!user.isSuperAdmin) return { error: "Only a Super Admin can run automations." };
   const auto = await db.automation.findUnique({ where: { id: automationId } });
   if (!auto || !auto.active) return { error: "Automation not found or switched off." };
   const c = parseConfig(auto.config);

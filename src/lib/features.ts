@@ -56,6 +56,8 @@ export const FEATURES = [
   { key: "crm-dayend", label: "My day: end-of-day summary", group: "CRM", app: "crm", paths: [], about: "Each agent's day (calls, leads worked, visits, deals) sent to their manager in the evening" },
   { key: "crm-myday", label: "My day", group: "CRM", app: "crm", paths: ["/crm/my-day"], about: "Each agent's list for today" },
   { key: "crm-followups", label: "Follow-ups", group: "CRM", app: "crm", paths: ["/crm/follow-ups"], about: "Follow-ups due and overdue" },
+  { key: "report-shuffled", label: "Shuffled leads report", group: "CRM", app: "crm", paths: ["/reports/shuffled"], about: "Old leads re-given by a reshuffle, counted apart from new leads: who got them, contacted or not, what happened next" },
+  { key: "crm-meetings", label: "Meetings", group: "CRM", app: "crm", paths: ["/crm/meetings"], about: "Agents add their client meetings (planned or held); managers see their team's; held meetings count in the agent report" },
   { key: "crm-tasks", label: "Tasks & calendar", group: "CRM", app: "crm", paths: ["/crm/tasks"], about: "Tasks and the calendar" },
   { key: "crm-focus", label: "Focus", group: "CRM", app: "crm", paths: ["/crm/focus"], about: "One lead at a time, best first" },
   { key: "crm-dealimport", label: "Import deals from Excel", group: "CRM", app: "crm", paths: ["/crm/deals/import"], about: "Bring closed deals in from a spreadsheet with their commission form" },

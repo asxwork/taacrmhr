@@ -39,7 +39,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     usersInScope(user, "crm.leads", "view"),
     assignableUsers(user, "crm.leads"),
     db.savedFilter.findMany({ where: { module: "crm.leads", OR: [{ userId: user.id }, { shared: true }] }, orderBy: [{ folder: "asc" }, { name: "asc" }] }),
-    db.automation.findMany({ where: { active: true, entity: "lead" }, orderBy: { name: "asc" } }),
+    // Reshuffle / bulk automations: Super Admin only (owner, Dec 2026).
+    user.isSuperAdmin ? db.automation.findMany({ where: { active: true, entity: "lead" }, orderBy: { name: "asc" } }) : Promise.resolve([]),
     loadLeadList(user, filters, view, page, Number(sp.size) || undefined),
     db.branch.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.setting.findMany({ where: { key: { in: [`leadcols:user:${user.id}`, "leadcols:default"] } } }),

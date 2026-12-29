@@ -28,6 +28,48 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-29",
+    date: "2026-12-29",
+    title: "Meetings, shuffled leads report, agent report by area and ad, smarter search",
+    items: [
+      {
+        id: "crm-meetings", who: "Sales agents and managers", title: "Meetings: add your client meetings",
+        body: "Leads → Meetings: press New meeting, give it a title, the time, the place and the lead's phone or lead number. Coming-up meetings show on top; press Held (with the outcome) after it happens. Managers pick “Everyone I manage” to see the team's meetings and a count per agent. Held meetings count in the agent report.",
+        href: "/crm/meetings?new=1", show: m("crm.activities"), feature: "crm-meetings",
+        check: ["Leads → Meetings → New meeting: add one for today with a lead's phone → it shows under Coming up and on the lead's page.", "Press Held with an outcome → it moves to Held.", "Pick Everyone I manage → the count per agent shows."],
+      },
+      {
+        id: "shuffled-report", who: "Managers and Super Admin", title: "Shuffled leads counted apart, with their own report",
+        body: "Leads given to a new agent by a reshuffle now have their own Shuffled column in the Daily leads report, so they no longer mix with the day's new leads. Reports → Shuffled leads shows, for any days: who got them, who had them before, how many were contacted (and how fast), moved stage, converted, or are still untouched.",
+        href: "/reports/shuffled", show: m("reports.crm"), feature: "report-shuffled",
+        check: ["Reports → Daily leads report: the Shuffled column and card.", "Reports → Shuffled leads → 7 days: the table by agent; click an agent, then Untouched."],
+      },
+      {
+        id: "agent-report-areas", who: "Managers and Super Admin", title: "Agent report: leads by area, ad and project, and shuffled leads",
+        body: "Reports → Agent report now shows how many of the agent's new leads came from each area, each ad or campaign and each project, and where they are now (still new, working, won, closed). It also shows their shuffled leads and open leads never contacted.",
+        href: "/reports/agent-report", show: m("reports.crm"),
+        check: ["Reports → Agent report → pick an agent → This month: the three tables under the stages."],
+      },
+      {
+        id: "site-visit-leads", who: "Everyone who logs site visits", title: "Site visits: no duplicate leads, Site visit source and a Broker tick",
+        body: "When you log a site visit with a number that's already a lead, AMS puts the visit on that lead and updates it instead of making a new one. New leads from a visit get the Site visit source on their own. Tick Broker / dealer when the client is a broker.",
+        href: "/crm/visits?log=1", show: m("crm.visits"),
+        check: ["Log a visit with an existing lead's number → the message says it's on that lead; no new lead in the list.", "Log one with a new number and Broker ticked → the new lead has source Site visit and the Broker tag."],
+      },
+      {
+        id: "search-2", who: "Everyone", title: "Search (Ctrl E): Call and WhatsApp from the results, tabs and recent searches",
+        body: "The search box now finds leads by their other numbers, campaign and typed project too, and shows the stage, agent and a Broker or Shuffled tag. Call or WhatsApp a lead straight from the result. Tabs (All, Leads, Deals, Pages…) narrow the results, “See all” opens every matching lead in the list, Projects show up too, and your recent searches and opened records wait for you when you open it.",
+        href: "/crm/leads", 
+        check: ["Press Ctrl E and type part of a lead's phone → the lead shows with Call and WhatsApp buttons.", "Type a common name → tabs appear; press Tab to switch.", "Close and open again → Recent shows what you opened."],
+      },
+      {
+        id: "reshuffle-sa", who: "Super Admin", title: "Reshuffle button only for the Super Admin",
+        body: "The Reshuffle (bulk automation) button on the leads list is now only shown to, and only runs for, the Super Admin.",
+        show: sa,
+      },
+    ],
+  },
+  {
     id: "2026-12-22",
     date: "2026-12-22",
     title: "Agents can add projects, new Site visits page, Areas fixed",

@@ -57,7 +57,8 @@ export function VisitForm({ colleagues, projects }: { leads?: Opt[]; colleagues:
           <label className="block"><span className="mb-1 block text-xs font-medium text-ink/80">Phone <span className="font-normal text-muted">(optional)</span></span>
             <input name="clientPhone" inputMode="tel" autoComplete="off" className="input" placeholder="0300 1234567" /></label>
         </div>
-        <p className="mt-2 text-xs text-muted">If the number is already a lead, the visit goes on that lead.</p>
+        <label className="mt-2 inline-flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm"><input type="checkbox" name="isBroker" className="size-4 accent-navy-900" /> Broker / dealer <span className="text-xs text-muted">(not a direct buyer)</span></label>
+        <p className="mt-2 text-xs text-muted">If the number is already a lead, the visit goes on that lead and updates it. No duplicate lead is made.</p>
       </div>
 
       <div className={section}>

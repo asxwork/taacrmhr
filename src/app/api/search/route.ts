@@ -6,13 +6,13 @@ import { unitWhere } from "@/lib/inventory";
 import { employeeWhere } from "@/lib/hr";
 import { fieldAccess } from "@/lib/field-rules";
 import { maskPhone } from "@/lib/field-defs";
-import { fmtPKR, phoneKey, PROPERTY_TYPES } from "@/lib/crm-shared";
+import { fmtPKR, fmtPhone, phoneKey, PROPERTY_TYPES, telHref } from "@/lib/crm-shared";
 import { TUTORIALS } from "@/lib/tutorials";
 
 // Global search (Ctrl+E). Every group applies the same scope as its list page, so nobody finds what they can't open.
 // "Smart" parts: lead numbers (#123), phone numbers in any format, several words in any order, and property
 // questions like "3 bed apartment dha under 2 crore" that turn into an inventory search.
-type Hit = { title: string; sub?: string; href: string };
+type Hit = { title: string; sub?: string; href: string; badges?: string[]; tel?: string; wa?: string };
 const TAKE = 6;
 
 const TYPE_WORDS: Record<string, string> = { flat: "Apartment", flats: "Apartment", apartment: "Apartment", apartments: "Apartment", house: "House", houses: "House", villa: "House", plot: "Plot", plots: "Plot", shop: "Shop", shops: "Shop", office: "Office", offices: "Office", farmhouse: "Farmhouse", building: "Building" };
@@ -53,6 +53,8 @@ export async function GET(req: Request) {
   const pm = fields["lead.phone"];
   // Phone matching follows the field rules: someone who can't see lead numbers can't search by them either.
   const phoneOr = (allowed: boolean) => (allowed && digits.length >= 4 ? [{ phone: { contains: digits } }, ...(key ? [{ phoneKey: { contains: key.slice(-9) } }] : [])] : []);
+  // Other numbers saved on a lead (second mobile, office…) count too.
+  const leadPhoneOr = (allowed: boolean): Prisma.LeadWhereInput[] => [...phoneOr(allowed), ...(allowed && digits.length >= 7 ? [{ phones: { contains: digits.slice(-9) } }] : [])];
 
   const groups: { label: string; items: Hit[] }[] = [];
   const add = (label: string, items: Hit[]) => items.length && groups.push({ label, items });
@@ -65,15 +67,15 @@ export async function GET(req: Request) {
   const intent = units ? propertyIntent(q) : null;
 
   // Every word must appear somewhere (name, email, area, project, source details) — order doesn't matter.
-  const leadWords: Prisma.LeadWhereInput[] = words.map((w) => ({ OR: [{ name: { contains: w } }, { email: { contains: w } }, { location: { contains: w } }, { project: { name: { contains: w } } }, { sourceInfo: { contains: w } }] }));
-  const leadMatch: Prisma.LeadWhereInput = { OR: [{ AND: leadWords }, ...phoneOr(pm !== "hidden"), ...(leadNo ? [{ number: leadNo }] : [])] };
+  const leadWords: Prisma.LeadWhereInput[] = words.map((w) => ({ OR: [{ name: { contains: w } }, { email: { contains: w } }, { location: { contains: w } }, { project: { name: { contains: w } } }, { sourceInfo: { contains: w } }, { campaign: { contains: w } }, { projectName: { contains: w } }] }));
+  const leadMatch: Prisma.LeadWhereInput = { OR: [{ AND: leadWords }, ...leadPhoneOr(pm !== "hidden"), ...(leadNo ? [{ number: leadNo }] : [])] };
   const unitText: Prisma.UnitWhereInput[] = (intent ? intent.rest.split(" ").filter(Boolean) : words).map((w) => ({ OR: [{ unitNo: { contains: w } }, { address: { contains: w } }, { project: { name: { contains: w } } }, { block: { name: { contains: w } } }] }));
   const unitFilter: Prisma.UnitWhereInput = intent
     ? { AND: [...unitText, { status: "available" }, intent.type ? { type: intent.type } : {}, intent.beds ? { bedrooms: intent.beds } : {}, intent.purpose ? { purpose: intent.purpose } : {}, intent.min || intent.max ? { price: { ...(intent.min ? { gte: intent.min } : {}), ...(intent.max ? { lte: intent.max } : {}) } } : {}] }
     : { AND: unitText };
 
   const [leads, contacts, deals, unitRows, people] = await Promise.all([
-    leadScope ? db.lead.findMany({ where: { AND: [leadScope as Prisma.LeadWhereInput, leadMatch] }, include: { status: true }, orderBy: { updatedAt: "desc" }, take: TAKE }) : [],
+    leadScope ? db.lead.findMany({ where: { AND: [leadScope as Prisma.LeadWhereInput, leadMatch] }, include: { status: true, owner: { select: { name: true } }, project: { select: { name: true } } }, orderBy: { updatedAt: "desc" }, take: TAKE }) : [],
     contactScope ? db.contact.findMany({ where: { AND: [contactScope as Prisma.ContactWhereInput, { OR: [{ AND: words.map((w) => ({ OR: [{ name: { contains: w } }, { email: { contains: w } }] })) }, ...phoneOr(pm !== "hidden")] }] }, orderBy: { updatedAt: "desc" }, take: TAKE }) : [],
     dealScope ? db.deal.findMany({ where: { AND: [dealScope as Prisma.DealWhereInput, { AND: words.map((w) => ({ OR: [{ title: { contains: w } }, { contact: { name: { contains: w } } }, { lead: { name: { contains: w } } }] })) }] }, include: { stage: true, contact: true }, orderBy: { updatedAt: "desc" }, take: TAKE }) : [],
     units ? db.unit.findMany({ where: { AND: [units, unitFilter] }, include: { project: true }, orderBy: intent ? { price: "asc" } : { updatedAt: "desc" }, take: TAKE }) : [],
@@ -81,7 +83,18 @@ export async function GET(req: Request) {
   ]);
 
   const shownPhone = (p: string | null) => (!p || pm === "hidden" ? null : pm === "mask" ? maskPhone(p) : p);
-  add("Leads", leads.map((l) => ({ title: `${l.name}${l.number ? ` #${l.number}` : ""}`, sub: [l.status.name, shownPhone(l.phone)].filter(Boolean).join(" · "), href: `/crm/leads/${l.id}` })));
+  // Leads: stage, agent, project / area, phone, with Call and WhatsApp right in the result (when the number may be seen).
+  const leadTotal = leadScope && leads.length >= TAKE ? await db.lead.count({ where: { AND: [leadScope as Prisma.LeadWhereInput, leadMatch] } }) : leads.length;
+  add("Leads", [
+    ...leads.map((l) => ({
+      title: `${l.name}${l.number ? ` #${l.number}` : ""}`,
+      sub: [l.owner?.name, l.project?.name ?? l.projectName ?? l.location, shownPhone(l.phone)].filter(Boolean).join(" · "),
+      href: `/crm/leads/${l.id}`,
+      badges: [l.status.name, ...(l.isBroker ? ["Broker"] : []), ...(l.reshuffledAt ? ["Shuffled"] : [])],
+      ...((pm === "full" || pm === "readonly") && l.phone ? { tel: telHref(l.phone), wa: `https://wa.me/${fmtPhone(l.phone).replace(/\D/g, "")}` } : {}),
+    })),
+    ...(leadTotal > leads.length ? [{ title: `See all ${leadTotal} matching leads →`, sub: "Open them in the leads list", href: `/crm/leads?q=${encodeURIComponent(q)}` }] : []),
+  ]);
   add("Deals", deals.map((d) => ({ title: d.title, sub: [d.stage.name, d.contact?.name].filter(Boolean).join(" · "), href: `/crm/deals/${d.id}` })));
   add("Contacts", contacts.map((c) => ({ title: c.name, sub: shownPhone(c.phone) ?? c.email ?? undefined, href: `/crm/contacts/${c.id}` })));
   if (intent) {
@@ -97,6 +110,9 @@ export async function GET(req: Request) {
   const invScope = can(user, "invoices") ? await scopeWhere(user, "invoices") : null;
   const invoices = invScope ? await db.invoice.findMany({ where: { AND: [invScope as Prisma.InvoiceWhereInput, { AND: words.map((w) => ({ OR: [{ number: { contains: w } }, { clientName: { contains: w } }] })) }] }, orderBy: { issueDate: "desc" }, take: TAKE }) : [];
   add("Invoices", invoices.map((i) => ({ title: `${i.number} · ${i.clientName}`, sub: `${fmtPKR(i.total)} · ${i.status}`, href: `/invoices/${i.id}` })));
+  // Inventory projects by name, code, developer or area.
+  const projects = can(user, "inventory.projects") ? await db.project.findMany({ where: { active: true, AND: words.map((w) => ({ OR: [{ name: { contains: w } }, { code: { contains: w } }, { developer: { contains: w } }, { location: { contains: w } }] })) }, select: { id: true, name: true, developer: true, location: true, status: true }, take: 4 }) : [];
+  add("Projects", projects.map((p) => ({ title: p.name, sub: [p.developer, p.location, p.status].filter(Boolean).join(" · "), href: `/inventory/projects/${p.id}` })));
   add("Employees", people.map((e) => ({ title: e.fullName, sub: [e.code, e.designation?.name].filter(Boolean).join(" · "), href: `/hr/employees/${e.id}` })));
   // How-to answers from Tutorials (only topics this person can use).
   const lower = words.map((w) => w.toLowerCase());

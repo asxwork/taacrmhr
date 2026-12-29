@@ -2,15 +2,22 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Building2, Contact, CornerDownLeft, Handshake, LayoutGrid, Loader2, Search, Target, Users } from "lucide-react";
+import { ArrowLeft, Building2, Clock, Contact, CornerDownLeft, FileText, Handshake, Landmark, LayoutGrid, Loader2, MessageCircle, Phone, Search, Target, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "./nav-icons";
 
-type Hit = { title: string; sub?: string; href: string; icon?: string; path?: string[] };
+type Hit = { title: string; sub?: string; href: string; icon?: string; path?: string[]; badges?: string[]; tel?: string; wa?: string };
+const RECENT_KEY = "ams.search.recent";
+type Recent = { q?: string; title?: string; sub?: string; href?: string; at: number };
+const readRecent = (): Recent[] => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as Recent[]; } catch { return []; } };
+const pushRecent = (r: Recent) => {
+  const list = readRecent().filter((x) => (r.href ? x.href !== r.href : x.q !== r.q));
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify([r, ...list].slice(0, 12))); } catch { /* private mode */ }
+};
 type Group = { label: string; items: Hit[] };
 
 const GROUP_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
-  Pages: LayoutGrid, Leads: Target, Deals: Handshake, Contacts: Contact, Inventory: Building2, Employees: Users,
+  Pages: LayoutGrid, Leads: Target, Deals: Handshake, Contacts: Contact, Inventory: Building2, "Matching units": Building2, Projects: Landmark, Employees: Users, Invoices: FileText,
 };
 
 /** Opens the palette from anywhere (sidebar button, phone top bar). */
@@ -24,6 +31,8 @@ export function CommandPalette({ pages }: { pages: { href: string; label: string
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(false);
   const [active, setActive] = useState(0);
+  const [tab, setTab] = useState("All");
+  const [recent, setRecent] = useState<Recent[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
@@ -57,6 +66,8 @@ export function CommandPalette({ pages }: { pages: { href: string; label: string
     setQ("");
     setGroups([]);
     setActive(0);
+    setTab("All");
+    setRecent(readRecent());
     input.current?.focus();
     const scrollY = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -97,13 +108,18 @@ export function CommandPalette({ pages }: { pages: { href: string; label: string
     }).filter((x): x is { p: (typeof pages)[number]; score: number } => !!x).sort((a, b) => a.score - b.score || a.p.label.length - b.p.label.length).slice(0, 8);
     return [...(scored.length ? [{ label: "Pages", items: scored.map(({ p }) => ({ title: p.label, href: p.href, icon: p.icon, path: p.path })) }] : []), ...groups];
   }, [q, pages, groups]);
+  // Tabs: All, or one kind of result (Leads, Deals, Pages…) with its count.
+  const tabs = useMemo(() => all.length > 1 ? ["All", ...all.map((g) => g.label)] : [], [all]);
+  const shown = useMemo(() => (tab === "All" || !all.some((g) => g.label === tab) ? all : all.filter((g) => g.label === tab)), [all, tab]);
   const apps = useMemo(() => pages.filter((p) => p.path?.[0] === "App"), [pages]);
-  const flat = all.flatMap((g) => g.items);
+  const flat = shown.flatMap((g) => g.items);
   const current = Math.min(active, Math.max(flat.length - 1, 0));
 
   /** newTab: Shift + Enter (or Ctrl/Cmd + click) opens the result in a new browser tab. */
   function go(hit: Hit | undefined, newTab = false) {
     if (!hit) return;
+    if (q.trim().length >= 2) pushRecent({ q: q.trim(), at: Date.now() });
+    if (!hit.href.includes("?q=") && !hit.title.startsWith("See all")) pushRecent({ title: hit.title, sub: hit.sub ?? hit.path?.join(" › "), href: hit.href, at: Date.now() });
     close();
     if (newTab) window.open(hit.href, "_blank", "noopener");
     else router.push(hit.href);
@@ -119,6 +135,7 @@ export function CommandPalette({ pages }: { pages: { href: string; label: string
     else if (e.key === "ArrowDown" && flat.length) { e.preventDefault(); move((current + 1) % flat.length); }
     else if (e.key === "ArrowUp" && flat.length) { e.preventDefault(); move((current - 1 + flat.length) % flat.length); }
     else if (e.key === "Enter") { e.preventDefault(); go(flat[current], e.shiftKey || e.ctrlKey || e.metaKey); }
+    else if (e.key === "Tab" && tabs.length) { e.preventDefault(); const n = tabs.indexOf(tab); setTab(tabs[(n + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length]!); setActive(0); }
   }
 
   if (state === "closed") return null;
@@ -157,6 +174,18 @@ export function CommandPalette({ pages }: { pages: { href: string; label: string
           <kbd className="hidden rounded-md border border-line bg-canvas px-1.5 py-0.5 font-sans text-[10px] text-muted sm:block">Esc</kbd>
         </div>
 
+        {tabs.length > 0 && (
+          <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {tabs.map((t) => {
+              const n = t === "All" ? all.reduce((s, g) => s + g.items.length, 0) : all.find((g) => g.label === t)?.items.length ?? 0;
+              return (
+                <button key={t} onClick={() => { setTab(t); setActive(0); input.current?.focus(); }} className={cn("shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors", tab === t ? "bg-navy-900 text-white" : "bg-canvas text-muted hover:text-ink")}>
+                  {t} <span className={cn("tabular-nums", tab === t ? "text-white/70" : "text-muted/70")}>{n}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div
           ref={list}
           id="search-results"
@@ -164,7 +193,7 @@ export function CommandPalette({ pages }: { pages: { href: string; label: string
           className="flex-1 overflow-y-auto overscroll-contain p-2"
           onPointerMove={(e) => { pointer.current = { x: e.clientX, y: e.clientY }; }}
         >
-          {all.map((g) => {
+          {shown.map((g) => {
             const GroupIcon = GROUP_ICON[g.label] ?? LayoutGrid;
             return (
               <div key={g.label} className="palette-group pb-1">
@@ -193,7 +222,9 @@ export function CommandPalette({ pages }: { pages: { href: string; label: string
                         <Icon className="size-4" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium"><Mark text={hit.title} q={q} /></span>
+                        <span className="flex min-w-0 items-center gap-1.5"><span className="truncate text-sm font-medium"><Mark text={hit.title} q={q} /></span>
+                          {hit.badges?.map((b) => <span key={b} className={cn("shrink-0 rounded px-1.5 py-px text-[10px] font-semibold", b === "Broker" ? "bg-violet-100 text-violet-800" : b === "Shuffled" ? "bg-amber-100 text-amber-800" : "bg-canvas text-ink/70 ring-1 ring-inset ring-line")}>{b}</span>)}
+                        </span>
                         {hit.path?.length ? (
                           <span className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-xs text-muted">
                             {hit.path[0] === "App" ? <span className="rounded bg-navy-900/[0.07] px-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink/70">App</span>
@@ -201,6 +232,12 @@ export function CommandPalette({ pages }: { pages: { href: string; label: string
                           </span>
                         ) : hit.sub ? <span className="block truncate text-xs text-muted">{hit.sub}</span> : null}
                       </span>
+                      {(hit.tel || hit.wa) && (
+                        <span className="flex shrink-0 gap-1">
+                          {hit.tel && <a href={hit.tel} onClick={(e) => e.stopPropagation()} title="Call" aria-label="Call" className="flex size-8 items-center justify-center rounded-md border border-line bg-surface text-navy-900 hover:bg-canvas"><Phone className="size-3.5" /></a>}
+                          {hit.wa && <a href={hit.wa} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title="WhatsApp" aria-label="WhatsApp" className="flex size-8 items-center justify-center rounded-md border border-line bg-surface text-[#1a9e4b] hover:bg-canvas"><MessageCircle className="size-3.5" /></a>}
+                        </span>
+                      )}
                       <CornerDownLeft className={cn("size-4 shrink-0 text-muted transition-opacity", on ? "opacity-100" : "opacity-0")} />
                     </button>
                   );
@@ -214,6 +251,21 @@ export function CommandPalette({ pages }: { pages: { href: string; label: string
           {!q.trim() && (
             // Empty box: your apps as quick tiles.
             <div className="p-1">
+              {recent.length > 0 && (
+                <div className="mb-3">
+                  <p className="flex items-center px-1.5 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted">Recent
+                    <button onClick={() => { localStorage.removeItem(RECENT_KEY); setRecent([]); }} className="ml-auto rounded px-1.5 py-0.5 text-[11px] font-normal normal-case tracking-normal hover:bg-canvas hover:text-ink">Clear</button></p>
+                  <div className="mb-1 flex flex-wrap gap-1.5 px-1.5">
+                    {recent.filter((r) => r.q).slice(0, 6).map((r) => <button key={`q${r.q}`} onClick={() => { setQ(r.q!); input.current?.focus(); }} className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1 text-xs hover:bg-canvas"><Search className="size-3 text-muted" />{r.q}</button>)}
+                  </div>
+                  {recent.filter((r) => r.href).slice(0, 5).map((r) => (
+                    <button key={r.href} onClick={() => go({ title: r.title ?? "", href: r.href!, sub: r.sub })} className="flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left hover:bg-canvas">
+                      <Clock className="size-4 shrink-0 text-muted" /><span className="min-w-0 flex-1"><span className="block truncate text-sm">{r.title}</span>{r.sub && <span className="block truncate text-xs text-muted">{r.sub}</span>}</span>
+                      <X className="size-3.5 text-muted/60 hover:text-ink" onClick={(e) => { e.stopPropagation(); const next = readRecent().filter((x) => x.href !== r.href); localStorage.setItem(RECENT_KEY, JSON.stringify(next)); setRecent(next); }} />
+                    </button>
+                  ))}
+                </div>
+              )}
               <p className="px-1.5 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted">Go to</p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {apps.map((a) => {
@@ -225,7 +277,14 @@ export function CommandPalette({ pages }: { pages: { href: string; label: string
                   );
                 })}
               </div>
-              <p className="px-1.5 pb-1 pt-4 text-xs text-muted">Type to find any page, or a lead, deal, contact, unit or employee by name, phone or number.</p>
+              <div className="px-1.5 pb-1 pt-4 text-xs text-muted">
+                <p className="mb-1.5">Type to find any page, or a lead, deal, contact, project, unit, invoice or employee.</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {[["#1520", "lead number"], ["0300 1234567", "any phone, any format"], ["ali dha", "words in any order"], ["3 bed dha under 2 crore", "units"]].map(([ex, what]) => (
+                    <button key={ex} onClick={() => { setQ(ex!); input.current?.focus(); }} className="rounded-md bg-canvas px-2 py-1 hover:text-ink"><b className="font-medium text-ink/80">{ex}</b> · {what}</button>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
           {q.trim().length === 1 && <p className="px-3 pb-2 pt-3 text-xs text-muted">Keep typing to search records too…</p>}
@@ -235,6 +294,7 @@ export function CommandPalette({ pages }: { pages: { href: string; label: string
           <span><kbd className="font-sans">↑</kbd> <kbd className="font-sans">↓</kbd> to move</span>
           <span><kbd className="font-sans">↵</kbd> to open</span>
           <span><kbd className="font-sans">Shift</kbd> + <kbd className="font-sans">↵</kbd> new tab</span>
+          {tabs.length > 0 && <span><kbd className="font-sans">Tab</kbd> next group</span>}
           <span className="ml-auto">Ctrl E to toggle</span>
         </div>
       </div>

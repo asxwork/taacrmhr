@@ -25,7 +25,7 @@ export async function agentPerformance(from: Date, to: Date, branchId?: string) 
   const now = new Date();
   const leadWhere: Prisma.LeadWhereInput = { ownerId: { not: null }, ...(branchId && { branchId }) };
   const [leads, firstContacts, planned, followUps, calls, users, overdue] = await Promise.all([
-    db.lead.findMany({ where: leadWhere, select: { id: true, ownerId: true, createdAt: true, lastActivityAt: true, convertedAt: true, updatedAt: true, status: { select: { kind: true } } } }),
+    db.lead.findMany({ where: leadWhere, select: { id: true, ownerId: true, createdAt: true, reshuffledAt: true, lastActivityAt: true, convertedAt: true, updatedAt: true, status: { select: { kind: true } } } }),
     db.activity.groupBy({ by: ["leadId"], where: { leadId: { not: null }, type: { in: CONTACT_TYPES }, doneAt: { not: null } }, _min: { doneAt: true } }),
     db.activity.groupBy({ by: ["leadId"], where: { leadId: { not: null }, doneAt: null, dueAt: { not: null } }, _count: true }),
     db.activity.findMany({ where: { leadId: { not: null }, dueAt: { gte: from, lte: to }, ownerId: { not: null } }, select: { ownerId: true, dueAt: true, doneAt: true } }),
@@ -42,7 +42,8 @@ export async function agentPerformance(from: Date, to: Date, branchId?: string) 
   const rows: AgentRow[] = users.map((u) => {
     const mine = leads.filter((l) => l.ownerId === u.id);
     const open = mine.filter((l) => l.status.kind === "open");
-    const fresh = mine.filter((l) => l.createdAt >= from && l.createdAt <= to);
+    // New leads = came in during the period and weren't handed to this agent by a reshuffle in it (those count as shuffled).
+    const fresh = mine.filter((l) => l.createdAt >= from && l.createdAt <= to && !(l.reshuffledAt && l.reshuffledAt >= from && l.reshuffledAt <= to));
     const responses = fresh.map((l) => first.get(l.id)).map((t, i) => (t ? (+t - +fresh[i]!.createdAt) / 36e5 : null)).filter((h): h is number => h !== null && h >= 0);
     const myFollowUps = followUps.filter((f) => f.ownerId === u.id);
     const myCalls = calls.filter((c) => c.ownerId === u.id);

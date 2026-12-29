@@ -80,20 +80,20 @@ export default async function DailyLeadsPage({ searchParams }: { searchParams: P
               ["Contacted", r.contacted, "text-emerald-700", `${rate}% of leads`],
               ["Still New Request", r.stillNew, r.stillNew ? "text-red-600" : "text-muted", r.stillNew ? "not attended yet" : "all attended"],
               ["Agents with leads", agentsWithLeads, "text-sky-700", agentsWithLeads ? `${Math.round((r.total / agentsWithLeads) * 10) / 10} each` : "—"],
-              ["Reassigned", r.reassigned.length, "text-violet-700", "moved to another agent"],
+              ["Shuffled leads", r.shuffled.total, "text-amber-700", r.shuffled.total ? `${r.shuffled.contacted} contacted · counted apart` : "none that day"],
             ] as const).map(([l, v, tone, sub]) => (
               <Card key={l} className="flex flex-col justify-between p-4"><p className="text-xs text-muted">{l}</p><p className={cn("mt-2 text-3xl font-semibold tabular-nums", tone)}>{v}</p><p className="text-xs text-muted">{sub}</p></Card>
             ))}
           </div>
         </div>
 
-        {r.total === 0 ? <Card><EmptyState title="No leads that day" description="Pick another day above." /></Card> : (
+        {r.total === 0 && r.shuffled.total === 0 ? <Card><EmptyState title="No leads that day" description="Pick another day above." /></Card> : (
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
             <div className="space-y-6">
               <Card className="overflow-hidden">
                 <div className="flex items-center justify-between border-b border-line px-4 py-3"><h2 className="font-semibold">Assignments</h2><span className="text-xs text-muted" data-snap-hide>Click an agent to see their leads</span></div>
                 <table className="w-full text-sm">
-                  <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr><th className="px-4 py-2">Agent</th><th className="px-3 py-2 text-right">Assigned</th><th className="px-3 py-2 text-right">Contacted</th><th className="px-3 py-2 text-right">Still new</th><th className="w-44 px-4 py-2">Attended</th></tr></thead>
+                  <thead className="bg-canvas/60 text-left text-xs uppercase tracking-wide text-muted"><tr><th className="px-4 py-2">Agent</th><th className="px-3 py-2 text-right">Assigned</th><th className="px-3 py-2 text-right">Contacted</th><th className="px-3 py-2 text-right">Still new</th><th className="px-3 py-2 text-right" title="Old leads given to them by a reshuffle that day · how many they've contacted">Shuffled</th><th className="w-44 px-4 py-2">Attended</th></tr></thead>
                   <tbody className="divide-y divide-line">
                     {r.agents.map((a) => {
                       const p = pct(a.contacted, a.assigned);
@@ -112,12 +112,13 @@ export default async function DailyLeadsPage({ searchParams }: { searchParams: P
                           <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{a.assigned}</td>
                           <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700">{a.contacted}</td>
                           <td className="px-3 py-2.5 text-right tabular-nums">{a.stillNew ? <span className="rounded-full bg-red-50 px-2 py-0.5 font-semibold text-red-700">{a.stillNew}</span> : <span className="text-muted">0</span>}</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums">{a.shuffled ? <Link href={`/reports/shuffled?from=${date}&to=${date}${a.id !== "none" ? `&agent=${a.id}` : ""}`} className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-800 hover:underline">{a.shuffled}<span className="font-normal text-amber-700"> · {a.shuffledContacted}✓</span></Link> : <span className="text-muted">0</span>}</td>
                           <td className="px-4 py-2.5"><div className="flex items-center gap-2"><div className="h-2 flex-1 overflow-hidden rounded-full bg-canvas"><div className={cn("h-full rounded-full", p >= 80 ? "bg-emerald-500" : p >= 50 ? "bg-amber-400" : "bg-red-500")} style={{ width: `${p}%` }} /></div><span className="w-9 text-right text-xs tabular-nums text-muted">{p}%</span></div></td>
                         </tr>
                       );
                     })}
                   </tbody>
-                  <tfoot className="border-t border-line bg-canvas/40 text-sm font-semibold"><tr><td className="px-4 py-2">Total</td><td className="px-3 py-2 text-right tabular-nums">{r.total}</td><td className="px-3 py-2 text-right tabular-nums text-emerald-700">{r.contacted}</td><td className="px-3 py-2 text-right tabular-nums text-red-600">{r.stillNew}</td><td className="px-4 py-2 text-xs text-muted">{rate}% attended</td></tr></tfoot>
+                  <tfoot className="border-t border-line bg-canvas/40 text-sm font-semibold"><tr><td className="px-4 py-2">Total</td><td className="px-3 py-2 text-right tabular-nums">{r.total}</td><td className="px-3 py-2 text-right tabular-nums text-emerald-700">{r.contacted}</td><td className="px-3 py-2 text-right tabular-nums text-red-600">{r.stillNew}</td><td className="px-3 py-2 text-right tabular-nums text-amber-800">{r.shuffled.total}</td><td className="px-4 py-2 text-xs text-muted">{rate}% attended</td></tr></tfoot>
                 </table>
               </Card>
               {r.stillNew > 0 && (
