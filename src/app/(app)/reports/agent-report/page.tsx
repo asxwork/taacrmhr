@@ -67,7 +67,7 @@ export default async function AgentReportPage({ searchParams }: { searchParams: 
     db.activity.groupBy({ by: ["type"], where: { OR: [{ ownerId: id }, { createdById: id }], type: { not: "system" }, doneAt: { gte: from, lte: to } }, _count: true }),
     db.deal.findMany({ where: { ownerId: id, closedAt: { gte: from, lte: to }, stage: { kind: "won" } }, select: { id: true, title: true, value: true, commissionAmount: true, agentSharePct: true, closedAt: true } }),
     db.deal.aggregate({ where: { ownerId: id, stage: { kind: "open" } }, _count: true, _sum: { value: true } }),
-    db.lead.findMany({ where: { ownerId: id, createdAt: { gte: from, lte: to }, NOT: { reshuffledAt: { gte: from, lte: to } } }, select: { createdAt: true, location: true, campaign: true, sourceInfo: true, projectName: true, project: { select: { name: true } }, status: { select: { kind: true, systemKey: true, name: true } }, source: { select: { name: true } } } }),
+    db.lead.findMany({ where: { ownerId: id, createdAt: { gte: from, lte: to }, OR: [{ reshuffledAt: null }, { reshuffledAt: { lt: from } }, { reshuffledAt: { gt: to } }] }, select: { createdAt: true, location: true, campaign: true, sourceInfo: true, projectName: true, project: { select: { name: true } }, status: { select: { kind: true, systemKey: true, name: true } }, source: { select: { name: true } } } }),
     db.leadStatus.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, color: true } }),
     db.lead.groupBy({ by: ["statusId"], where: { ownerId: id }, _count: true }),
     db.leadEvent.findMany({ where: { kind: "stage", byId: id, at: { gte: from, lte: to } }, select: { toId: true } }),

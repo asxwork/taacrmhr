@@ -20,7 +20,7 @@ export type AppSwitch = (typeof APP_SWITCHES)[number]["app"];
 
 export const FEATURES = [
   // Master switches: switched off, the app leaves the app list and everyone's menus; its data is kept.
-  { key: "app-crm", label: "CRM app", group: "CRM", app: "crm", paths: ["/dashboard", "/crm", "/calls", "/inventory", "/reports/crm", "/reports/agents", "/reports/targets", "/reports/lost", "/reports/activity", "/settings/crm", "/settings/bitrix-import", "/settings/bitrix-sync"], about: "" },
+  { key: "app-crm", label: "CRM app", group: "CRM", app: "crm", paths: ["/dashboard", "/crm", "/calls", "/inventory", "/reports/agents", "/reports/targets", "/reports/lost", "/reports/activity", "/settings/crm", "/settings/bitrix-import", "/settings/bitrix-sync"], about: "" },
   { key: "app-hr", label: "HR app", group: "HR", app: "hr", paths: ["/hr", "/reports/hr", "/settings/hr", "/approvals"], about: "" },
   { key: "app-finance", label: "Finance app", group: "Finance", app: "finance", paths: ["/finance"], about: "" },
   { key: "app-marketing", label: "Marketing app", group: "Marketing", app: "marketing", paths: ["/marketing"], about: "" },
@@ -56,6 +56,7 @@ export const FEATURES = [
   { key: "crm-dayend", label: "My day: end-of-day summary", group: "CRM", app: "crm", paths: [], about: "Each agent's day (calls, leads worked, visits, deals) sent to their manager in the evening" },
   { key: "crm-myday", label: "My day", group: "CRM", app: "crm", paths: ["/crm/my-day"], about: "Each agent's list for today" },
   { key: "crm-followups", label: "Follow-ups", group: "CRM", app: "crm", paths: ["/crm/follow-ups"], about: "Follow-ups due and overdue" },
+  { key: "report-crm", label: "CRM report", group: "CRM", app: "crm", paths: ["/reports/crm", "/api/export/crm-report"], about: "Everything about leads for a period in one place: top numbers vs the period before, funnel, needs action, sources / ads / areas / projects, agents, per day, lost reasons" },
   { key: "report-shuffled", label: "Shuffled leads report", group: "CRM", app: "crm", paths: ["/reports/shuffled"], about: "Old leads re-given by a reshuffle, counted apart from new leads: who got them, contacted or not, what happened next" },
   { key: "crm-meetings", label: "Meetings", group: "CRM", app: "crm", paths: ["/crm/meetings"], about: "Agents add their client meetings (planned or held); managers see their team's; held meetings count in the agent report" },
   { key: "crm-tasks", label: "Tasks & calendar", group: "CRM", app: "crm", paths: ["/crm/tasks"], about: "Tasks and the calendar" },

@@ -121,6 +121,7 @@ export const APPS: AppDef[] = [
         label: "Reports", icon: "chart",
         items: [
           sub("CRM", [
+            { href: "/reports/crm", label: "CRM report", icon: "pie", module: "reports.crm" },
             { href: "/reports/daily", label: "Daily leads report", icon: "calendar", module: "reports.crm" },
             { href: "/reports/shuffled", label: "Shuffled leads", icon: "refresh", module: "reports.crm" },
             { href: "/reports/weekly", label: "Weekly & monthly", icon: "trending", module: "reports.crm" },
@@ -441,13 +442,13 @@ export const APPS: AppDef[] = [
       { items: [{ href: "/boss", label: "Boss dashboard", icon: "crown", boss: true }] },
       // The CRM reports and the Finance dashboard open inside the Boss app too (same pages as in CRM / Finance).
       { label: "CRM reports", items: [
+        { href: "/reports/crm", label: "CRM report", icon: "pie", module: "reports.crm" },
         { href: "/reports/daily", label: "Daily leads report", icon: "chart", module: "reports.crm" },
         { href: "/reports/shuffled", label: "Shuffled leads", icon: "refresh", module: "reports.crm" },
         { href: "/reports/weekly", label: "Weekly & monthly", icon: "trending", module: "reports.crm" },
         { href: "/reports/visits", label: "Site visits report", icon: "map", module: "reports.crm" },
         { href: "/reports/agents", label: "Agent performance", icon: "users", module: "reports.crm" },
         { href: "/reports/agent-report", label: "Agent report", icon: "user", module: "reports.crm" },
-        { href: "/reports/crm", label: "CRM report", icon: "pie", module: "reports.crm" },
         { href: "/reports/targets", label: "Targets", icon: "target", module: "crm.targets" },
         { href: "/crm/deals/report", label: "Deals report", icon: "handshake", module: "crm.deals" },
         { href: "/marketing/campaigns", label: "Marketing campaigns", icon: "megaphone", module: "marketing" },

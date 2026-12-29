@@ -12,6 +12,7 @@ import { summarize } from "@/lib/attendance";
 import { color } from "@/lib/crm-shared";
 import { cn } from "@/lib/utils";
 import { DrawerPortal } from "@/components/drawer-portal";
+import { TimesheetNav } from "@/components/hr/timesheet-nav";
 import { PersonAvatar } from "@/components/person-avatar";
 import { ActionForm } from "@/components/action-form";
 import { calculateAttendance } from "@/app/(app)/hr/attendance/actions";
@@ -26,11 +27,13 @@ function Pill({ tone, children }: { tone: string; children: React.ReactNode }) {
 
 const TONE_TEXT = { slate: "text-ink", green: "text-emerald-600", amber: "text-amber-600", sky: "text-sky-600", red: "text-red-600", blue: "text-blue-600", violet: "text-violet-600" } as const;
 
-export async function TimesheetDrawer({ emp, days, monthLabel, closeHref, hrefFor, canEdit, day }: {
+export async function TimesheetDrawer({ emp, days, monthLabel, closeHref, hrefFor, canEdit, day, nav }: {
   emp: Emp; days: DayResult[]; monthLabel: string; closeHref: string;
   /** Links inside the panel: a day's "view", keeping the month and person. */
   hrefFor: (q: Record<string, string | undefined>) => string;
   canEdit: boolean; day?: string;
+  /** Previous / next person in the list the timesheet was opened from. */
+  nav?: { pos: number; total: number; prevHref: string | null; nextHref: string | null };
 }) {
   const sh = emp.shift ?? { name: "Default", start: "09:00", end: "18:00" };
   const shiftMin = expectedShiftMin(sh as Parameters<typeof expectedShiftMin>[0]);
@@ -62,6 +65,7 @@ export async function TimesheetDrawer({ emp, days, monthLabel, closeHref, hrefFo
                 <span>{monthLabel}</span>
               </p>
             </div>
+            {nav && nav.total > 1 && <TimesheetNav {...nav} />}
             <div className="flex items-center gap-3 pr-8">
               <div className="relative size-16">
                 <svg viewBox="0 0 36 36" className={cn("size-16 -rotate-90", ring)}><circle cx="18" cy="18" r="15.5" fill="none" className="stroke-white/15" strokeWidth="3" /><circle cx="18" cy="18" r="15.5" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray={`${score} 100`} pathLength={100} strokeLinecap="round" /></svg>

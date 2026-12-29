@@ -291,6 +291,12 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const sheetMonth = startOfMonth(month), sheetTo = isSameMonth(month, now) ? now : endOfMonth(month);
   const sheetDays = sheetEmp ? (view === "people" && att.has(sheetEmp.id) ? att.get(sheetEmp.id) : (await loadAttendance([sheetEmp.id], sheetMonth, sheetTo)).get(sheetEmp.id)) ?? [] : [];
 
+  // Previous / next person: the people in the list on screen, in the same order.
+  const navIds = sheetEmp ? (view === "day" && drill ? employees.filter((e) => { const d = (att.get(e.id) ?? [])[0]; return d && drill.test(d); }) : employees).map((e) => e.id) : [];
+  const navAt = sheetEmp ? navIds.indexOf(sheetEmp.id) : -1;
+  const sheetHref = (id?: string) => (id ? hrefWith("/hr/attendance", { ...keep, day: undefined }, { sheet: id }) : null);
+  const sheetNav = navAt >= 0 ? { pos: navAt + 1, total: navIds.length, prevHref: sheetHref(navIds[navAt - 1]), nextHref: sheetHref(navIds[navAt + 1]) } : undefined;
+
   const importData = sp.import && isAdmin ? await db.employee.findMany({ where: { status: { not: "left" } }, select: { id: true, fullName: true, code: true, deviceUserId: true }, orderBy: { fullName: "asc" } }) : null;
 
   return (
@@ -305,7 +311,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
 
       {sheetEmp && !editEmp && (
         <TimesheetDrawer emp={sheetEmp} days={sheetDays as DayResult[]} monthLabel={format(sheetMonth, "MMMM yyyy")} closeHref={hrefWith("/hr/attendance", keep, { sheet: undefined })}
-          hrefFor={(q) => hrefWith("/hr/attendance", { ...keep, sheet: sheetEmp.id }, q)} canEdit={canEdit} day={sp.day} />
+          hrefFor={(q) => hrefWith("/hr/attendance", { ...keep, sheet: sheetEmp.id }, q)} canEdit={canEdit} day={sp.day} nav={sheetNav} />
       )}
       {editEmp && (
         <Drawer title={`${editEmp.fullName} · ${format(date, "EEE d MMM")}`} closeHref={closeHref} width="max-w-md">

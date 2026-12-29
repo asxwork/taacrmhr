@@ -28,6 +28,19 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-29b",
+    date: "2026-12-29",
+    title: "One CRM report for everything about leads",
+    items: [
+      {
+        id: "crm-report", feature: "report-crm", who: "Everyone who can see CRM reports", show: m("reports.crm"),
+        title: "New CRM report", href: "/reports/crm",
+        body: "Reports → CRM → CRM report shows a whole period on one page: new leads, contacted, shuffled, site visits, meetings and deals against the period before; the funnel; what needs action now; where leads come from by source, ad, area or project; every agent side by side; leads per day and why leads were lost. Pick Today, Week, Month, Quarter, Year or your own dates and filter by agent, source, project or area. Every number opens the leads behind it, and you can copy it as a picture, send it on WhatsApp or download it as Excel. The other CRM reports are still there, linked at the bottom.",
+        check: ["Open Reports → CRM → CRM report", "Switch between Today, Week and Month: the numbers and the ▲▼ against the period before change", "Click Ad / campaign in Where leads come from; on Month you see ad spend if Meta is connected", "Click a number in Needs action now: the list opens", "Click Excel: the file has Summary, each breakdown, Agents, Per day and Lost reasons"],
+      },
+    ],
+  },
+  {
     id: "2026-12-29",
     date: "2026-12-29",
     title: "Meetings, shuffled leads report, agent report by area and ad, smarter search",
