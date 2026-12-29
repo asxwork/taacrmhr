@@ -274,6 +274,14 @@ export function ProfileView({ p, options, canEdit, canSalary, showSalary, action
         })} />
       <SectionTitle>Attendance Policies <span className="font-normal text-muted">(Flexible Policy Planner)</span></SectionTitle>
       {emp.attendanceExempt && <p className="mx-3 my-2 rounded-md bg-sky-50 px-3 py-2 text-xs text-sky-800">Attendance exempt: never marked absent, late or short.</p>}
+      {(emp.overtimeRule || emp.overtimeCapMin != null || emp.graceMin != null || !emp.lateDeduct || !emp.absentDeduct) && (
+        <p className="mx-3 my-2 rounded-md bg-gold-100/60 px-3 py-2 text-xs text-gold-700">
+          Own rules: {[emp.overtimeRule === "always" ? "overtime always counted" : emp.overtimeRule === "never" ? "no overtime" : null,
+            emp.overtimeCapMin != null ? `overtime max ${hm(emp.overtimeCapMin)} a day` : null, emp.graceMin != null ? `${emp.graceMin} min grace` : null,
+            !emp.lateDeduct ? "lates don't cut salary" : null, !emp.absentDeduct ? "absent / short days don't cut salary" : null].filter(Boolean).join(" · ")}.{" "}
+          <Link href="/hr/attendance/rules" className="underline">Change</Link>
+        </p>
+      )}
       <PolicyBlock title="Absent Policy Details" rows={[
         ["No check-in on a work day", "Absent (unless on approved leave or a holiday)"],
         ["Worked too little", ap.absentUnderMin ? `Under ${hm(ap.absentUnderMin)} counts as absent` : "Off"],

@@ -132,6 +132,7 @@ export const FEATURES = [
   { key: "hr-attendance", label: "Attendance (whole section)", group: "HR", app: "hr", paths: ["/hr/attendance", "/me/attendance"], about: "Daily attendance, check-in and everything under it" },
   { key: "hr-schedule", label: "Scheduling (roster)", group: "HR", app: "hr", paths: ["/hr/attendance/schedule"], about: "Shift roster per day" },
   { key: "hr-shifts", label: "Shifts", group: "HR", app: "hr", paths: ["/hr/attendance/shifts"], about: "Shift timings" },
+  { key: "hr-attrules", label: "Employee attendance rules", group: "HR", app: "hr", paths: ["/hr/attendance/rules"], about: "Per-person overtime, grace time and salary cuts for lates and absences" },
   { key: "hr-anomalies", label: "Attendance anomalies", group: "HR", app: "hr", paths: ["/hr/attendance/anomalies"], about: "Late streaks, forgotten check-outs, absences next to off days, check-ins away from the office" },
   { key: "hr-attlogs", label: "Attendance logs", group: "HR", app: "hr", paths: ["/hr/attendance/logs"], about: "Raw punches and changes" },
   { key: "hr-riimport", label: "Import from ResourceInn", group: "HR", app: "hr", paths: ["/hr/attendance/logs/resourceinn"], about: "Bring ResourceInn punches, shifts, holidays and leave into AMS" },

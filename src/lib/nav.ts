@@ -196,6 +196,7 @@ export const APPS: AppDef[] = [
           { href: "/hr/attendance?view=people", label: "Time Sheet", icon: "sheet", module: "hr.attendance" },
           { href: "/hr/attendance/schedule", label: "Scheduling", icon: "calendar", module: "hr.attendance" },
           { href: "/hr/attendance/shifts", label: "Shifts", icon: "clock", module: "hr.attendance" },
+          { href: "/hr/attendance/rules", label: "Employee Rules", icon: "sliders", module: "hr.attendance" },
           { href: "/hr/leave", label: "Leave", icon: "plane", module: "hr.leave" },
           sub("More", [
             { href: "/hr/attendance/logs", label: "Attendance Logs", icon: "history", module: "hr.attendance" },

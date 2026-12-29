@@ -123,7 +123,7 @@ export async function computePayslip(employeeId: string, month: string, runId: s
     const due = att.filter((x) => !["weekend", "holiday", "leave", "upcoming"].includes(x.status) && !x.exempt && !!x.checkIn && !!x.checkOut && (x.date < today0 || !!x.checkOut));
     const shortMin = Math.max(0, due.length * needMin - due.reduce((sum, x) => sum + x.workedMin, 0));
     absentDays = Math.round((shortMin / needMin) * 10) / 10;
-    if (shortMin >= 1) {
+    if (shortMin >= 1 && emp.absentDeduct) {
       const worked = due.reduce((sum, x) => sum + x.workedMin, 0);
       const shortDays = due.filter((x) => x.workedMin < needMin).sort((x, y) => x.workedMin - y.workedMin);
       const longDays = due.filter((x) => x.workedMin > needMin);
@@ -134,7 +134,8 @@ export async function computePayslip(employeeId: string, month: string, runId: s
     }
   } else {
     absentDays = s.absent + s.half * 0.5;
-    if (absentDays) {
+    // Employee rules: "Absent cuts salary" off = the days still show on the payslip but nothing is deducted.
+    if (absentDays && emp.absentDeduct) {
       const ab = att.filter((x) => x.status === "absent"), half = att.filter((x) => x.status === "half");
       const note = `${ab.length ? `Absent: ${ab.map((x) => dd(x.date)).join(", ")}. ` : ""}${half.length ? `Half day: ${half.map((x) => `${dd(x.date)}${x.lateMin ? ` (${hm(x.lateMin)} late)` : x.earlyMin ? ` (left ${hm(x.earlyMin)} early)` : ""}`).join(", ")}. ` : ""}Each day = salary ÷ 30 = PKR ${Math.round(perDay).toLocaleString("en-PK")}.`;
       lines.push({ kind: "deduction", label: `Absent (${absentDays} day${absentDays === 1 ? "" : "s"})`, amount: r0(absentDays * perDay), source: "absence", note });
@@ -142,7 +143,7 @@ export async function computePayslip(employeeId: string, month: string, runId: s
   }
   // The person's shift can set its own "N lates = 1 day" (flexible shifts have no lates at all).
   const perDayLates = emp.shift?.mode === "flexible" ? 0 : emp.shift?.latesPerDay ?? settings.latesPerDay;
-  const lateDays = perDayLates ? Math.floor(s.late / perDayLates) : 0;
+  const lateDays = perDayLates && emp.lateDeduct ? Math.floor(s.late / perDayLates) : 0;
   if (lateDays) {
     const lt = att.filter((x) => x.status === "late");
     lines.push({ kind: "deduction", label: `Late arrivals (${s.late} → ${lateDays} day${lateDays === 1 ? "" : "s"})`, amount: r0(lateDays * perDay), source: "late",

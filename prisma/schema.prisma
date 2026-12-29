@@ -851,6 +851,17 @@ model Employee {
   isHod             Boolean                 @default(false)
   /// Never marked absent or late (directors, field staff on fixed duty).
   attendanceExempt  Boolean                 @default(false)
+  /// Per-person attendance rules (HR → Attendance → Employee rules). Empty = follow the shift / company policy.
+  /// Overtime: "always" = count time after the shift end even on a fixed shift, "never" = no overtime at all.
+  overtimeRule      String?
+  /// Most overtime counted in one day, in minutes (empty = no cap).
+  overtimeCapMin    Int?
+  /// Own grace minutes before a check-in counts as late (empty = the shift's grace).
+  graceMin          Int?
+  /// Off = lates are still shown but never cut salary.
+  lateDeduct        Boolean                 @default(true)
+  /// Off = absent / half days are still shown but never cut salary.
+  absentDeduct      Boolean                 @default(true)
   /// Employment extras shown on the profile (ResourceInn): company, work location, employee type, flags and groups.
   company           String?
   location          String?

@@ -151,7 +151,7 @@ export async function loadAttendance(employeeIds: string[], from: Date, to: Date
   const start = startOfDay(from);
   const endExcl = addDays(startOfDay(to), 1);
   const [emps, punches, leaves, holidays, overrides, defShift, roster, shifts, policy, breaks] = await Promise.all([
-    db.employee.findMany({ where: { id: { in: employeeIds } }, select: { id: true, branchId: true, joiningDate: true, leftAt: true, shift: true, attendanceExempt: true } }),
+    db.employee.findMany({ where: { id: { in: employeeIds } }, select: { id: true, branchId: true, joiningDate: true, leftAt: true, shift: true, attendanceExempt: true, overtimeRule: true, overtimeCapMin: true, graceMin: true } }),
     db.attendancePunch.findMany({ where: { employeeId: { in: employeeIds }, at: { gte: addDays(start, -1), lt: addDays(endExcl, 1) } }, select: { employeeId: true, at: true, kind: true } }),
     db.leaveRequest.findMany({ where: { employeeId: { in: employeeIds }, status: "approved", from: { lt: endExcl }, to: { gte: start } }, include: { type: { select: { name: true } } } }),
     db.holiday.findMany({ where: { date: { gte: start, lt: endExcl } } }),
@@ -223,12 +223,17 @@ export async function loadAttendance(employeeIds: string[], from: Date, to: Date
         const leave = myLeaves.find((l) => startOfDay(l.from) <= d && startOfDay(l.to) >= d);
         const holiday = holidaysBy.get(dk(d))?.find((h) => !h.branchId || h.branchId === e.branchId);
         const override = overrideBy.get(ek(e.id, d));
-        const dayShift = shiftOn(e.id, e.shift ?? defShift, d);
-        const r = evaluateDay({
+        const baseShift = shiftOn(e.id, e.shift ?? defShift, d);
+        // Employee rules: own grace minutes, and overtime always / never whatever the shift says.
+        const dayShift = baseShift && (e.graceMin != null || e.overtimeRule === "always")
+          ? { ...baseShift, ...(e.graceMin != null && { graceMin: e.graceMin }), ...(e.overtimeRule === "always" && { fixedOvertime: true }) } : baseShift;
+        const r0 = evaluateDay({
           date: d, shift: dayShift, now, punches: punchesBy.get(ek(e.id, d)) ?? [],
           holiday: holiday?.name ?? null, leave: leave ? { halfDay: leave.halfDay, type: leave.type.name } : null,
           override, policy, breakMin: breakBy.get(ek(e.id, d)),
         });
+        const r = e.overtimeRule === "never" ? { ...r0, overtimeMin: 0 }
+          : e.overtimeCapMin != null && r0.overtimeMin > e.overtimeCapMin ? { ...r0, overtimeMin: e.overtimeCapMin } : r0;
         // Flexible hours have no start time: never late or early-left, even on a day imported from the old system.
         return dayShift?.mode === "flexible" && (r.lateMin || r.earlyMin || r.status === "late") ? { ...r, lateMin: 0, earlyMin: 0, status: r.status === "late" ? "present" as const : r.status } : r;
       })

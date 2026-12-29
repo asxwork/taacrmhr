@@ -28,6 +28,19 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-29d",
+    date: "2026-12-29",
+    title: "Attendance rules for each employee",
+    items: [
+      {
+        id: "employee-rules", who: "HR admins", show: m("hr.attendance", "edit"), feature: "hr-attrules",
+        title: "Set overtime, grace and salary cuts per person", href: "/hr/attendance/rules",
+        body: "Attendance → Employee rules. Tick one person or many, then choose: overtime (follow the shift, always, or none), the most overtime a day, their own grace minutes before late, whether lates cut salary, whether absent or short days cut salary, and attendance exempt. Each row shows this month's overtime, lates and absences, so you see what a rule changes. Attendance and the next payroll use it straight away.",
+        check: ["HR → Attendance → Employee rules", "Tick two people → Overtime: No overtime → Save for 2 people", "Open one of them in the Time Sheet: overtime shows — for this month", "Their profile → Attendance Policies shows \"Own rules\""],
+      },
+    ],
+  },
+  {
     id: "2026-12-29c",
     date: "2026-12-29",
     title: "Timesheet: filters, next person, and check-outs after midnight",
