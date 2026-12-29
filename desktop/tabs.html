@@ -3,64 +3,150 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <style>
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 38px; overflow: hidden; background: #0A223C; color: #fff; font: 12.5px "Segoe UI", system-ui, sans-serif; user-select: none; }
-  /* The empty parts of the strip move the window, like a title bar; the right 140px hold Windows' own buttons. */
-  .bar { display: flex; align-items: flex-end; height: 38px; padding: 0 140px 0 6px; -webkit-app-region: drag; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: #fff; font: 12.5px "Segoe UI", system-ui, sans-serif; user-select: none; }
+  /* Empty parts of the strip move the window like a title bar; the right 140px hold Windows' own buttons. */
+  .bar { display: flex; align-items: flex-end; height: 38px; padding: 0 140px 0 6px; background: #0A223C; -webkit-app-region: drag; }
   .nav { display: flex; gap: 2px; align-self: center; margin-right: 6px; }
-  button { -webkit-app-region: no-drag; border: 0; background: none; color: rgba(255,255,255,.75); width: 28px; height: 28px; border-radius: 6px; font-size: 15px; cursor: pointer; display: grid; place-items: center; }
+  button { -webkit-app-region: no-drag; border: 0; background: none; color: rgba(255,255,255,.75); min-width: 28px; height: 28px; border-radius: 6px; font: inherit; font-size: 15px; cursor: pointer; display: grid; place-items: center; }
   button:hover:not(:disabled) { background: rgba(255,255,255,.12); color: #fff; }
   button:disabled { opacity: .3; cursor: default; }
   .tabs { display: flex; align-items: flex-end; min-width: 0; flex: 0 1 auto; overflow: hidden; height: 38px; }
-  .tab { -webkit-app-region: no-drag; position: relative; display: flex; align-items: center; gap: 6px; height: 31px; min-width: 60px; width: 220px; flex: 0 1 220px;
-         padding: 0 6px 0 12px; margin-right: 1px; border-radius: 8px 8px 0 0; color: rgba(255,255,255,.72); cursor: default; }
-  .tab:hover { background: rgba(255,255,255,.07); }
+  .tab { -webkit-app-region: no-drag; position: relative; display: flex; align-items: center; gap: 7px; height: 31px; min-width: 44px; width: 220px; flex: 0 1 220px;
+         padding: 0 6px 0 11px; margin-right: 1px; border-radius: 9px 9px 0 0; color: rgba(255,255,255,.72); cursor: default; }
+  .tab:hover { background: rgba(255,255,255,.08); }
   .tab.on { background: #F4F6FA; color: #0A223C; }
+  .tab.split:not(.on) { background: rgba(244,246,250,.22); color: #fff; }
+  .tab.pin { width: 44px; flex: none; padding: 0; justify-content: center; }
+  .tab.pin .t, .tab.pin .x { display: none; }
   .tab .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tab .x { width: 20px; height: 20px; font-size: 13px; border-radius: 4px; color: inherit; opacity: .7; }
+  .tab .x { min-width: 20px; height: 20px; font-size: 12px; border-radius: 4px; color: inherit; opacity: .65; }
+  .tab:not(:hover):not(.on) .x { opacity: 0; }
   .tab.on .x:hover { background: rgba(10,34,60,.1); }
-  .dot { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; opacity: .8; }
-  .logo { width: 12px; height: 12px; flex: none; border-radius: 3px; background: #C9A24B; }
-  .tab.drag { opacity: .5; }
+  .tab + .tab:not(.on):not(:hover)::before { content: ""; position: absolute; left: -1px; top: 9px; bottom: 9px; width: 1px; background: rgba(255,255,255,.15); }
+  .ic { width: 14px; height: 14px; flex: none; border-radius: 4px; display: grid; place-items: center; font-size: 9px; font-weight: 700; color: #fff; }
+  .dot { width: 13px; height: 13px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; opacity: .8; }
+  .tab.drag { opacity: .4; }
   .plus { align-self: center; margin-left: 4px; font-size: 18px; }
+  .upd { align-self: center; margin-left: 8px; padding: 0 10px; height: 24px; font-size: 12px; background: #C9A24B; color: #0A223C; font-weight: 600; }
+  .upd:hover:not(:disabled) { background: #d8b360; color: #0A223C; }
+  .grow { flex: 1; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  /* Hover preview and tab search float over the page. */
+  .peek { position: absolute; top: 40px; width: 300px; background: #fff; color: #0A223C; border-radius: 10px; box-shadow: 0 10px 30px rgba(10,34,60,.25); overflow: hidden; pointer-events: none; }
+  .peek img { display: block; width: 100%; border-bottom: 1px solid #e6e9ef; }
+  .peek .pt { padding: 8px 10px 2px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .peek .pu { padding: 0 10px 9px; color: #6b7686; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .search { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); width: 520px; max-width: calc(100% - 20px); background: #fff; color: #0A223C; border-radius: 12px; box-shadow: 0 16px 40px rgba(10,34,60,.3); overflow: hidden; }
+  .search input { width: 100%; border: 0; border-bottom: 1px solid #e6e9ef; padding: 13px 14px; font: inherit; font-size: 14px; outline: none; }
+  .search .r { max-height: 300px; overflow-y: auto; padding: 4px; }
+  .search .i { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .search .i.sel, .search .i:hover { background: #F0F3F8; }
+  .search .i span.u { margin-left: auto; color: #8a94a3; font-size: 11.5px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .search .none { padding: 14px; color: #8a94a3; }
 </style></head>
 <body>
-<div class="bar">
+<div class="bar" id="bar">
   <div class="nav">
+    <button id="menu" title="AMS menu">&#x2630;</button>
     <button id="back" title="Back (Alt+←)">&#x2190;</button>
     <button id="fwd" title="Forward (Alt+→)">&#x2192;</button>
     <button id="reload" title="Reload (F5)">&#x21bb;</button>
   </div>
   <div class="tabs" id="tabs"></div>
   <button class="plus" id="new" title="New tab (Ctrl+T)">+</button>
+  <button class="upd" id="upd" hidden title="Restart AMS to use the new version">Update · Restart</button>
+  <div class="grow"></div>
+  <button id="find" title="Search open tabs (Ctrl+Shift+A)">&#x2304;</button>
 </div>
+<div id="ov"></div>
 <script>
   const $ = (id) => document.getElementById(id);
+  const COL = { crm: ["#2F6FEB", "C"], hr: ["#8B5CF6", "H"], finance: ["#16A34A", "F"], calls: ["#E11D48", "📞"], inventory: ["#D97706", "I"], chat: ["#0EA5E9", "M"], settings: ["#64748B", "⚙"], home: ["#C9A24B", "A"] };
+  const icon = (s) => { const [c, l] = COL[s] || COL.home; const el = document.createElement("span"); el.className = "ic"; el.style.background = c; el.textContent = l; return el; };
+  $("menu").onclick = () => ams.tab({ do: "barmenu" });
   $("back").onclick = () => ams.tab({ do: "back" });
   $("fwd").onclick = () => ams.tab({ do: "forward" });
   $("reload").onclick = () => ams.tab({ do: "reload" });
   $("new").onclick = () => ams.tab({ do: "new" });
-  document.querySelector(".bar").ondblclick = (e) => { if (e.target.classList.contains("bar") || e.target.id === "tabs") ams.tab({ do: "new" }); };
-  let dragId = null;
+  $("upd").onclick = () => ams.tab({ do: "update" });
+  $("find").onclick = () => ams.tab({ do: "search" });
+  $("bar").ondblclick = (e) => { if (e.target.id === "tabs" || e.target.classList.contains("grow")) ams.tab({ do: "new" }); };
+
+  let dragId = null, dropped = false, peekTimer = null, state = null;
   ams.onTabs((s) => {
+    state = s;
     $("back").disabled = !s.canBack; $("fwd").disabled = !s.canForward;
+    $("upd").hidden = !s.update; if (s.update) $("upd").title = `AMS ${s.update} is ready. Click to restart now (your tabs come back).`;
     const box = $("tabs"); box.textContent = "";
     s.tabs.forEach((t, i) => {
       const el = document.createElement("div");
-      el.className = "tab" + (t.id === s.active ? " on" : ""); el.title = t.title; el.draggable = true;
-      const ic = document.createElement("span"); ic.className = t.loading ? "dot" : "logo";
-      const tt = document.createElement("span"); tt.className = "t"; tt.textContent = t.title;
+      el.className = "tab" + (t.id === s.active ? " on" : "") + (t.pinned ? " pin" : "") + (t.split ? " split" : "");
+      el.draggable = true;
+      let ic; if (t.loading) { ic = document.createElement("span"); ic.className = "dot"; } else ic = icon(t.section);
+      const tt = document.createElement("span"); tt.className = "t"; tt.textContent = (t.split ? "◧ " : "") + t.title;
       const x = document.createElement("button"); x.className = "x"; x.textContent = "\u2715"; x.title = "Close (Ctrl+W)";
+      x.onmousedown = (e) => e.stopPropagation();
       x.onclick = (e) => { e.stopPropagation(); ams.tab({ do: "close", id: t.id }); };
-      el.onmousedown = (e) => { if (e.button === 0) ams.tab({ do: "select", id: t.id }); };
+      el.onmousedown = (e) => { if (e.button === 0) { clearTimeout(peekTimer); ams.tab({ do: "unpeek" }); ams.tab({ do: "select", id: t.id }); } };
       el.onauxclick = (e) => { if (e.button === 1) ams.tab({ do: "close", id: t.id }); };
-      el.ondblclick = (e) => { e.stopPropagation(); ams.tab({ do: "duplicate", id: t.id }); };
-      el.ondragstart = () => { dragId = t.id; el.classList.add("drag"); };
-      el.ondragend = () => { dragId = null; el.classList.remove("drag"); };
+      el.oncontextmenu = (e) => { e.preventDefault(); ams.tab({ do: "unpeek" }); ams.tab({ do: "menu", id: t.id }); };
+      el.onmouseenter = () => { if (dragId != null) return; clearTimeout(peekTimer); peekTimer = setTimeout(() => ams.tab({ do: "peek", id: t.id, x: el.getBoundingClientRect().left }), 450); };
+      el.onmouseleave = () => { clearTimeout(peekTimer); ams.tab({ do: "unpeek" }); };
+      el.ondragstart = (e) => { dragId = t.id; dropped = false; clearTimeout(peekTimer); ams.tab({ do: "unpeek" }); el.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; };
+      el.ondragend = (e) => {
+        el.classList.remove("drag");
+        // Let go outside the tab strip: the tab becomes its own window there.
+        if (!dropped && (e.clientY > 60 || e.clientY < -10 || e.screenX === 0 && e.screenY === 0 || e.clientX < 0 || e.clientX > innerWidth)) ams.tab({ do: "tearoff", id: t.id });
+        dragId = null;
+      };
       el.ondragover = (e) => e.preventDefault();
-      el.ondrop = (e) => { e.preventDefault(); if (dragId != null) ams.tab({ do: "move", id: dragId, to: i }); };
+      el.ondrop = (e) => { e.preventDefault(); dropped = true; if (dragId != null) ams.tab({ do: "move", id: dragId, to: i }); };
+      el.title = t.pinned ? t.title : "";
       el.append(ic, tt, x); box.append(el);
     });
+  });
+
+  // Floating layer: hover preview of a tab, or search across every open tab.
+  let sel = 0, results = [];
+  ams.onOverlay((o) => {
+    const ov = $("ov"); ov.textContent = "";
+    if (!o) return;
+    if (o.kind === "peek") {
+      const p = document.createElement("div"); p.className = "peek"; p.style.left = Math.max(6, Math.min(innerWidth - 306, o.x)) + "px";
+      if (o.thumb) { const img = document.createElement("img"); img.src = o.thumb; p.append(img); }
+      const a = document.createElement("div"); a.className = "pt"; a.textContent = o.title;
+      const b = document.createElement("div"); b.className = "pu"; b.textContent = o.url;
+      p.append(a, b); ov.append(p);
+    }
+    if (o.kind === "search") {
+      const box = document.createElement("div"); box.className = "search";
+      const inp = document.createElement("input"); inp.placeholder = "Search open tabs…";
+      const list = document.createElement("div"); list.className = "r";
+      const draw = () => {
+        const q = inp.value.trim().toLowerCase();
+        results = (o.all || []).filter((t) => !q || t.title.toLowerCase().includes(q) || t.url.toLowerCase().includes(q));
+        sel = Math.min(sel, Math.max(0, results.length - 1));
+        list.textContent = "";
+        if (!results.length) { const n = document.createElement("div"); n.className = "none"; n.textContent = "No open tab matches"; list.append(n); }
+        results.forEach((t, i) => {
+          const r = document.createElement("div"); r.className = "i" + (i === sel ? " sel" : "");
+          const tt = document.createElement("span"); tt.textContent = t.title;
+          const u = document.createElement("span"); u.className = "u"; u.textContent = (o.all.some((x) => x.win !== 1) ? `Window ${t.win} · ` : "") + t.url;
+          r.append(icon(t.section), tt, u); r.onclick = () => ams.tab({ do: "goto", id: t.id }); list.append(r);
+        });
+      };
+      inp.oninput = () => { sel = 0; draw(); };
+      inp.onkeydown = (e) => {
+        if (e.key === "Escape") ams.tab({ do: "unpeek" });
+        if (e.key === "ArrowDown") { sel = Math.min(results.length - 1, sel + 1); draw(); e.preventDefault(); }
+        if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); }
+        if (e.key === "Enter" && results[sel]) ams.tab({ do: "goto", id: results[sel].id });
+      };
+      box.append(inp, list); ov.append(box); draw();
+      setTimeout(() => inp.focus(), 30);
+      document.addEventListener("mousedown", function close(e) { if (!box.contains(e.target) && !e.target.closest(".bar")) { ams.tab({ do: "unpeek" }); } document.removeEventListener("mousedown", close); }, { once: true });
+    }
   });
 </script>
 </body></html>

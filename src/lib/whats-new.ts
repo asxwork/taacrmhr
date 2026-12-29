@@ -28,6 +28,18 @@ const m = (module: string, action: Parameters<typeof can>[2] = "view") => (c: Ct
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-29e",
+    date: "2026-12-29",
+    title: "Windows app 1.2: Chrome-style tabs, split view, pop-up notifications",
+    items: [
+      {
+        id: "windows-1-2", who: "Everyone (computers)", title: "AMS for Windows 1.2",
+        body: "Download AMS-Windows.exe once more from ams.theadvisorassociates.com/app/AMS-Windows.exe; from now on it updates itself (an Update · Restart button appears). New: tabs like Chrome, coloured by app, with pinned tabs, a right-click menu (duplicate, pin, split view, move to new window, close others), drag a tab out to make its own window, a preview when you hover a tab, and search across open tabs (Ctrl+Shift+A). Split view shows two pages side by side (Ctrl+Shift+S). New notifications pop up in Windows with a red dot on the taskbar icon; AMS keeps running in the tray by the clock when you close it. ☰ menu: start with Windows, notifications on/off. Ctrl+Alt+A brings AMS to the front from any program.",
+        check: ["Download AMS-Windows.exe and open it", "Right-click a tab → Open in split view: two pages side by side", "Drag a tab down out of the strip: it opens in its own window", "Close AMS: it stays in the tray; right-click the tray icon → Quit AMS"],
+      },
+    ],
+  },
+  {
     id: "2026-12-29d",
     date: "2026-12-29",
     title: "Attendance rules for each employee",

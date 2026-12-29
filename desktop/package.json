@@ -1,7 +1,7 @@
 {
   "name": "ams-desktop",
   "productName": "AMS",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "AMS for Windows: The Advisor Associates CRM & HR, always the live version",
   "author": "ASX Labs",
   "main": "main.js",
