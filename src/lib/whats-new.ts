@@ -98,6 +98,12 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "crm-ai-matcher", who: "Agents", href: "/crm/matches/find", show: m("crm.matches"), feature: "crm-ai-matcher",
+        title: "Find properties with AI",
+        body: "Leads → Matches → Find with AI: type what the client wants the way they said it, in English, Urdu or Roman Urdu (\"10 marla ghar Bahria mein 2.5 crore tak\"). AMS shows what it understood, the best matches, similar options (and what's different, like 10% over budget), matching projects, and a shortlist to copy or send on WhatsApp.",
+        check: ["Settings → Apps & features → switch on \"Matches: find with AI\"", "Leads → Matches → Find with AI → type \"3 bed flat DHA 2 crore tak\" → Find", "The chips show Buy · Apartment · 3 bed · DHA · up to PKR 2 Cr; Copy shortlist gives a ready message"],
+      },
+      {
         id: "boss-profit", who: "The owner (Boss / Super Admin)", href: "/boss/profit", show: (c) => c.user.isSuperAdmin || c.user.isBoss, feature: "boss-profit",
         title: "Cost & profit per agent",
         body: "Boss → Profit per agent: for this month, 3, 6 or 12 months, each agent's commission against what they cost (salary, their commission share, their share of ad spend by leads, and an overhead per seat you set). Shows profit and return (above 1× pays for themselves).",

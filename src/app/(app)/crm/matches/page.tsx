@@ -91,7 +91,8 @@ export default async function MatchesPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title="Property matches" description="Your open leads checked against everything available right now: the best listings or projects for each client, why they fit, and a WhatsApp offer in one tap." />
+      <PageHeader title="Property matches" description="Your open leads checked against everything available right now: the best listings or projects for each client, why they fit, and a WhatsApp offer in one tap."
+        actions={off.has("crm-ai-matcher") ? undefined : <Link href="/crm/matches/find" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy-900 px-3 text-sm font-medium text-white hover:bg-navy-800"><Sparkles className="size-4" /> Find with AI</Link>} />
       <div className="mb-4 flex rounded-xl bg-black/5 p-1 text-sm sm:w-fit" role="tablist" aria-label="Match against">
         {([["", "Listings"], ["projects", "Projects"]] as const).map(([v, label]) => (
           <Link key={label} href={hrefWith("/crm/matches", { ...keep, n: undefined }, { show: v || undefined })} scroll={false} role="tab" aria-selected={(sp.show ?? "") === v} className={cn("flex-1 rounded-lg px-4 py-1.5 text-center", (sp.show ?? "") === v ? "bg-surface font-semibold shadow-sm" : "text-muted hover:text-ink")}>{label}</Link>
