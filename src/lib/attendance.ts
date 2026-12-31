@@ -216,6 +216,16 @@ export async function loadAttendance(employeeIds: string[], from: Date, to: Date
     const k = ek(b.employeeId, b.start);
     breakBy.set(k, (breakBy.get(k) ?? 0) + Math.max(0, differenceInMinutes(b.end ?? now, b.start)));
   }
+  // Overtime HR approved on a request counts on that day (owner, Dec 2026), at least the hours approved.
+  const otReqs = await db.approvalRequest.findMany({ where: { employeeId: { in: employeeIds }, type: "overtime", status: "approved", createdAt: { gte: addDays(start, -10) } }, select: { employeeId: true, payload: true } });
+  const approvedOt = new Map<string, number>();
+  for (const r of otReqs) {
+    try {
+      const p = JSON.parse(r.payload) as { date?: string; hours?: string };
+      const d = p.date ? new Date(`${p.date}T00:00:00`) : null;
+      if (d && d >= start && d < endExcl) approvedOt.set(ek(r.employeeId, d), (approvedOt.get(ek(r.employeeId, d)) ?? 0) + (Math.round(Number(p.hours) * 60) || 0));
+    } catch {}
+  }
   const out = new Map<string, DayResult[]>();
   for (const e of emps) {
     const myLeaves = leavesBy.get(e.id) ?? [];
@@ -234,8 +244,10 @@ export async function loadAttendance(employeeIds: string[], from: Date, to: Date
           holiday: holiday?.name ?? null, leave: leave ? { halfDay: leave.halfDay, type: leave.type.name } : null,
           override, policy, breakMin: breakBy.get(ek(e.id, d)),
         });
-        const r = e.overtimeRule === "never" ? { ...r0, overtimeMin: 0 }
+        const r1 = e.overtimeRule === "never" ? { ...r0, overtimeMin: 0 }
           : e.overtimeCapMin != null && r0.overtimeMin > e.overtimeCapMin ? { ...r0, overtimeMin: e.overtimeCapMin } : r0;
+        const okOt = approvedOt.get(ek(e.id, d)) ?? 0;
+        const r = okOt > r1.overtimeMin ? { ...r1, overtimeMin: okOt, note: r1.note ?? `Overtime approved: ${Math.round((okOt / 60) * 100) / 100}h` } : r1;
         // Flexible hours have no start time: never late or early-left, even on a day imported from the old system.
         return dayShift?.mode === "flexible" && (r.lateMin || r.earlyMin || r.status === "late") ? { ...r, lateMin: 0, earlyMin: 0, status: r.status === "late" ? "present" as const : r.status } : r;
       })
@@ -446,20 +458,34 @@ export async function applyCorrection(employeeId: string, payload: { date: strin
   if (Number.isNaN(day.getTime())) return;
   const dayPunches = () => db.attendancePunch.findMany({ where: { employeeId, at: { gte: day, lt: addDays(day, 1) } }, orderBy: { at: "asc" }, select: { at: true, source: true } });
   const before = punchLines(await dayPunches());
+  // A night shift's check-out before the shift start is after midnight: the next calendar day.
+  const emp = await db.employee.findUnique({ where: { id: employeeId }, select: { shift: true } });
+  const shift = emp?.shift ?? (await defaultShift());
+  const times: { checkIn?: Date; checkOut?: Date } = {};
   for (const [t, kind] of [[payload.checkIn, "in"], [payload.checkOut, "out"]] as const) {
     if (!t || !/^\d{2}:\d{2}$/.test(t)) continue;
-    const when = at(day, toMin(t));
+    const nextDay = kind === "out" && !!shift && isOvernight(shift) && toMin(t) < toMin(shift.start);
+    const when = at(day, toMin(t) + (nextDay ? 1440 : 0));
+    times[kind === "in" ? "checkIn" : "checkOut"] = when;
     await db.attendancePunch.upsert({
       where: { employeeId_at: { employeeId, at: when } },
       update: { kind },
       create: { employeeId, at: when, source: "manual", kind, createdById: actorId },
     });
   }
-  await db.attendanceDay.upsert({
-    where: { employeeId_date: { employeeId, date: day } },
-    update: { corrected: true, note: payload.reason ? `Corrected: ${payload.reason}` : "Corrected" },
-    create: { employeeId, date: day, status: "auto", corrected: true, note: payload.reason ? `Corrected: ${payload.reason}` : "Corrected" },
-  });
+  // The approved times replace the first / last punch (owner, Dec 2026): a wrong 10 pm check-out corrected to 5 pm
+  // is 5 pm, not still 10 pm. The machine punches stay in the history.
+  const note = payload.reason ? `Corrected: ${payload.reason}` : "Corrected";
+  const old = await db.attendanceDay.findUnique({ where: { employeeId_date: { employeeId, date: day } } });
+  if (old && old.status !== "auto" && old.corrected) {
+    await db.attendanceDay.update({ where: { id: old.id }, data: { note } });
+  } else {
+    await db.attendanceDay.upsert({
+      where: { employeeId_date: { employeeId, date: day } },
+      update: { status: "auto", corrected: true, note, ...times },
+      create: { employeeId, date: day, status: "auto", corrected: true, note, ...times },
+    });
+  }
   await logAttendance({
     employeeId, date: day, kind: "correction", source: "manual", byId: actorId, before, after: punchLines(await dayPunches()),
     summary: `Approved correction${payload.checkIn ? ` · in ${payload.checkIn}` : ""}${payload.checkOut ? ` · out ${payload.checkOut}` : ""}${payload.reason ? ` · "${payload.reason}"` : ""}`,

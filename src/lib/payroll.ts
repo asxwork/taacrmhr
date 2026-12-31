@@ -159,10 +159,15 @@ export async function computePayslip(employeeId: string, month: string, runId: s
   // Overtime: with "overtime needs HR's OK" on, only accepted overtime requests are paid; otherwise what attendance shows.
   const { attendancePolicy } = await import("./attendance-policy");
   let otMin = s.overtimeMin;
+  const okOt = await db.approvalRequest.findMany({ where: { employeeId: emp.id, type: "overtime", status: "approved" }, select: { payload: true } });
+  const approvedOt = new Map<string, number>();
+  for (const r of okOt) { try { const p = JSON.parse(r.payload) as { date?: string; hours?: string }; if (p.date?.startsWith(month)) approvedOt.set(p.date, (approvedOt.get(p.date) ?? 0) + (Math.round(Number(p.hours) * 60) || 0)); } catch {} }
   if ((await attendancePolicy()).overtimeRequests) {
-    const ok = await db.approvalRequest.findMany({ where: { employeeId: emp.id, type: "overtime", status: "approved" }, select: { payload: true } });
-    otMin = 0;
-    for (const r of ok) { try { const p = JSON.parse(r.payload) as { date?: string; hours?: string }; if (p.date?.startsWith(month)) otMin += Math.round(Number(p.hours) * 60) || 0; } catch {} }
+    otMin = [...approvedOt.values()].reduce((a, b) => a + b, 0);
+  } else {
+    // Overtime HR approved on a request is paid too (owner, Dec 2026), on days attendance shows less than approved.
+    const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    for (const [date, min] of approvedOt) { const day = att.find((d) => ymd(d.date) === date); otMin += Math.max(0, min - (day?.overtimeMin ?? 0)); }
   }
   if (settings.overtimeRate > 0 && otMin >= 15) {
     // Hourly rate from the person's own shift: salary ÷ (working days this month × shift hours), e.g. 26 × 9h.

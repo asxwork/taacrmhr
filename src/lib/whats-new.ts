@@ -82,6 +82,12 @@ export const RELEASES: Release[] = [
         check: ["Sign in as HR → Approvals → Waiting for me lists every request, hers too", "Open her own leave request: Approve works", "Open a request she sent for another employee: Approve works"],
       },
       {
+        id: "approved-requests-count", who: "HR admins", show: m("hr.attendance", "view"), href: "/hr/attendance",
+        title: "Approved corrections and overtime now show on the timesheet",
+        body: "An approved attendance correction now replaces the wrong time: a 10 pm check-out corrected to 5 pm counts as 5 pm (the machine punch stays in the history). Overtime approved on a request shows on that day and is paid on the payslip, even on shifts that don't pay overtime by themselves.",
+        check: ["An employee asks to correct a check-out to an earlier time → approve → the timesheet shows the new time", "Approve a 2 h overtime request → that day shows 2 h overtime"],
+      },
+      {
         id: "deal-close-date", who: "Sales team", show: m("crm.deals"), href: "/crm/deals",
         title: "Deals: closing date changes need the Super Admin",
         body: "Only the Super Admin can change a closed deal's closing date. Anyone else opens the deal → Ask to change date, writes why, and the Super Admin approves or rejects it on the deal (the Deals list shows every request waiting). A new closed deal is saved as closed today; another day goes for approval too.",
