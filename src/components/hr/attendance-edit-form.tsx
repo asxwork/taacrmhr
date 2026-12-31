@@ -1,12 +1,67 @@
 "use client";
 
 import { useState } from "react";
-import { LogIn, LogOut, ArrowLeftRight, Tag } from "lucide-react";
+import { LogIn, LogOut, ArrowLeftRight, Clock, Keyboard, Tag } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { cn } from "@/lib/utils";
 import type { FormState } from "@/lib/utils";
 
 type Choice = "in" | "out" | "both" | "status";
+
+/** "7:30 pm", "7.30pm", "730p", "1930", "19:30", "7" (am) → "19:30"; null when it can't be read. */
+export function parseTime(raw: string): string | null {
+  const s = raw.trim().toLowerCase().replace(/\s+/g, "");
+  if (!s) return null;
+  const m = s.match(/^(\d{1,2})(?:[:.](\d{1,2})|(\d{2}))?(a|am|p|pm)?$/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2] ?? m[3] ?? 0);
+  const ap = m[4]?.[0];
+  if (min > 59) return null;
+  if (ap) { if (h < 1 || h > 12) return null; if (ap === "p" && h < 12) h += 12; if (ap === "a" && h === 12) h = 0; }
+  if (h > 23) return null;
+  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}
+const to12 = (t: string) => { const [h, m] = t.split(":").map(Number); return `${((h! + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h! < 12 ? "am" : "pm"}`; };
+
+/**
+ * A time you can type (owner, Dec 2026): "7:30 pm", "1930" or "730p", with AM/PM buttons, or the clock picker.
+ * Posts HH:mm under `name`.
+ */
+function TimeBox({ name, value, onChange, required }: { name: string; value: string; onChange: (v: string) => void; required?: boolean }) {
+  const [typed, setTyped] = useState(value ? to12(value) : "");
+  const [clock, setClock] = useState(false);
+  const parsed = parseTime(typed);
+  const setBoth = (t: string) => { onChange(t); setTyped(to12(t)); };
+  const ampm = (p: "am" | "pm") => {
+    const t = parsed ?? (typed.match(/^\d{1,2}([:.]\d{1,2})?$/) ? parseTime(typed) : null);
+    if (!t) return;
+    let h = Number(t.slice(0, 2)) % 12; if (p === "pm") h += 12;
+    setBoth(`${String(h).padStart(2, "0")}${t.slice(2)}`);
+  };
+  return (
+    <div>
+      <input type="hidden" name={name} value={value} />
+      {clock ? (
+        <input type="time" value={value} onChange={(e) => setBoth(e.target.value)} required={required} className="w-full bg-transparent text-2xl font-semibold tabular-nums outline-none [background-image:none]" />
+      ) : (
+        <input value={typed} inputMode="text" autoComplete="off" placeholder="e.g. 7:30 pm" required={required}
+          onChange={(e) => { setTyped(e.target.value); const t = parseTime(e.target.value); onChange(t ?? ""); }}
+          onBlur={() => { if (parsed) setTyped(to12(parsed)); }}
+          className="w-full bg-transparent text-2xl font-semibold tabular-nums outline-none placeholder:text-base placeholder:font-normal placeholder:text-muted" />
+      )}
+      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+        {!clock && (["am", "pm"] as const).map((p) => (
+          <button key={p} type="button" onClick={() => ampm(p)} className={cn("rounded-md border px-2 py-0.5 uppercase", value && (Number(value.slice(0, 2)) >= 12) === (p === "pm") ? "border-navy-900 bg-navy-900 text-white" : "border-line bg-surface text-muted hover:text-ink")}>{p}</button>
+        ))}
+        <button type="button" onClick={() => setClock(!clock)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-muted hover:bg-surface hover:text-ink">
+          {clock ? <><Keyboard className="size-3.5" /> Type it</> : <><Clock className="size-3.5" /> Clock</>}
+        </button>
+        {!clock && typed && (parsed ? <span className="text-emerald-700">= {parsed}</span> : <span className="text-red-600">Can&apos;t read this time: type it like 7:30 pm</span>)}
+      </div>
+    </div>
+  );
+}
 const CHOICES: [Choice, string, typeof LogIn][] = [["in", "Check-in", LogIn], ["out", "Check-out", LogOut], ["both", "Both times", ArrowLeftRight], ["status", "Status / note", Tag]];
 
 /**
@@ -67,22 +122,22 @@ export function AttendanceEditForm({ action, employeeId, date, checkIn, checkOut
       {(showIn || showOut) && (
         <div className={cn("grid gap-3", showIn && showOut ? "grid-cols-2" : "grid-cols-1")}>
           {showIn && (
-            <label className="block rounded-xl border border-line bg-canvas/50 p-3">
+            <div className="block rounded-xl border border-line bg-canvas/50 p-3">
               <span className={field}>Check-in</span>
-              <input name="addIn" type="time" value={inTime} onChange={(e) => setInTime(e.target.value)} required={change === "in"} className="w-full bg-transparent text-2xl font-semibold tabular-nums outline-none [background-image:none]" />
+              <TimeBox name="addIn" value={inTime} onChange={setInTime} required={change === "in"} />
               {checkIn && <span className="text-xs text-muted">now {checkIn}</span>}
               <DateSwitch value={inDate} set={setInDate} name="addInDate" />
-            </label>
+            </div>
           )}
           {showOut && (
-            <label className="block rounded-xl border border-line bg-canvas/50 p-3">
+            <div className="block rounded-xl border border-line bg-canvas/50 p-3">
               <span className={field}>Check-out</span>
-              <input name="addOut" type="time" value={outTime} onChange={(e) => setOutTime(e.target.value)} required={change === "out"} className="w-full bg-transparent text-2xl font-semibold tabular-nums outline-none [background-image:none]" />
+              <TimeBox name="addOut" value={outTime} onChange={setOutTime} required={change === "out"} />
               {checkOut && <span className="text-xs text-muted">now {checkOut}{checkOutDate && checkOutDate !== date ? " (next day)" : ""}</span>}
               <DateSwitch value={outDate} set={setOutDate} name="addOutDate" />
               {outLooksNextDay && <button type="button" onClick={() => setOutDate(next)} className="mt-2 block text-left text-xs font-medium text-amber-700 hover:underline">Earlier than the check-in: after midnight? Set it to {nice(next)}</button>}
               <span className="mt-1 block text-[11px] text-muted">Counts for {nice(date)} either way.</span>
-            </label>
+            </div>
           )}
         </div>
       )}

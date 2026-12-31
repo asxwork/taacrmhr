@@ -82,6 +82,12 @@ export const RELEASES: Release[] = [
         check: ["Sign in as HR → Approvals → Waiting for me lists every request, hers too", "Open her own leave request: Approve works", "Open a request she sent for another employee: Approve works"],
       },
       {
+        id: "type-times", who: "HR admins", show: m("hr.attendance", "edit"), href: "/hr/attendance",
+        title: "Type check-in and check-out times yourself",
+        body: "When you edit someone's day on the timesheet, type the time straight in: 7:30 pm, 730p or 1930 all work. AM / PM buttons fix the half of the day, and the Clock button still opens the clock picker.",
+        check: ["HR → Attendance → click someone's day → Both times", "Type 1105 and 7:30p: they read 11:05 and 19:30", "Save: the timesheet shows 11:05 am to 7:30 pm"],
+      },
+      {
         id: "half-early-3h", who: "HR admins", show: m("hr.attendance", "view"), href: "/hr/policies/planner",
         title: "Leaving 3 hours early is a half day",
         body: "On fixed timing, anyone who leaves 3 hours or more before their shift ends gets a half day, counted to the minute: shift ends 8 pm, out at 5:01 pm is a full day, out at 5:00 or 4:59 pm is a half day. HR can change the 3 hours in HR → Policies → Planner.",
