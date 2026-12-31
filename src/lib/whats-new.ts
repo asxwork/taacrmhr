@@ -98,6 +98,12 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "offline-mode", who: "Everyone in CRM", href: "/crm/leads", feature: "offline-mode",
+        title: "AMS works without internet on your phone",
+        body: "Open AMS once with internet and your own open leads, follow-ups for the next 7 days and the projects' prices and payment plans are kept on your phone. With no signal, AMS shows them on an offline page: search, tap to call, check a plan, and write notes (or call notes) that are sent to the lead by themselves when the internet is back. Signing out clears it.",
+        check: ["Apps & features → CRM → switch on Mobile offline mode", "On a phone, open AMS (My leads) once, then turn on airplane mode and reload: the offline page shows your leads and follow-ups", "Write a note there, turn internet back on and open AMS: the note is on the lead"],
+      },
+      {
         id: "workflows", who: "Super Admin", href: "/settings/workflows", show: (c) => c.user.isSuperAdmin, feature: "workflows",
         title: "Workflows: when this happens, AMS does that",
         body: "Settings → Workflows: pick when (a deal is booked, closed or cancelled; an expense is added; an HR request is sent or decided; a client instalment is overdue; someone is late again and again; a new lead comes in), add conditions (amount at least, branch, words, request type) and what to do: tell the agent, their manager, Super Admins, the owner, chosen people or roles (also by email), add a task for the agent, or write a note. Every run is listed. Switched off by default.",

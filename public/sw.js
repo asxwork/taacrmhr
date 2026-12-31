@@ -1,4 +1,20 @@
-// AMS service worker: shows push notifications and opens the right page when one is tapped.
+// AMS service worker: push notifications, and the offline page (Offline mode) when there's no internet.
+const OFFLINE = "/offline.html";
+const CACHE = "ams-offline-v1";
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll([OFFLINE, "/brand/icon.png"])).catch(() => {}).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith("ams-offline-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+// Pages always come from the internet; only when that fails is the saved offline page shown.
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET" || req.mode !== "navigate") return;
+  event.respondWith(fetch(req).catch(() => caches.match(OFFLINE).then((r) => r || new Response("You're offline.", { headers: { "Content-Type": "text/plain" } }))));
+});
+
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { title: event.data && event.data.text() }; }

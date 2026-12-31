@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>AMS · Offline</title>
+<style>
+  :root { --navy: #0b1f33; --ink: #10202f; --muted: #66727f; --line: #e3e7ec; --canvas: #f4f6f8; --gold: #e2c47a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--canvas); }
+  header { position: sticky; top: 0; z-index: 2; background: var(--navy); color: #fff; padding: 14px 16px 10px; }
+  header h1 { margin: 0; font-size: 18px; }
+  header p { margin: 2px 0 0; font-size: 12px; color: #b8c2cc; }
+  .bar { display: flex; gap: 6px; margin-top: 10px; }
+  .bar button { flex: 1; border: 0; border-radius: 999px; padding: 7px 0; font-size: 13px; background: rgba(255,255,255,.12); color: #fff; }
+  .bar button.on { background: var(--gold); color: var(--navy); font-weight: 600; }
+  main { padding: 12px; max-width: 760px; margin: 0 auto; }
+  input[type=search] { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 15px; margin-bottom: 10px; background: #fff; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; margin-bottom: 8px; }
+  .card b { font-size: 15px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .pill { font-size: 11px; background: var(--canvas); border-radius: 999px; padding: 2px 8px; color: var(--muted); white-space: nowrap; }
+  a.call { display: inline-block; margin-top: 6px; padding: 6px 12px; border-radius: 8px; background: #059669; color: #fff; text-decoration: none; font-size: 13px; }
+  button.note { margin-top: 6px; margin-left: 4px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 13px; }
+  textarea { width: 100%; margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; min-height: 70px; }
+  .save { margin-top: 6px; padding: 7px 14px; border: 0; border-radius: 8px; background: var(--navy); color: #fff; font-size: 13px; }
+  .notice { background: #fff7e6; border: 1px solid #f3d9a4; color: #7a5300; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
+  .empty { text-align: center; padding: 40px 10px; color: var(--muted); }
+  .retry { display: block; width: 100%; margin: 12px 0; padding: 11px; border: 0; border-radius: 10px; background: var(--gold); color: var(--navy); font-size: 15px; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>You're offline</h1>
+  <p id="sub">AMS shows what was saved on this phone. Notes you write are sent when the internet is back.</p>
+  <div class="bar"><button data-tab="todo" class="on">Today</button><button data-tab="leads">My leads</button><button data-tab="projects">Projects</button></div>
+</header>
+<main>
+  <button class="retry" onclick="location.reload()">Try again</button>
+  <div id="queue"></div>
+  <input type="search" id="q" placeholder="Search name, phone, area…" autocomplete="off">
+  <div id="list"></div>
+</main>
+<script>
+(function () {
+  var PACK = "ams.offline.pack", QUEUE = "ams.offline.queue";
+  var pack = null, tab = "todo";
+  try { pack = JSON.parse(localStorage.getItem(PACK) || "null"); } catch (e) { pack = null; }
+  // Saved data older than 7 days isn't shown (it would mislead, and it shouldn't sit on a phone for long).
+  if (pack && Date.now() - new Date(pack.at).getTime() > 7 * 864e5) { localStorage.removeItem(PACK); pack = null; }
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var money = function (n) { return !n ? "" : n >= 1e7 ? "PKR " + (n / 1e7).toFixed(2).replace(/\.?0+$/, "") + " Cr" : n >= 1e5 ? "PKR " + (n / 1e5).toFixed(1).replace(/\.0$/, "") + " lakh" : "PKR " + n.toLocaleString(); };
+  var when = function (d) { if (!d) return ""; var t = new Date(d); return t.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); };
+  var queue = function () { try { return JSON.parse(localStorage.getItem(QUEUE) || "[]"); } catch (e) { return []; } };
+
+  function showQueue() {
+    var q = queue();
+    $("queue").innerHTML = q.length ? '<div class="notice">' + q.length + " note" + (q.length === 1 ? "" : "s") + " waiting to be sent. They go automatically when AMS opens with internet.</div>" : "";
+  }
+  if (pack) $("sub").textContent = "Saved " + when(pack.at) + " for " + pack.user + ". Notes you write are sent when the internet is back.";
+
+  function leadCard(l) {
+    return '<div class="card" data-lead="' + esc(l.id) + '"><div class="row"><b>' + esc(l.name) + '</b><span class="pill">' + esc(l.stage) + "</span></div>" +
+      (l.wants || l.budget ? '<div class="muted">' + esc([l.wants, money(l.budget)].filter(Boolean).join(" · ")) + "</div>" : "") +
+      (l.phone ? '<a class="call" href="tel:' + esc(l.phone) + '">Call ' + esc(l.phone) + "</a>" : "") +
+      '<button class="note" data-note="' + esc(l.id) + '">Write a note</button></div>';
+  }
+  function render() {
+    var q = $("q").value.trim().toLowerCase(), html = "";
+    if (!pack) { $("list").innerHTML = '<div class="empty">Nothing is saved on this phone yet.<br>Open AMS once with internet (Offline mode must be on) and your leads, follow-ups and projects are kept here.</div>'; return; }
+    var has = function (s) { return !q || String(s).toLowerCase().indexOf(q) >= 0; };
+    if (tab === "todo") {
+      var t = pack.todo.filter(function (x) { return has(x.subject + " " + x.lead); });
+      html = t.length ? t.map(function (x) {
+        var late = x.due && new Date(x.due) < new Date();
+        return '<div class="card"><div class="row"><b>' + esc(x.subject) + '</b><span class="pill"' + (late ? ' style="background:#fde8e8;color:#9b1c1c"' : "") + ">" + esc(when(x.due)) + "</span></div>" + (x.lead ? '<div class="muted">' + esc(x.lead) + "</div>" : "") + (x.leadId ? '<button class="note" data-note="' + esc(x.leadId) + '">Write a note</button>' : "") + "</div>";
+      }).join("") : '<div class="empty">No follow-ups saved for the next 7 days.</div>';
+    } else if (tab === "leads") {
+      var l = pack.leads.filter(function (x) { return has(x.name + " " + (x.phone || "") + " " + x.wants + " " + x.stage); });
+      html = l.length ? l.slice(0, 200).map(leadCard).join("") : '<div class="empty">No leads match.</div>';
+    } else {
+      var p = pack.projects.filter(function (x) { return has(x.name + " " + (x.location || "") + " " + (x.developer || "")); });
+      html = p.length ? p.map(function (x) {
+        var plan = [x.planDownPct ? x.planDownPct + "% down" : "", x.planInstallments ? x.planInstallments + " " + (x.planFrequency || "") + " instalments" : "", x.planPossessionPct ? x.planPossessionPct + "% on possession" : ""].filter(Boolean).join(", ");
+        return '<div class="card"><b>' + esc(x.name) + '</b><div class="muted">' + esc([x.location, x.developer].filter(Boolean).join(" · ")) + "</div>" +
+          (x.launchPrice ? "<div>From " + money(x.launchPrice) + (x.priceTo ? " to " + money(x.priceTo) : "") + "</div>" : "") + (plan ? '<div class="muted">' + esc(plan) + "</div>" : "") + (x.possession ? '<div class="muted">Possession: ' + esc(x.possession) + "</div>" : "") + "</div>";
+      }).join("") : '<div class="empty">No projects match.</div>';
+    }
+    $("list").innerHTML = html;
+  }
+  document.querySelector(".bar").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-tab]"); if (!b) return;
+    tab = b.getAttribute("data-tab");
+    [].forEach.call(document.querySelectorAll(".bar button"), function (x) { x.classList.toggle("on", x === b); });
+    render();
+  });
+  $("q").addEventListener("input", render);
+  $("list").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-note]");
+    if (b) {
+      var card = b.closest(".card");
+      if (card.querySelector("textarea")) return;
+      card.insertAdjacentHTML("beforeend", '<textarea placeholder="What happened? (e.g. called, wants a visit Saturday)"></textarea><label class="muted" style="display:block;margin-top:4px"><input type="checkbox" class="iscall"> This was a call</label><button class="save" data-save="' + esc(b.getAttribute("data-note")) + '">Save on phone</button>');
+      card.querySelector("textarea").focus();
+      return;
+    }
+    var s = e.target.closest("button[data-save]");
+    if (s) {
+      var c = s.closest(".card"), text = c.querySelector("textarea").value.trim();
+      if (!text) return;
+      var q = queue();
+      q.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), leadId: s.getAttribute("data-save"), type: c.querySelector(".iscall").checked ? "call" : "note", text: text, at: new Date().toISOString() });
+      localStorage.setItem(QUEUE, JSON.stringify(q));
+      c.querySelector("textarea").remove(); c.querySelector(".iscall").parentNode.remove(); s.remove();
+      c.insertAdjacentHTML("beforeend", '<div class="muted" style="margin-top:6px;color:#047857">Saved on the phone. It goes to AMS when you're back online.</div>');
+      showQueue();
+    }
+  });
+  window.addEventListener("online", function () { location.reload(); });
+  showQueue();
+  render();
+})();
+</script>
+</body>
+</html>

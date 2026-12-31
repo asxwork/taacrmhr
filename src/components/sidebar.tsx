@@ -246,7 +246,7 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
         </Link>
         {/* On big screens the bell, Messenger and Tutorials are the round buttons at the bottom right. */}
         <NotificationBell unread={unread} urgent={urgent} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white lg:hidden" iconClass="size-[18px]" badgeClass="right-1 top-1" />
-        <form action={logout} className="flex">
+        <form action={logout} className="flex" onSubmit={() => { try { localStorage.removeItem("ams.offline.pack"); localStorage.removeItem("ams.offline.queue"); } catch { /* none */ } }}>
           <button className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-red-500/15 hover:text-red-300" title="Sign out" aria-label="Sign out">
             <LogOut className="size-[18px]" />
           </button>
