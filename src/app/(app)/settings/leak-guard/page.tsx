@@ -35,8 +35,8 @@ export default async function LeakGuardPage({ searchParams }: { searchParams: Pr
       <div className="mb-3 flex flex-wrap gap-1.5 text-sm">
         {[1, 7, 30, 90].map((d) => <Link key={d} href={q({ days: d, user: sp.user })} className={`rounded-full border px-3 py-1 ${d === days ? "border-navy-900 bg-navy-900 text-white" : "border-line hover:bg-canvas"}`}>{d === 1 ? "Today" : `Last ${d} days`}</Link>)}
       </div>
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_320px]">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 2xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-6">
           <Card className="overflow-x-auto p-0">
             <table className="w-full min-w-[860px] text-sm">
               <thead className="border-b border-line bg-canvas/60 text-left text-xs text-muted">
@@ -47,7 +47,7 @@ export default async function LeakGuardPage({ searchParams }: { searchParams: Pr
                 {rows.map((r) => (
                   <tr key={r.userId} className={r.userId === who?.id ? "bg-sky-50/60" : undefined}>
                     <td className="px-3 py-2"><Link href={q({ user: r.userId })} className="font-medium hover:underline">{r.name}</Link></td>
-                    <td className="px-3 py-2"><Badge tone={tone(r.score)}>{r.score >= 60 ? "High" : r.score >= 25 ? "Check" : "Normal"} · {r.score}</Badge></td>
+                    <td className="whitespace-nowrap px-3 py-2"><Badge tone={tone(r.score)}>{r.score >= 60 ? "High" : r.score >= 25 ? "Check" : "Normal"} · {r.score}</Badge></td>
                     <td className="px-3 py-2 tabular-nums">{r.leads}</td>
                     <td className="px-3 py-2 tabular-nums">{r.notTheirs}</td>
                     <td className={`px-3 py-2 tabular-nums ${r.peakHour >= s.viewsPerHour ? "font-semibold text-red-700" : ""}`}>{r.peakHour}</td>
@@ -89,7 +89,7 @@ export default async function LeakGuardPage({ searchParams }: { searchParams: Pr
           )}
         </div>
 
-        <Card className="h-fit p-5">
+        <Card className="h-fit max-w-xl p-5">
           <h2 className="mb-3 font-semibold">Alert me when someone…</h2>
           <ActionForm action={saveLeakSettings} className="space-y-3">
             <Field label="Opens this many leads in one hour"><input name="viewsPerHour" type="number" min={5} defaultValue={s.viewsPerHour} className="input w-28" /></Field>
