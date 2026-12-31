@@ -49,7 +49,7 @@ export function BackLink({ pages, apps }: { pages: Page[]; apps: App[] }) {
   else if (!roots.has(path)) {
     const parent = [...roots.keys()].filter((r) => r !== "/" && path.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0];
     target = parent ?? app?.home ?? "/home?all=1"; label = parent ? roots.get(parent)! : app ? app.name : "All apps";
-  } else if (app && clean(app.home) !== path) { target = app.home; label = app.key === "me" ? "My Space" : `${app.name} dashboard`; }
+  } else if (app && clean(app.home) !== path) { target = app.home; label = app.key === "me" ? "My Space" : /dashboard$/i.test(app.name) ? app.name : `${app.name} dashboard`; }
   else { target = "/home?all=1"; label = "All apps"; }
 
   // Phones: a section page's "← CRM dashboard / All apps" is what the bottom bar already does, so it is hidden there.

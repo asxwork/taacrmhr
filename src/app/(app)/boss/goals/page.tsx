@@ -60,6 +60,7 @@ export default async function GoalsPage() {
           {!g ? <p className="text-sm text-muted">Set a goal above.</p> : !p.need ? <p className="text-sm text-muted">Needs closed deals with commission in the last 6 months to work it out.</p> : p.need.deals === 0 ? <p className="text-sm font-medium text-emerald-700">Goal reached. 🎉</p> : (
             <>
               <p className="text-sm">The team still needs <b>{p.need.deals} deals</b>, about {p.need.visits} site visits, {p.need.calls} calls and {p.need.leads} leads.</p>
+              {(p.need.perAgentDay.calls > 250 || p.need.perAgentDay.visits > 6) && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Not reachable at the current rates with {p.daysLeft} working day{p.daysLeft === 1 ? "" : "s"} and {p.agents} agent{p.agents === 1 ? "" : "s"} left: it needs more agents, bigger deals or a smaller goal. Set next quarter&apos;s goal early to plan it.</p>}
               <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Each agent, every working day ({p.agents} agents)</p>
               <div className="mt-1 grid grid-cols-4 gap-2 text-center">
                 {([["Calls", p.need.perAgentDay.calls], ["Visits", p.need.perAgentDay.visits], ["Leads", p.need.perAgentDay.leads], ["Deals", p.need.perAgentDay.deals]] as const).map(([l, v]) => (
