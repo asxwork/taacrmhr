@@ -98,6 +98,12 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "ai-assistant", who: "Everyone", href: "/assistant", feature: "app-ai",
+        title: "AMS Assistant: ask anything",
+        body: "A new app, AMS Assistant: ask in English, Urdu or Roman Urdu (\"aaj mere kitne follow-ups hain?\", \"is mahine kitni leads aayi source wise?\", \"10 marla ghar Bahria 2.5 crore tak\", \"how do I request leave?\"). It answers from AMS with links, and only sees what you can see. With \"Do things for me\" it can prepare a new lead, a follow-up, a note or a stage change: nothing is saved until you press Confirm. With voice switched on: speak instead of typing, hear answers, or use hands-free Call mode.",
+        check: ["Settings → Apps & features → switch on AMS Assistant (and, if wanted, \"do things for me\" and \"voice and call mode\")", "Open AMS Assistant → ask \"How many leads this month by source?\": an answer with numbers", "As an agent ask for another agent's salary: it refuses", "Tick Do things for me → \"add a follow-up with <lead> tomorrow 4 pm\" → Confirm: it shows on the lead"],
+      },
+      {
         id: "crm-ai-matcher", who: "Agents", href: "/crm/matches/find", show: m("crm.matches"), feature: "crm-ai-matcher",
         title: "Find properties with AI",
         body: "Leads → Matches → Find with AI: type what the client wants the way they said it, in English, Urdu or Roman Urdu (\"10 marla ghar Bahria mein 2.5 crore tak\"). AMS shows what it understood, the best matches, similar options (and what's different, like 10% over budget), matching projects, and a shortlist to copy or send on WhatsApp.",

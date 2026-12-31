@@ -8,7 +8,7 @@ import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { db } from "./db";
 import { unitWhere } from "./inventory";
-import { matchArea } from "./inventory-shared";
+import { guessArea, matchArea } from "./inventory-shared";
 import { parseRequirement, scoreUnit, matchContext } from "./lead-matches";
 import { scoreProject } from "./project-matches";
 import type { SessionUser } from "./auth";
@@ -51,7 +51,7 @@ export async function understand(text: string): Promise<{ want: Want; by: "ai" |
   const areas = (await db.inventoryArea.findMany({ select: { name: true } })).map((a) => a.name);
   return {
     by: "rules",
-    want: { purpose: p.rent ? "rent" : "sale", type: p.type ?? "", beds: p.beds ?? 0, minPrice: p.min ?? 0, maxPrice: p.max ?? 0, area: matchArea(t, areas) ?? "", size: size ? Number(size[1]) : 0, sizeUnit: unit as Want["sizeUnit"], keywords: p.words.slice(0, 6), summary: t.slice(0, 160) },
+    want: { purpose: p.rent ? "rent" : "sale", type: p.type ?? "", beds: p.beds ?? 0, minPrice: p.min ?? 0, maxPrice: p.max ?? 0, area: (() => { const a = matchArea(t, areas); return a && areas.some((x) => x.toLowerCase() === a.toLowerCase()) ? a : guessArea(t, areas) ?? ""; })(), size: size ? Number(size[1]) : 0, sizeUnit: unit as Want["sizeUnit"], keywords: p.words.slice(0, 6), summary: t.slice(0, 160) },
   };
 }
 

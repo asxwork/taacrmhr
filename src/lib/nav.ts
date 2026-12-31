@@ -23,7 +23,7 @@ export type NavGroup = { label?: string; icon?: string; home?: string; items: Na
 /** A collapsible sub-menu (e.g. Compliance ▸): opens on its first child's page. */
 const sub = (label: string, children: NavItem[], icon = children[0]!.icon): NavItem => ({ href: children[0]!.href, label, icon, children });
 
-export type AppKey = "crm" | "hr" | "finance" | "me" | "boss" | "settings" | "learn" | "chat" | "invoices" | "marketing";
+export type AppKey = "crm" | "hr" | "finance" | "me" | "boss" | "settings" | "learn" | "chat" | "invoices" | "marketing" | "ai";
 export type AppDef = {
   key: AppKey;
   name: string;
@@ -436,6 +436,11 @@ export const APPS: AppDef[] = [
     key: "chat", name: "Messenger", description: "Chat with colleagues, one-to-one or in groups", icon: "chat", tile: "from-cyan-400 to-sky-600",
     home: "/chat", prefixes: ["/chat"], layout: "list",
     groups: [{ items: [{ href: "/chat", label: "Messages", icon: "chat", module: "chat" }] }],
+  },
+  {
+    key: "ai", name: "AMS Assistant", description: "Ask anything, by text or voice", icon: "sparkles", tile: "from-fuchsia-400 to-purple-700",
+    home: "/assistant", prefixes: ["/assistant"], layout: "list",
+    groups: [{ items: [{ href: "/assistant", label: "Ask AMS", icon: "sparkles" }] }],
   },
   {
     key: "boss", name: "Boss dashboard", description: "The whole business at a glance", icon: "crown", tile: "from-amber-400 to-yellow-600",
