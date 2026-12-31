@@ -82,6 +82,12 @@ export const RELEASES: Release[] = [
         check: ["Sign in as HR → Approvals → Waiting for me lists every request, hers too", "Open her own leave request: Approve works", "Open a request she sent for another employee: Approve works"],
       },
       {
+        id: "half-early-3h", who: "HR admins", show: m("hr.attendance", "view"), href: "/hr/policies/planner",
+        title: "Leaving 3 hours early is a half day",
+        body: "On fixed timing, anyone who leaves 3 hours or more before their shift ends gets a half day, counted to the minute: shift ends 8 pm, out at 5:01 pm is a full day, out at 5:00 or 4:59 pm is a half day. HR can change the 3 hours in HR → Policies → Planner.",
+        check: ["HR → Policies → Planner: \"Half day if left this early\" shows 3", "Someone on an 11–8 shift who left at 4:59 pm shows Half day on the timesheet"],
+      },
+      {
         id: "employee-rules", who: "HR admins", show: m("hr.attendance", "edit"), feature: "hr-attrules",
         title: "Set overtime, grace and salary cuts per person", href: "/hr/attendance/rules",
         body: "Attendance → Employee rules. Tick one person or many, then choose: overtime (follow the shift, always, or none), the most overtime a day, their own grace minutes before late, whether lates cut salary, whether absent or short days cut salary, and attendance exempt. Each row shows this month's overtime, lates and absences, so you see what a rule changes. Attendance and the next payroll use it straight away.",

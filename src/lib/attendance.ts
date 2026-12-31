@@ -141,7 +141,9 @@ export function evaluateDay(input: {
   if (input.policy?.absentUnderMin && inside < input.policy.absentUnderMin && !input.leave) return { ...base, ...counted, lateMin, earlyMin, status: "absent", note: base.note ?? "Too short to count (attendance policy)" };
   // Policy Planner: coming in N hours late or leaving N hours early makes it a half day (instead of a late).
   const bigLate = !!input.policy?.halfLateMin && lateMin >= input.policy.halfLateMin;
-  const bigEarly = !!input.policy?.halfEarlyMin && earlyMin >= input.policy.halfEarlyMin;
+  // Counted to the minute, like check-in: shift ends 20:00, rule 3 h → out 17:01 is a full day, 17:00 or 16:59 a half day.
+  const earlyToMinute = endMin - Math.floor((checkOut.getTime() - day.getTime()) / 60_000);
+  const bigEarly = !!input.policy?.halfEarlyMin && earlyToMinute >= input.policy.halfEarlyMin;
   const half = inside < shift.halfDayMin || input.leave?.halfDay || bigLate || bigEarly;
   return { ...base, ...counted, lateMin, earlyMin, overtimeMin, status: half ? "half" : lateMin ? "late" : "present" };
 }

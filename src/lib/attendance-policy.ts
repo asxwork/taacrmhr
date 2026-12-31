@@ -30,7 +30,8 @@ export function attendancePolicy(): Promise<AttendancePolicy> {
       absentUnderMin: Math.max(0, Number(get(POLICY_KEYS.absentUnderMin)) || 0),
       overtimeAfterMin: Math.max(0, Number(get(POLICY_KEYS.overtimeAfterMin) ?? 30) || 0),
       halfLateMin: Math.max(0, Number(get(POLICY_KEYS.halfLateMin)) || 0),
-      halfEarlyMin: Math.max(0, Number(get(POLICY_KEYS.halfEarlyMin)) || 0),
+      // Leaving 3 hours or more before the shift ends = half day, unless HR saved another value (owner, Dec 2026).
+      halfEarlyMin: Math.max(0, Number(get(POLICY_KEYS.halfEarlyMin) ?? 180) || 0),
       overtimeRequests: get(POLICY_KEYS.overtimeRequests) === "on",
     };
   });
