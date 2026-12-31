@@ -185,6 +185,19 @@ model Notification {
   @@index([userId, createdAt])
 }
 
+/// Leak guard: lead views, copying, printing, phone changes and big list views, per person (kept 120 days).
+model LeakEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String // view | list | copy | print | phone_change
+  leadId    String?
+  detail    String?  @db.VarChar(300)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
 model Setting {
   key   String @id
   value String @db.Text // @text

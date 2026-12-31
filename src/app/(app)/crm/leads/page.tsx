@@ -1,4 +1,5 @@
 import { disabledFeatures } from "@/lib/features";
+import { LeakWatch } from "@/components/leak/leak-watch";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { memo } from "@/lib/memo";
@@ -47,6 +48,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     disabledFeatures(),
   ]);
   const newStage = statuses.find((x) => x.systemKey === "new");
+  const leakOn = !offFeatures.has("leak-guard") && !user.isSuperAdmin;
+  if (leakOn && initial.rows.length) void (await import("@/lib/leak-guard")).recordLeak(user, "list", null, `${initial.rows.length} leads, page ${page}`);
   const manageShared = user.isSuperAdmin || can(user, "settings.company", "edit");
   // Grouped in the filter menu by section; saved filters by their folder (team ones are shared by managers).
   // Same list and order as the team's Bitrix filters: quick ones, projects, sources, reports, reshuffle.
@@ -92,6 +95,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const columns = colRaw ? cleanColumns(JSON.parse(colRaw)) : DEFAULT_LEAD_COLUMNS;
   return (
     <>
+      {leakOn && <LeakWatch where="Leads list" />}
       <LeadsWorkspace
         key={JSON.stringify({ filters, view, page })}
         initial={initial}

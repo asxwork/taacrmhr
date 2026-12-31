@@ -13,7 +13,9 @@ import type { FormState } from "@/lib/utils";
 export async function fetchLeadList(query: string, view: "list" | "board", page: number, size?: number): Promise<LeadListData> {
   const user = await requirePermission("crm.leads");
   const filters = Object.fromEntries(new URLSearchParams(query)) as LeadFilters;
-  return loadLeadList(user, filters, view === "board" ? "board" : "list", Math.max(1, Math.floor(page) || 1), size);
+  const data = await loadLeadList(user, filters, view === "board" ? "board" : "list", Math.max(1, Math.floor(page) || 1), size);
+  if (data.rows.length) void (await import("@/lib/leak-guard")).recordLeak(user, "list", null, `${data.rows.length} leads, page ${page}${query ? ` (${query.slice(0, 80)})` : ""}`);
+  return data;
 }
 
 export async function changeLeadStage(id: string, statusId: string, note?: string): Promise<{ error?: string }> {

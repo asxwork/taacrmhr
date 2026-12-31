@@ -164,6 +164,11 @@ export async function saveLead(_: FormState, fd: FormData): Promise<FormState> {
       if (ownerId !== user.id) await notify(ownerId, `Lead assigned to you: ${name}`, { body: `By ${user.name}`, link: `/crm/leads/${id}`, email: true });
     }
     await audit(user.id, "update", "lead", id, `Updated lead ${name}`);
+    // Leak guard: a client's number swapped (e.g. for the agent's own) is worth a look.
+    if (existing.phone && phoneKey(existing.phone) !== phoneKey(phone)) {
+      const tail = (p: string) => (p ? `…${p.replace(/\D/g, "").slice(-4)}` : "none");
+      void (await import("@/lib/leak-guard")).recordLeak(user, "phone_change", id, `${tail(existing.phone)} → ${tail(phone)}`);
+    }
   } else {
     // A stage picked on the create screen, else the first open stage.
     const picked = str(fd, "statusId") && !(await manualHoldError(str(fd, "statusId"))) ? str(fd, "statusId") : "";

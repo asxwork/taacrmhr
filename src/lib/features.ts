@@ -40,6 +40,7 @@ export const FEATURES = [
   { key: "inventory", label: "Property inventory", group: "CRM", app: "crm", paths: ["/inventory"], about: "Projects, units and listings" },
   { key: "targets", label: "Targets & leaderboard", group: "CRM", app: "crm", paths: ["/reports/targets"], about: "Monthly calls, visits and deals goals per agent" },
   { key: "matches", label: "Property-match alerts", group: "CRM", app: "crm", paths: ["/crm/matches"], about: "Tell agents when a new or freed-up unit fits their leads" },
+  { key: "leak-guard", label: "Leak guard", group: "CRM", app: "crm", paths: ["/settings/leak-guard"], about: "Watches how client data could leave without an export: many leads opened in a short time, leads opened at night, other agents' leads, copying and printing on lead pages, a client's phone number swapped, big list views. Super Admins get an alert when someone passes the limits, and a page per person with what they opened. Super Admins aren't watched. Off until you switch it on." },
   { key: "crm-ai-matcher", label: "Matches: find with AI", group: "CRM", app: "crm", paths: ["/crm/matches/find"], about: "Type what the client wants in English, Urdu or Roman Urdu; AMS finds the listings and projects that fit, then similar ones, with a shortlist to send. Uses the AI service when it is set up on the server. Off until you switch it on." },
   { key: "summary", label: "Morning summary", group: "CRM", app: "crm", paths: [], about: "A daily 'your day' notification for every agent" },
   { key: "templates", label: "Message templates", group: "CRM", app: "crm", paths: ["/crm/templates"], about: "Ready-made WhatsApp and email messages on every lead" },
@@ -258,7 +259,7 @@ export type FeatureKey = (typeof FEATURES)[number]["key"];
 export const FEATURES_SETTING = "features.off";
 
 /** Features that start switched off until someone turns them on in Apps & features (not live yet). */
-export const DEFAULT_OFF = new Set<string>(["crm-sla", "crm-leave-cover", "crm-contact-process", "crm-collections", "boss-briefing", "boss-goals", "boss-profit", "crm-ai-matcher", "app-ai", "ai-agent-actions", "ai-voice"]);
+export const DEFAULT_OFF = new Set<string>(["crm-sla", "crm-leave-cover", "crm-contact-process", "crm-collections", "boss-briefing", "boss-goals", "boss-profit", "crm-ai-matcher", "app-ai", "ai-agent-actions", "ai-voice", "leak-guard"]);
 /** Every feature key the Apps & features page knew at its last save: a default-off feature not in it is still off. */
 export const FEATURES_SEEN_SETTING = "features.seen";
 

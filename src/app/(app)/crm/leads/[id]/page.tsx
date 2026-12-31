@@ -13,6 +13,7 @@ import { notFound } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
 import { ArrowLeft, ArrowRightLeft, CalendarClock, ChevronDown, FileText, Mail, MessageCircle, Pencil, Phone, Trash2 } from "lucide-react";
 import { disabledFeatures } from "@/lib/features";
+import { LeakWatch } from "@/components/leak/leak-watch";
 import { planNextCall, startFollowUpPlan } from "../../activity-actions";
 import { CADENCES } from "@/lib/deal-health";
 import { ContactProcessCard } from "@/components/crm/contact-process-card";
@@ -160,8 +161,11 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   const counts = { call: 0, meeting: 0, visit: 0, note: 0 } as Record<string, number>;
   for (const a of activities) if (a.type in counts && (a.doneAt || a.type === "note")) counts[a.type]!++;
   const ageDays = Math.max(0, Math.floor((Date.now() - +lead.createdAt) / 86_400_000));
+  const leakOn = !user.isSuperAdmin && !(await disabledFeatures()).has("leak-guard");
+  if (leakOn) void (await import("@/lib/leak-guard")).recordLeak(user, "view", id);
   return (
     <>
+      {leakOn && <LeakWatch leadId={id} where="Lead page" />}
       <ListLink href="/crm/leads" className="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
         <ArrowLeft className="size-4" /> Leads
       </ListLink>

@@ -98,6 +98,12 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "leak-guard", who: "Super Admin", href: "/settings/leak-guard", show: (c) => c.user.isSuperAdmin, feature: "leak-guard",
+        title: "Leak guard: see who opens, copies or changes client data",
+        body: "Settings → Leak guard lists, per person, how many leads they opened (and how many were other agents'), their busiest hour, leads opened at night, copying and printing on lead pages, phone numbers changed on leads, and exports. You get an alert (notification and email) when someone passes the limits you set. Super Admins aren't watched. Switched off by default: turn it on in Apps & features.",
+        check: ["Apps & features → CRM → switch on Leak guard", "Sign in as an agent, open a few leads and copy a phone number", "Settings → Leak guard: the agent is listed with leads opened and copies; click the name to see each one"],
+      },
+      {
         id: "projects-ai-big-files", who: "Super Admin and Projects managers", href: "/inventory/projects/ai", show: (c) => c.user.isSuperAdmin || can(c.user, "inventory.projects", "edit"),
         title: "Projects: big brochures upload, AI reads the whole payment plan",
         body: "Brochures and plans of any size up to 300 MB now upload in pieces with a progress bar, and a dropped connection only resends the last piece (new project form, a project's Files, and AI mode). AI mode now reads the payment plan table row by row (unit, size, total, down payment, monthly, quarterly, on possession) for you to check, matches amenities to AMS's list so they get icons, and reads very big brochures as text instead of skipping them.",

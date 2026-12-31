@@ -46,6 +46,7 @@ export async function runDaily(forceWeekly = false) {
   })().catch((e) => console.error("Daily leads report failed:", e));
   // Deals: down payments and instalments due; inventory: listings not updated in 30 days.
   await (await import("./ceo-briefing")).sendCeoBriefing().catch((e) => console.error("CEO briefing failed:", e));
+  await (await import("./leak-guard")).pruneLeakEvents().catch((e) => console.error("Leak guard clean-up failed:", e));
   await (await import("./deal-reminders")).runDealReminders().catch((e) => console.error("Deal reminders failed:", e));
   // Morning: each sales agent's plan for the day.
   await (await import("./day-summary")).sendMorningPlans().catch((e) => console.error("Morning plans failed:", e));
