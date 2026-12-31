@@ -66,14 +66,13 @@ export async function approversFor(req: RequestCore) {
 
 export async function canAct(user: SessionUser, req: RequestCore & { status: string }) {
   if (req.status !== "pending") return false;
-  // Nobody approves a request about themselves: one they sent, or one for their own employee record (sent for them,
-  // or made by AMS like an overtime request). A Super Admin may only when nobody else could approve it.
-  const own = req.requesterId === user.id
-    || !!(await db.employee.findFirst({ where: { id: req.employeeId, userId: user.id }, select: { id: true } }));
-  const approvers = await approversFor(req);
-  if (own) return user.isSuperAdmin && !approvers.some((id) => id !== user.id);
   if (user.isSuperAdmin) return true;
-  return approvers.includes(user.id);
+  const approvers = await approversFor(req);
+  if (!approvers.includes(user.id)) return false;
+  // HR admins may approve any request on their step: their own, and ones they sent for someone else (owner, Dec 2026).
+  if ((await import("./permissions")).isHrAdmin(user)) return true;
+  // Anyone else (e.g. a line manager) can't approve a request about themselves.
+  return !(await db.employee.findFirst({ where: { id: req.employeeId, userId: user.id }, select: { id: true } }));
 }
 
 export async function submitRequest(input: { type: string; employeeId: string; requesterId: string; title: string; summary?: string; payload: unknown }) {

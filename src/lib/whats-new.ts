@@ -77,9 +77,9 @@ export const RELEASES: Release[] = [
         check: ["Download AMS-Windows.exe again and open it", "Press Ctrl+T: a second tab opens; close AMS and open it: both tabs are back"],
       },
       {
-        id: "approvals-fix", who: "HR admins", show: m("hr.employees", "edit"), title: "Approvals: HR sees every request, never her own",
-        body: "Anyone given HR access for the whole company, also through a personal exception in Settings → Users, now gets every staff request to approve. Nobody can approve a request about themselves (their own leave, overtime or profile change), even one AMS made for them — a Super Admin approves those.",
-        check: ["Sign in as HR → Approvals → Waiting for me lists other people's requests", "Her own leave request has no Approve button for her"],
+        id: "approvals-fix", who: "HR admins", show: m("hr.employees", "edit"), title: "Approvals: HR sees and approves every request",
+        body: "Anyone given HR access for the whole company, also through a personal exception in Settings → Users, now gets every staff request to approve. HR can approve every request, including her own and ones she sent for someone else. A line manager still can't approve a request about themselves.",
+        check: ["Sign in as HR → Approvals → Waiting for me lists every request, hers too", "Open her own leave request: Approve works", "Open a request she sent for another employee: Approve works"],
       },
       {
         id: "employee-rules", who: "HR admins", show: m("hr.attendance", "edit"), feature: "hr-attrules",
