@@ -234,7 +234,9 @@ export async function changeDealCloseDate(_: FormState, fd: FormData): Promise<F
 /** Super Admin: approve or reject a closing-date request. */
 export async function decideDealCloseDate(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requirePermission("crm.deals");
-  const res = await decideCloseDate(user, str(fd, "requestId"), str(fd, "decision") === "approve", str(fd, "note").slice(0, 300) || null);
+  const picked = str(fd, "decision");
+  if (picked !== "approve" && picked !== "reject") return { error: "Press Approve or Reject." };
+  const res = await decideCloseDate(user, str(fd, "requestId"), picked === "approve", str(fd, "note").slice(0, 300) || null);
   revalidatePath("/crm/deals", "layout");
   return res;
 }

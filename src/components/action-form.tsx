@@ -130,7 +130,21 @@ export function ActionForm({
       .filter((el) => !(el instanceof HTMLInputElement && ["file", "submit", "button", "password"].includes(el.type)) && el.name !== "confirm")
       .map((el) => ({ el, value: el.value, checked: el instanceof HTMLInputElement ? el.checked : false }));
   };
+  // The button that was pressed (e.g. Approve / Reject, Local / Intl): its name and value are copied into the form
+  // as a hidden field, so the server always gets them (see SubmitterFix: React loses it on forms with an "id" field;
+  // a Reject click was saved as Approved, HR audit Dec 2026). The "Confirm & save" step re-sends the same button.
+  const lastSubmitter = useRef<HTMLButtonElement | HTMLInputElement | null>(null);
+  const keepSubmitter = (form: HTMLFormElement, submitter: HTMLButtonElement | HTMLInputElement | null) => {
+    form.querySelectorAll("input[data-submitter], input[data-submitter-fix]").forEach((el) => el.remove());
+    if (!submitter?.name) return;
+    const hidden = document.createElement("input");
+    hidden.type = "hidden"; hidden.name = submitter.name; hidden.value = submitter.value; hidden.dataset.submitter = "1";
+    form.appendChild(hidden);
+  };
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    const sub = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | HTMLInputElement | null) ?? null;
+    if (!confirmed.current) lastSubmitter.current = sub;
+    keepSubmitter(e.currentTarget, confirmed.current ? lastSubmitter.current : sub);
     remember(e.currentTarget);
     if (confirmed.current) { confirmed.current = false; return; }
     const items = reviewItems(e.currentTarget);
@@ -150,7 +164,7 @@ export function ActionForm({
             </dl>
             <div className="flex justify-end gap-2 border-t border-line px-5 py-3.5">
               <button type="button" onClick={() => setReviewing(null)} className={buttonClass("secondary")}>Back to edit</button>
-              <button type="button" onClick={() => { confirmed.current = true; setReviewing(null); formRef.current?.requestSubmit(); }} className={buttonClass("primary")}>Confirm &amp; save</button>
+              <button type="button" onClick={() => { confirmed.current = true; setReviewing(null); const sub = lastSubmitter.current; formRef.current?.requestSubmit(sub && sub.isConnected && sub.form === formRef.current ? sub : undefined); }} className={buttonClass("primary")}>Confirm &amp; save</button>
             </div>
           </div>
         </div>
