@@ -106,7 +106,7 @@ export async function connectMachine(host: string, port: number, savedKey: numbe
     for (const key of keys) {
       const zk = new Zkteco(host, port, 10_000, 0);
       try {
-        await within(openSession(zk, transport, key), 10_000, "connect");
+        await within(openSession(zk, transport, key), 6_000, "connect");
         return { zk, usedKey: key, transport };
       } catch (e) {
         const err = e instanceof Error ? e : new Error(String(e));

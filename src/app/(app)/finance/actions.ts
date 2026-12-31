@@ -114,12 +114,17 @@ export async function saveEntry(_: FormState, fd: FormData): Promise<FormState> 
     for (const { original, ...p } of saved) made.push({ id: (await db.finProof.create({ data: { ...p, entryId: e.id, createdById: user.id } })).id, original });
     readBillsLater(made);
   }
-  if (!before && kind === "expense" && !personal) await (await import("@/lib/finance-weekly")).alertBigExpense(e, user.name, cfg.alertAbove).catch(() => {});
-  if (status === "approved" && kind !== "in") await checkLowCash(accountId, amount).catch(() => {});
-  if (status === "approved" && kind === "expense" && !personal) await checkBudget(e.categoryId, e.date).catch(() => {});
-  if (status === "pending" && before?.status !== "pending") {
-    for (const uid of await financeApproverIds()) await notify(uid, `Approve expense: ${pkr(amount)}`, { body: `${description} — entered by ${user.name}`, link: `/finance/entries/${e.id}` });
-  }
+  // Alerts (big expense, low cash, budget, approvers) go out after the save has answered: each one reads users,
+  // settings and totals, and waiting for them made Quick entry saves take up to a minute (System health).
+  const wasNew = !before, wasPending = before?.status === "pending";
+  inBackground(async () => {
+    if (wasNew && kind === "expense" && !personal) await (await import("@/lib/finance-weekly")).alertBigExpense(e, user.name, cfg.alertAbove).catch(() => {});
+    if (status === "approved" && kind !== "in") await checkLowCash(accountId, amount).catch(() => {});
+    if (status === "approved" && kind === "expense" && !personal) await checkBudget(e.categoryId, e.date).catch(() => {});
+    if (status === "pending" && !wasPending) {
+      for (const uid of await financeApproverIds()) await notify(uid, `Approve expense: ${pkr(amount)}`, { body: `${description} — entered by ${user.name}`, link: `/finance/entries/${e.id}` });
+    }
+  });
   await audit(user.id, id ? "update" : "create", "finEntry", e.id, `${id ? "Edited" : "Added"} ${kind === "in" ? "money in" : kind} ${pkr(amount)}: ${description}`);
   refresh();
   redirect(str(fd, "back") || "/finance/entries");

@@ -39,6 +39,17 @@ function datasourceUrl() {
 
 const SIMULATE_DB_MS = Number(process.env.SIMULATE_DB_MS) || 0;
 
+// Slow queries go to the server log ("[ams] slow query …"), so a slow page or save on the live site shows which
+// table and which call it was (Hostinger → Node.js → Runtime logs; System health shows the slow pages).
+const SLOW_QUERY_MS = Number(process.env.SLOW_QUERY_MS) || 1000;
+async function timed<T>(model: string, operation: string, run: () => Promise<T>) {
+  const t0 = Date.now();
+  const r = await run();
+  const ms = Date.now() - t0;
+  if (ms >= SLOW_QUERY_MS) console.log(`[ams] slow query ${model}.${operation} ${ms} ms`);
+  return r;
+}
+
 function createClient() {
   const base = new PrismaClient({ datasourceUrl: datasourceUrl() });
   const client = base.$extends({
@@ -57,7 +68,7 @@ function createClient() {
           // Lead history: created / assigned / stage changes, whatever made them (form, bulk, rotation, API, sync).
           const result = model === "Lead" && ["create", "update", "updateMany"].includes(operation)
             ? await (await import("./lead-events")).withLeadEvents(base, operation, args as Parameters<typeof import("./lead-events").withLeadEvents>[2], () => query(args))
-            : await query(args);
+            : await timed(model, operation, () => query(args));
           if (before) await changeLog.saveChange(base, model, before);
           // Outbound webhooks (Settings → Developer resources), sent in the background.
           if ((model === "Lead" || model === "Activity" || model === "Deal") && (operation === "create" || operation === "update" || operation === "upsert")) {

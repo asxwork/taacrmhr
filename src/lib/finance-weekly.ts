@@ -54,8 +54,9 @@ export async function sendFinanceWeekly(force = false) {
 export async function alertBigExpense(entry: { id: string; amount: number; description: string }, byName: string, alertAbove: number) {
   if (!alertAbove || entry.amount < alertAbove) return;
   const users = await db.user.findMany({ where: { active: true }, select: { id: true } });
-  for (const { id } of users) {
-    const u = await loadUserById(id);
-    if (u && (u.isBoss || can(u, "finance.boss"))) await notify(id, `Big expense: ${pkr(entry.amount)}`, { body: `${entry.description} — by ${byName}`, link: `/finance/entries/${entry.id}` });
+  // Everyone's permissions read at once (one by one took a database round trip per user).
+  const loaded = await Promise.all(users.map(({ id }) => loadUserById(id)));
+  for (const u of loaded) {
+    if (u && (u.isBoss || can(u, "finance.boss"))) await notify(u.id, `Big expense: ${pkr(entry.amount)}`, { body: `${entry.description} — by ${byName}`, link: `/finance/entries/${entry.id}` });
   }
 }
