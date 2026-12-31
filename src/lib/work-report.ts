@@ -135,7 +135,7 @@ export async function remindWorkReports() {
   const [punched, callers, sent] = await Promise.all([
     db.attendancePunch.findMany({ where: { at: when }, select: { employee: { select: { userId: true } } }, distinct: ["employeeId"] }),
     db.callLog.findMany({ where: { startedAt: when }, select: { agentId: true }, distinct: ["agentId"] }).catch(() => []),
-    db.workReport.findMany({ where: { date }, select: { userId: true } }),
+    db.workReport.findMany({ where: { date, draft: false }, select: { userId: true } }), // a saved draft still gets the reminder
   ]);
   const done = new Set(sent.map((s) => s.userId));
   const ids = new Set([...punched.map((p) => p.employee?.userId), ...callers.map((c) => c.agentId)].filter((x): x is string => !!x && !done.has(x)));
@@ -159,7 +159,7 @@ export async function periodReportStats(from: string, to: string) {
   const when = { gte: start, lt: end };
   const [users, reports, calls, moves, acts, visits, deals, punches] = await Promise.all([
     db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    db.workReport.findMany({ where: { date: { gte: from, lte: to } }, select: { userId: true, date: true, blockers: true, submittedAt: true } }),
+    db.workReport.findMany({ where: { date: { gte: from, lte: to }, draft: false }, select: { userId: true, date: true, blockers: true, submittedAt: true } }),
     db.callLog.groupBy({ by: ["agentId"], where: { startedAt: when, channel: { not: "whatsapp" } }, _count: true }).catch(() => []),
     db.leadEvent.groupBy({ by: ["byId"], where: { at: when, kind: "stage" }, _count: true }),
     db.activity.groupBy({ by: ["ownerId"], where: { doneAt: when, type: { not: "system" } }, _count: true }),

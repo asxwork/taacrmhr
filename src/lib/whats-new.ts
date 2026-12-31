@@ -82,6 +82,16 @@ export const RELEASES: Release[] = [
         check: ["Sign in as HR → Approvals → Waiting for me lists every request, hers too", "Open her own leave request: Approve works", "Open a request she sent for another employee: Approve works"],
       },
       {
+        id: "dayreport-save", who: "Everyone", href: "/me/report", feature: "me-dayreport", title: "Daily report: Save button and auto-save",
+        body: "My Space → Daily report now has a Save button next to Send report: Save keeps it without sending, so you can finish it later. Once every line is filled in, it also saves by itself (you'll see \"Auto-saved\" and how many lines are filled). Your manager only counts it as sent after you press Send report.",
+        check: ["Open My Space → Daily report, fill two lines, press Save: the badge says Draft", "Fill every line and wait a moment: \"Auto-saved\" shows", "Press Send report: the badge turns green (Sent)"],
+      },
+      {
+        id: "dayreport-import", who: "HR and Super Admin", href: "/reports/day-reports/import", show: (c) => c.user.isSuperAdmin || can(c.user, "hr.employees", "edit"), feature: "dayreport-import", title: "Import old daily reports from WhatsApp",
+        body: "Team daily reports → Import old reports: pick the WhatsApp group's chat export (.txt or .zip) or paste messages. AMS finds every daily report, matches it to the person and the day, and puts its numbered lines into their report. You can change the person or day for any row before importing.",
+        check: ["In WhatsApp: group → Export chat → Without media", "Team daily reports → Import old reports → pick the file: the reports list with person and day", "Import, then open that day in Team daily reports: the report shows as Imported"],
+      },
+      {
         id: "reject-button-fix", who: "Everyone who approves requests", href: "/approvals", show: (c) => c.user.isSuperAdmin || can(c.user, "hr.employees", "edit") || can(c.user, "hr.leave", "approve") || can(c.user, "hr.attendance", "approve"),
         title: "Reject now really rejects",
         body: "Pressing Reject in Approvals was being saved as Approve. That is fixed: Reject now rejects and sends your comment back to the person. The same fix makes a candidate's stage buttons in Recruitment and \"Save & submit\" on an edited invoice work. Please look over requests you meant to reject before today: they may show as approved.",

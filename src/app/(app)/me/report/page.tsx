@@ -14,6 +14,7 @@ import { Mail } from "lucide-react";
 import { ReportAttachments, ReportFilesView } from "@/components/report-attachments";
 import { DayTimeline } from "@/components/day-timeline";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { ReportAutosave } from "@/components/report-autosave";
 import { Card, PageHeader } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { removeMailbox, saveMailbox, saveWorkReport } from "./actions";
@@ -84,10 +85,12 @@ export default async function MyDailyReport({ searchParams }: { searchParams: Pr
           <h2 className="mb-4 font-medium">Your day in AMS <span className="text-sm font-normal text-muted">· {items.length} {items.length === 1 ? "thing" : "things"}, exact times</span></h2>
           <DayTimeline items={items} />
         </Card>
-        <Card className={cn("p-5", report && "ring-1 ring-emerald-200")}>
+        <Card className={cn("p-5", report && (report.draft ? "ring-1 ring-amber-200" : "ring-1 ring-emerald-200"))}>
           <div className="mb-4 flex items-center justify-between gap-2">
             <h2 className="font-medium">Your report</h2>
-            {report && <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">Sent {format(report.updatedAt, "h:mm a")}</span>}
+            {report && (report.draft
+              ? <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">Draft · saved {format(report.updatedAt, "h:mm a")}, not sent</span>
+              : <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">Sent {format(report.submittedAt, "h:mm a")}{+report.updatedAt - +report.submittedAt > 60_000 ? ` · edited ${format(report.updatedAt, "h:mm a")}` : ""}</span>)}
           </div>
           {canEdit ? (
             <ActionForm action={saveWorkReport} review={false} className="space-y-4">
@@ -110,7 +113,13 @@ export default async function MyDailyReport({ searchParams }: { searchParams: Pr
               {mailbox?.verifiedAt ? (
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="email" value="1" defaultChecked className="size-4 accent-navy-900" /> Email it from <b className="font-medium">{mailbox.email}</b> to the admins and my manager</label>
               ) : <p className="text-xs text-muted">Connect your email below to also send the report to the admins and your manager by email.</p>}
-              <SubmitButton>{report ? "Update report" : "Send report"}</SubmitButton>
+              <div className="sticky bottom-0 -mx-5 -mb-5 space-y-2 rounded-b-xl border-t border-line bg-surface/95 px-5 py-3 backdrop-blur">
+                <ReportAutosave sent={!!report && !report.draft} />
+                <div className="flex flex-wrap gap-2">
+                  <SubmitButton name="intent" value="draft" variant="secondary">Save</SubmitButton>
+                  <SubmitButton name="intent" value="send">{report && !report.draft ? "Update report" : "Send report"}</SubmitButton>
+                </div>
+              </div>
             </ActionForm>
           ) : report ? (
             <div className="space-y-3 text-sm"><p className="whitespace-pre-line">{report.done}</p>{[...answers].filter(([, a]) => a).map(([q, a]) => <p key={q}><b>{q}</b> {a}</p>)}{report.tomorrow && <p className="whitespace-pre-line text-muted"><b className="text-ink">Tomorrow:</b> {report.tomorrow}</p>}<ReportFilesView files={files} /></div>

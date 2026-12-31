@@ -34,7 +34,7 @@ export function ReportFields({ fields, initial, autos, name, date, todos }: { fi
         return (
           <div key={f.label} className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2">
             <input type="hidden" name="q" value={f.label} />
-            <input type="hidden" name="a" value={shown(f, v)} />
+            <input type="hidden" name="a" value={shown(f, v)} data-filled={v.trim() ? "1" : "0"} />
             <span className="w-5 shrink-0 text-right text-xs font-semibold tabular-nums text-muted">{i + 1}.</span>
             <span className="min-w-0 flex-1 text-sm leading-tight">
               {f.label}

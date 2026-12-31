@@ -14,15 +14,20 @@ export function SubmitButton({
   pendingText = "Saving…",
   variant = "primary",
   className,
+  name,
+  value,
 }: {
   children: React.ReactNode;
   pendingText?: string;
   variant?: "primary" | "secondary" | "danger";
   className?: string;
+  /** For forms with two save buttons (e.g. Save / Send): the server reads which one was pressed. */
+  name?: string;
+  value?: string;
 }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} className={buttonClass(variant, className)}>
+    <button type="submit" name={name} value={value} disabled={pending} className={buttonClass(variant, className)}>
       {pending ? pendingText : children}
     </button>
   );

@@ -31,18 +31,31 @@ async function saveVoice(file: File, dir: string): Promise<{ path: string } | { 
   return { path: rel };
 }
 
-/** My daily report: what I did, my department's questions, tomorrow's plan, blockers, photos and voice notes. */
+/** The written parts of the report from the form (no files). */
+function writtenParts(fd: FormData) {
+  const done = str(fd, "done").slice(0, 5000);
+  const answers: ReportAnswer[] = fd.getAll("q").map((q, i) => ({ q: String(q).slice(0, 200), a: String(fd.getAll("a")[i] ?? "").trim().slice(0, 1000) }));
+  return {
+    done, answers,
+    data: { done, tomorrow: str(fd, "tomorrow").slice(0, 3000) || null, blockers: str(fd, "blockers").slice(0, 2000) || null, answers: answers.some((a) => a.a) ? JSON.stringify(answers) : null },
+  };
+}
+
+/**
+ * My daily report: what I did, my department's questions, tomorrow's plan, blockers, photos and voice notes.
+ * "Save" keeps it as a draft (not sent, nobody told); "Send report" sends it to the manager (and by email).
+ */
 export async function saveWorkReport(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
   if (user.viewAs && !user.viewAs.edit) return { error: "Read-only." };
   const date = str(fd, "date");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Pick the day." };
-  const done = str(fd, "done").slice(0, 5000);
-  const answers: ReportAnswer[] = fd.getAll("q").map((q, i) => ({ q: String(q).slice(0, 200), a: String(fd.getAll("a")[i] ?? "").trim().slice(0, 1000) }));
+  const asDraft = str(fd, "intent") === "draft";
+  const { done, answers, data: written } = writtenParts(fd);
   // With a template (numbered list) the notes are optional; without one, say what you did.
-  if (!answers.length && done.length < 5) return { error: "Write what you did today." };
+  if (!asDraft && !answers.length && done.length < 5) return { error: "Write what you did today." };
 
-  const existing = await db.workReport.findUnique({ where: { userId_date: { userId: user.id, date } }, select: { files: true } });
+  const existing = await db.workReport.findUnique({ where: { userId_date: { userId: user.id, date } }, select: { files: true, draft: true } });
   const keep = new Set(fd.getAll("keep").map(String));
   const files: ReportFile[] = parseJson<ReportFile[]>(existing?.files, []).filter((f) => keep.has(f.path));
   const dir = `work-reports/${user.id}`;
@@ -55,21 +68,37 @@ export async function saveWorkReport(_: FormState, fd: FormData): Promise<FormSt
     files.push({ path: r.path, name: f.name.slice(0, 80) || (voice ? "Voice note" : "Photo"), kind: voice ? "voice" : "photo" });
   }
 
-  const data = {
-    done, tomorrow: str(fd, "tomorrow").slice(0, 3000) || null, blockers: str(fd, "blockers").slice(0, 2000) || null,
-    answers: answers.some((a) => a.a) ? JSON.stringify(answers) : null, files: files.length ? JSON.stringify(files) : null,
-  };
+  // A sent report stays sent when saved again; a draft becomes sent on "Send report" (sent time = now).
+  const draft = asDraft ? (existing ? existing.draft : true) : false;
+  const data = { ...written, files: files.length ? JSON.stringify(files) : null, draft, ...(existing?.draft && !draft ? { submittedAt: new Date() } : {}) };
   await db.workReport.upsert({ where: { userId_date: { userId: user.id, date } }, update: data, create: { userId: user.id, date, ...data } });
+  revalidatePath("/me/report"); revalidatePath("/reports/day-reports");
+  if (draft) return { ok: true, message: "Saved. It isn't sent yet: press Send report when you're done." };
   // The manager hears when there's something blocking.
   const managerId = (await db.user.findUnique({ where: { id: user.id }, select: { managerId: true } }))?.managerId;
   if (data.blockers && managerId) await (await import("@/lib/notify")).notify(managerId, `${user.name} is blocked`, { body: data.blockers.slice(0, 300), link: `/reports/day-reports?date=${date}&open=${user.id}` }).catch(() => {});
-  revalidatePath("/me/report"); revalidatePath("/reports/day-reports");
   if (fd.get("email") === "1") {
     const r = await emailReport(user.id, user.name, date, { ...data, answers });
     if (r.error) return { ok: true, message: `Report saved, but the email didn't go: ${r.error}` };
-    return { ok: true, message: r.sent ? `Report saved and emailed to ${r.sent} ${r.sent === 1 ? "person" : "people"}.` : "Report saved. Email held (testing mode)." };
+    return { ok: true, message: r.sent ? `Report sent and emailed to ${r.sent} ${r.sent === 1 ? "person" : "people"}.` : "Report sent. Email held (testing mode)." };
   }
-  return { ok: true, message: "Report saved. Your manager can see it." };
+  return { ok: true, message: "Report sent. Your manager can see it." };
+}
+
+/**
+ * Auto-save while typing (once every line is filled in): keeps the words safe without sending anything.
+ * A new report is saved as a draft; a sent one is just updated. Photos and voice notes are left as they are.
+ */
+export async function autosaveWorkReport(fd: FormData): Promise<{ at?: string; error?: string }> {
+  const user = await requireUser();
+  if (user.viewAs && !user.viewAs.edit) return { error: "Read-only." };
+  const date = str(fd, "date");
+  const today = new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
+  const oldest = new Date(Date.now() + 5 * 3_600_000 - 2 * 86_400_000).toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today || date < oldest) return { error: "This day can't be changed." };
+  const { data } = writtenParts(fd);
+  await db.workReport.upsert({ where: { userId_date: { userId: user.id, date } }, update: data, create: { userId: user.id, date, ...data, draft: true } });
+  return { at: new Date().toISOString() };
 }
 
 /** The report by email from the person's own mailbox, to the Super Admins, Boss and their manager. */
