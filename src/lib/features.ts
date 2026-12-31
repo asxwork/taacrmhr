@@ -244,13 +244,14 @@ export const FEATURES = [
   { key: "boss-reports", label: "Daily reports", group: "Boss dashboard", app: "boss", paths: ["/boss?tab=reports"], about: "Today's daily reports live (sent, not yet, blockers) and everyone's report record for the period" },
   { key: "boss-tv", label: "Boss TV", group: "Boss dashboard", app: "boss", paths: ["/tv"], about: "Live all-in-one screen for a TV: today's leads, calls, visits, deals, agent leaderboard, pipeline, office and money; private TV link" },
   { key: "boss-layouts", label: "Boss layouts", group: "Boss dashboard", app: "boss", paths: ["/boss/layouts"], about: "What the boss dashboard shows" },
+  { key: "boss-briefing", label: "Morning CEO briefing", group: "Boss dashboard", app: "boss", paths: ["/boss/briefing"], about: "Yesterday on one screen every morning (leads, calls, visits, deals, cash in / out, what needs you, top and bottom agent), sent as a notification + email, with a WhatsApp copy. Off until you switch it on." },
 ] as const;
 export type FeatureKey = (typeof FEATURES)[number]["key"];
 
 export const FEATURES_SETTING = "features.off";
 
 /** Features that start switched off until someone turns them on in Apps & features (not live yet). */
-export const DEFAULT_OFF = new Set<string>(["crm-sla", "crm-leave-cover", "crm-contact-process", "crm-collections"]);
+export const DEFAULT_OFF = new Set<string>(["crm-sla", "crm-leave-cover", "crm-contact-process", "crm-collections", "boss-briefing"]);
 /** Every feature key the Apps & features page knew at its last save: a default-off feature not in it is still off. */
 export const FEATURES_SEEN_SETTING = "features.seen";
 

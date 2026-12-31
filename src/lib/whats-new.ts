@@ -98,6 +98,12 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "boss-briefing", who: "The owner (Boss / Super Admin)", href: "/boss/briefing", show: (c) => c.user.isSuperAdmin || c.user.isBoss, feature: "boss-briefing",
+        title: "Morning briefing",
+        body: "Every morning: yesterday's leads, calls, site visits, deals, cash in and out, what needs you today and the top and bottom agents, as a notification and email. Boss → Morning briefing shows it on one screen with Copy for WhatsApp.",
+        check: ["Settings → Apps & features → switch on \"Morning CEO briefing\"", "Boss → Morning briefing: yesterday's numbers", "Copy for WhatsApp and paste: the summary text"],
+      },
+      {
         id: "crm-collections", who: "Sales managers and agents", href: "/crm/collections", show: m("crm.deals"), feature: "crm-collections",
         title: "Collections: every unpaid instalment in one place",
         body: "CRM → Deals → Collections lists every client's unpaid instalments from the deals' payment plans: overdue first (a call list with days late), due in 7 days, this month. Each row has a ready WhatsApp reminder and Record payment. The top shows overdue, still due this month, collected this month and the next 3 months.",
