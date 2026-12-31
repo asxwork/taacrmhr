@@ -7,6 +7,7 @@ import { appearanceStyle, DEFAULT_APPEARANCE } from "@/lib/appearance";
 import { fileUrl } from "@/lib/files";
 import { DatePickerHost } from "@/components/date-picker-host";
 import { TimePickerHost } from "@/components/time-picker-host";
+import { SubmitterFix } from "@/components/submitter-fix";
 
 // Every page reads branding/settings from the database, so render per request instead of
 // prerendering at build time (which needs a live DB and crashes Prisma on Hostinger's thread limits).
@@ -27,7 +28,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const appearance = await getAppearance().catch((e) => { console.error("[layout] appearance unavailable:", e?.code ?? e?.message); return DEFAULT_APPEARANCE; });
   return (
     <html lang="en" data-theme={appearance.theme} data-density={appearance.density} style={appearanceStyle(appearance, fileUrl) as React.CSSProperties}>
-      <body className="font-sans">{children}<DatePickerHost /><TimePickerHost /></body>
+      <body className="font-sans">{children}<DatePickerHost /><TimePickerHost /><SubmitterFix /></body>
     </html>
   );
 }

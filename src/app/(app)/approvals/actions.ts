@@ -7,7 +7,10 @@ import { str, type FormState } from "@/lib/utils";
 
 export async function decideRequest(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
-  const decision = str(fd, "decision") === "rejected" ? "rejected" : "approved";
+  // Only an explicit Approve or Reject counts: a missing decision must never turn into an approval.
+  const picked = str(fd, "decision");
+  if (picked !== "approved" && picked !== "rejected") return { error: "Press Approve or Reject." };
+  const decision = picked;
   const res = await decide(user, str(fd, "id"), decision, str(fd, "comment") || undefined);
   if ("error" in res) return { error: res.error };
   revalidatePath("/", "layout");
