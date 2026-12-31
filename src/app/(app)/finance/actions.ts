@@ -108,6 +108,7 @@ export async function saveEntry(_: FormState, fd: FormData): Promise<FormState> 
     ...(fd.has("ocrText") && { ocrText: str(fd, "ocrText").slice(0, 20_000) || null }),
   };
   const e = id ? await db.finEntry.update({ where: { id }, data }) : await db.finEntry.create({ data: { ...data, createdById: user.id } });
+  if (!id) void import("@/lib/workflows").then((w) => w.expenseEvent(e.id));
   if (data.recurringId) await db.finRecurring.update({ where: { id: data.recurringId }, data: { lastPaid: date.toISOString().slice(0, 7) } }).catch(() => {});
   if (saved.length) {
     const made = [];

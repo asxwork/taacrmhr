@@ -95,6 +95,7 @@ export async function saveDeal(_: FormState, fd: FormData): Promise<FormState> {
     } });
     dealId = deal.id;
     if (close?.ask) await changeCloseDate(user, { id: deal.id, title, closedAt }, close.ask, "Closing date picked when the deal was added");
+    void import("@/lib/workflows").then(async (w) => { await w.dealEvent("deal.booked", deal.id); if (stage.kind === "won") await w.dealEvent("deal.won", deal.id); });
     await logSystem({ dealId }, `Deal created at ${stage.name}${tokenAmount ? ` · token ${tokenAmount.toLocaleString("en-PK")}` : ""}`, user.id);
     const unitScope = str(fd, "unitId") ? await unitWhere(user, "view") : null;
     const unit = unitScope ? await db.unit.findFirst({ where: { id: str(fd, "unitId"), ...unitScope }, include: { project: true, block: true } }) : null;
@@ -133,6 +134,7 @@ async function applyStage(user: SessionUser, id: string, stageId: string, reason
   await syncDealUnits(id);
   await logSystem({ dealId: id }, `Stage: ${deal.stage.name} → ${stage.name}${reason ? ` (${reason})` : ""}`, user.id);
   if (stage.kind !== "open") await audit(user.id, "update", "deal", id, `Deal ${deal.title} marked ${stage.kind}`);
+  if (stage.kind === "won" || stage.kind === "lost") void import("@/lib/workflows").then((w) => w.dealEvent(stage.kind === "won" ? "deal.won" : "deal.lost", id));
   return {};
 }
 

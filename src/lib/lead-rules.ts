@@ -240,6 +240,7 @@ export async function leadEvent(event: "created" | "stage", leadId: string) {
   await runLeadRules(event, leadId);
   const payload = await leadPayload(leadId);
   if (payload) void fireHook(event === "created" ? "lead.created" : "lead.stage", { lead: payload });
+  if (event === "created") void import("./workflows").then((w) => w.leadCreatedEvent(leadId));
 }
 
 /** "Test on a lead": does this rule match lead #N, and what would its script return? Changes nothing. */

@@ -2941,6 +2941,31 @@ model LeadRule {
   createdAt  DateTime  @default(now())
 }
 
+/// Settings → Workflows (Super Admin): "when this happens, do that" across AMS (deals, instalments, expenses, HR).
+model Workflow {
+  id        String    @id @default(cuid())
+  name      String
+  active    Boolean   @default(true)
+  trigger   String
+  /// JSON: { conditions, actions } (see src/lib/workflows.ts)
+  config    String    @db.Text // @text
+  runs      Int       @default(0)
+  lastRunAt DateTime?
+  createdAt DateTime  @default(now())
+}
+
+/// One run of a workflow (also stops timed workflows firing twice for the same record).
+model WorkflowRun {
+  id         String   @id @default(cuid())
+  workflowId String
+  entityId   String
+  note       String?  @db.VarChar(300)
+  at         DateTime @default(now())
+
+  @@index([workflowId, entityId])
+  @@index([at])
+}
+
 /// Timed rules fire once per lead (uncontacted) or once per quiet spell (idle).
 model LeadRuleHit {
   id     String   @id @default(cuid())

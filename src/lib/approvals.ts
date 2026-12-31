@@ -90,6 +90,7 @@ export async function submitRequest(input: { type: string; employeeId: string; r
   for (const id of await approversFor(req)) {
     if (id !== input.requesterId && id !== self) await notify(id, msg.title, { body: msg.body, link: `/approvals?open=${req.id}`, email: true });
   }
+  void import("./workflows").then((w) => w.requestEvent("request.submitted", req.id));
   return req;
 }
 
@@ -106,6 +107,7 @@ export async function decide(user: SessionUser, requestId: string, decision: "ap
     await onRejected(req, "rejected");
     const msg = await renderTemplate("rejected", { title: req.title, actor: user.name, reason: comment ?? "" });
     await notify(req.requesterId, msg.title, { body: msg.body, link: `/approvals?open=${req.id}`, email: true });
+    void import("./workflows").then((w) => w.requestEvent("request.decided", req.id));
     return { ok: true };
   }
 
@@ -120,6 +122,7 @@ export async function decide(user: SessionUser, requestId: string, decision: "ap
   await onApproved(req, user.id);
   const msg = await renderTemplate("approved", { title: req.title, actor: user.name });
   await notify(req.requesterId, msg.title, { body: msg.body, link: `/approvals?open=${req.id}`, email: true });
+  void import("./workflows").then((w) => w.requestEvent("request.decided", req.id));
   return { ok: true };
 }
 

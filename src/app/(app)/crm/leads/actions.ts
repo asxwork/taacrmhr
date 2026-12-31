@@ -281,6 +281,7 @@ export async function convertLead(_: FormState, fd: FormData): Promise<FormState
       unitNo: form.unitNo ?? unit?.unitNo ?? null, projectName: form.projectName ?? unit?.project?.name ?? null, community: form.community ?? unit?.area ?? null,
     },
   });
+  void import("@/lib/workflows").then(async (w) => { await w.dealEvent("deal.booked", deal.id); if (stage.kind === "won") await w.dealEvent("deal.won", deal.id); });
   if (unit) {
     const error = await attachUnitToDeal(deal, unit, user.id);
     if (error) await logSystem({ dealId: deal.id }, `Couldn't link ${unit.unitNo}: ${error}`, user.id);

@@ -504,6 +504,7 @@ export const APPS: AppDef[] = [
           { href: "/settings/roles", label: "Roles & Permissions", icon: "shield", module: "settings.roles" },
           { href: "/settings/security", label: "Security", icon: "lock", superAdmin: true },
           { href: "/settings/leak-guard", label: "Leak guard", icon: "lock", superAdmin: true },
+          { href: "/settings/workflows", label: "Workflows", icon: "sparkles", superAdmin: true },
         ],
       },
       {

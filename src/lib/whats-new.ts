@@ -98,6 +98,12 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "workflows", who: "Super Admin", href: "/settings/workflows", show: (c) => c.user.isSuperAdmin, feature: "workflows",
+        title: "Workflows: when this happens, AMS does that",
+        body: "Settings → Workflows: pick when (a deal is booked, closed or cancelled; an expense is added; an HR request is sent or decided; a client instalment is overdue; someone is late again and again; a new lead comes in), add conditions (amount at least, branch, words, request type) and what to do: tell the agent, their manager, Super Admins, the owner, chosen people or roles (also by email), add a task for the agent, or write a note. Every run is listed. Switched off by default.",
+        check: ["Apps & features → CRM → switch on Workflows", "Settings → Workflows → A deal is closed (won) → tell Super Admins, title \"{owner} closed {title}\" → Add", "Close a deal: you get the notification and the run shows under Recent runs"],
+      },
+      {
         id: "boss-branches", who: "The owner and Super Admin", href: "/boss/branches", show: (c) => c.user.isSuperAdmin || c.user.isBoss, feature: "boss-branches",
         title: "Branches side by side (DHA and Bahadurabad)",
         body: "Boss → Branches shows each office on one card: staff and who is in today, new leads, calls, site visits, meetings, deals booked, commission closed and the branch's spending, with the busiest people. Set monthly targets per branch (leads, visits, deals, commission) and see progress bars; a table compares the offices line by line. Switched off by default.",
