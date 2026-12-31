@@ -1,11 +1,11 @@
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { format } from "date-fns";
-import { Globe, MapPin, Target, Users } from "lucide-react";
+import { Globe, MapPin, Tag, Target, Users } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/permissions";
 import { dialerPeople, isCallSupervisor } from "@/lib/calls";
-import { ALL_KEY, GOAL_METRICS, campaignKey, dailyCounts, effectiveGoals, goalLabel, goalState, lastDays, savedGoals, type Goal, type Goals } from "@/lib/call-goals";
+import { ALL_KEY, GOAL_METRICS, campaignKey, prefixFor, prefixGoals, dailyCounts, effectiveGoals, goalLabel, goalState, lastDays, savedGoals, type Goal, type Goals } from "@/lib/call-goals";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ export const metadata = { title: "Call targets" };
 const TONE = { below: "bg-amber-50 text-amber-800 border-amber-200", met: "bg-emerald-50 text-emerald-800 border-emerald-200", over: "bg-sky-50 text-sky-800 border-sky-200" } as const;
 const DOT = { below: "bg-amber-400", met: "bg-emerald-500", over: "bg-sky-500" } as const;
 const BAR = { below: "bg-amber-400", met: "bg-emerald-500", over: "bg-sky-500" } as const;
-const FROM_TONE = { own: "bg-navy-900/5 text-navy-900", campaign: "bg-violet-50 text-violet-700", all: "bg-slate-100 text-slate-600" } as const;
+const FROM_TONE = { own: "bg-navy-900/5 text-navy-900", campaign: "bg-violet-50 text-violet-700", prefix: "bg-teal-50 text-teal-700", all: "bg-slate-100 text-slate-600" } as const;
 
 /** One "from – to" pair of boxes for a metric of a target key (an agent, a campaign or everyone). */
 function Range({ k, m, g, label, hint }: { k: string; m: string; g?: Goal; label: string; hint?: Goal }) {
@@ -45,9 +45,10 @@ export default async function CallTargetsPage({ searchParams }: { searchParams: 
   const days = lastDays(7);
   const today = days[0]!;
   const campaigns = await db.callCampaign.findMany({ where: { status: "active", roundOf: null }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, kind: true, dialPrefix: true } });
-  const [eff, own, levels, counts, ends] = await Promise.all([
+  const [eff, own, levels, counts, ends, prefixes] = await Promise.all([
     effectiveGoals(ids), savedGoals(ids), savedGoals([ALL_KEY, ...campaigns.map((c) => campaignKey(c.id))]),
     dailyCounts(ids, days), db.callDayNote.findMany({ where: { agentId: { in: ids }, date: today, endedAt: { not: null } } }),
+    prefixGoals(),
   ]);
   const endBy = new Map(ends.map((e) => [e.agentId, e]));
   const all: Goals = levels.get(ALL_KEY) ?? {};
@@ -62,7 +63,7 @@ export default async function CallTargetsPage({ searchParams }: { searchParams: 
 
   return (
     <>
-      <PageHeader title="Call targets" description="Set targets for everyone, per campaign (e.g. local numbers 250–300 calls a day, international 550–600) or for one agent. The most specific one counts: agent → campaign → everyone. Agents see their progress on the dialer." />
+      <PageHeader title="Call targets" description="Set targets for everyone, by campaign name prefix (e.g. every campaign starting “UK”), per campaign (e.g. local numbers 250–300 calls a day, international 550–600) or for one agent. The most specific one counts: agent → campaign → prefix → everyone. Agents see their progress on the dialer." />
 
       {/* Team today */}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -104,13 +105,34 @@ export default async function CallTargetsPage({ searchParams }: { searchParams: 
                 {GOAL_METRICS.map(([m]) => <td key={m} className="px-3 py-2.5"><Range k={ALL_KEY} m={m} g={all[m]} label="Everyone" /></td>)}
                 <td className="px-3 py-2.5"><Presets k={ALL_KEY} /></td>
               </tr>
+              {/* Prefixes: every campaign whose name starts with the text gets these targets. */}
+              <tr className="bg-teal-50/40"><td colSpan={GOAL_METRICS.length + 2} className="px-4 py-1.5 text-xs font-medium uppercase tracking-wide text-teal-800">By campaign name prefix <span className="font-normal normal-case text-muted">· campaigns whose name starts with the text (capitals don&apos;t matter; the longest match wins). Empty all boxes to remove one.</span></td></tr>
+              {prefixes.map((p) => {
+                const n = campaigns.filter((c) => prefixFor(c.name, prefixes)?.key === p.key);
+                return (
+                  <tr key={p.key}>
+                    <td className="px-4 py-2.5"><input type="hidden" name="agent" value={p.key} /><span className="flex items-center gap-2 font-medium"><Tag className="size-4 text-teal-600" /> Starts with “{p.prefix}”</span><span className="block max-w-xs truncate text-xs text-muted" title={n.map((c) => c.name).join(", ")}>{n.length ? `${n.length} active campaign(s): ${n.map((c) => c.name).join(", ")}` : "No active campaign matches yet"}</span></td>
+                    {GOAL_METRICS.map(([m]) => <td key={m} className="px-3 py-2.5"><Range k={p.key} m={m} g={p.goals[m]} label={`Prefix ${p.prefix}`} hint={all[m]} /></td>)}
+                    <td className="px-3 py-2.5"><Presets k={p.key} /></td>
+                  </tr>
+                );
+              })}
+              {[1, 2].map((i) => (
+                <tr key={`new${i}`}>
+                  <td className="px-4 py-2.5"><input type="hidden" name="agent" value={`@new${i}`} /><input name={`prefix_@new${i}`} placeholder="New prefix, e.g. UK" maxLength={40} className="input h-8 w-48" aria-label="New campaign name prefix" /></td>
+                  {GOAL_METRICS.map(([m]) => <td key={m} className="px-3 py-2.5"><Range k={`@new${i}`} m={m} label="New prefix" /></td>)}
+                  <td className="px-3 py-2.5" />
+                </tr>
+              ))}
+              <tr className="bg-violet-50/40"><td colSpan={GOAL_METRICS.length + 2} className="px-4 py-1.5 text-xs font-medium uppercase tracking-wide text-violet-800">Single campaigns <span className="font-normal normal-case text-muted">· these beat a prefix target</span></td></tr>
               {campaigns.map((c) => {
                 const k = campaignKey(c.id), g = levels.get(k) ?? {};
+                const pre = prefixFor(c.name, prefixes);
                 const working = [...eff.values()].filter((e) => e.campaign?.id === c.id).length;
                 return (
                   <tr key={c.id}>
-                    <td className="px-4 py-2.5"><input type="hidden" name="agent" value={k} /><span className="font-medium">{c.name}</span><span className="block text-xs text-muted">{c.kind === "sales" ? "Sales campaign" : "CSR campaign"}{working ? ` · ${working} agent(s) on it today` : ""}</span></td>
-                    {GOAL_METRICS.map(([m]) => <td key={m} className="px-3 py-2.5"><Range k={k} m={m} g={g[m]} label={c.name} hint={all[m]} /></td>)}
+                    <td className="px-4 py-2.5"><input type="hidden" name="agent" value={k} /><span className="font-medium">{c.name}</span><span className="block text-xs text-muted">{c.kind === "sales" ? "Sales campaign" : "CSR campaign"}{working ? ` · ${working} agent(s) on it today` : ""}{pre ? ` · prefix “${pre.prefix}”` : ""}</span></td>
+                    {GOAL_METRICS.map(([m]) => <td key={m} className="px-3 py-2.5"><Range k={k} m={m} g={g[m]} label={c.name} hint={pre?.goals[m] ?? all[m]} /></td>)}
                     <td className="px-3 py-2.5"><Presets k={k} /></td>
                   </tr>
                 );
@@ -153,7 +175,7 @@ export default async function CallTargetsPage({ searchParams }: { searchParams: 
                       <td className="w-64 px-3 py-2.5">
                         <div className="flex items-baseline justify-between gap-2 text-xs">
                           <span className="text-sm font-semibold tabular-nums">{c.calls}{main ? <span className="font-normal text-muted"> / {goalLabel(main)}</span> : null}</span>
-                          {e.from.calls && <span className={cn("truncate rounded px-1.5 py-0.5 text-[10px]", FROM_TONE[e.from.calls.kind])} title={e.from.calls.label}>{e.from.calls.kind === "own" ? "own" : e.from.calls.kind === "campaign" ? "campaign" : "everyone"}</span>}
+                          {e.from.calls && <span className={cn("truncate rounded px-1.5 py-0.5 text-[10px]", FROM_TONE[e.from.calls.kind])} title={e.from.calls.label}>{e.from.calls.kind === "own" ? "own" : e.from.calls.kind === "campaign" ? "campaign" : e.from.calls.kind === "prefix" ? "prefix" : "everyone"}</span>}
                         </div>
                         {main && <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-black/5"><div className={cn("h-full rounded-full", BAR[st!])} style={{ width: `${pct(c.calls, main.max ?? main.min)}%` }} /></div>}
                         <div className="mt-1 flex flex-wrap gap-1">

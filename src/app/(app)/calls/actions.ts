@@ -631,13 +631,25 @@ export async function deleteCallTemplate(fd: FormData) {
 export async function saveCallGoals(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
   if (!manager(user)) return { error: "Only calling supervisors can set targets." };
-  const { GOAL_METRICS } = await import("@/lib/call-goals");
+  const { GOAL_METRICS, prefixKey } = await import("@/lib/call-goals");
   const ids = [...new Set(fd.getAll("agent").map(String).filter(Boolean))];
   const num = (k: string) => { const v = str(fd, k); if (!v) return null; const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 && n <= 10_000 ? n : NaN; };
+  // New prefix rows: boxes named after "@new<n>", saved under the prefix typed in that row.
+  const fieldOf = new Map<string, string>();
+  for (const k of ids.filter((i) => i.startsWith("@new"))) {
+    const prefix = str(fd, `prefix_${k}`).trim();
+    if (!prefix) continue;
+    if (!/^[\p{L}\p{N} ._\-+#&/]{1,40}$/u.test(prefix)) return { error: `“${prefix}” can't be a prefix: letters, numbers, spaces and . _ - + # & / only, up to 40.` };
+    fieldOf.set(prefixKey(prefix), k);
+  }
+  const keys = [...ids.filter((i) => !i.startsWith("@new")), ...fieldOf.keys()];
   let saved = 0;
-  for (const agentId of ids) {
+  for (const agentId of [...new Set(keys)]) {
+    const f = fieldOf.get(agentId) ?? agentId;
     for (const [metric] of GOAL_METRICS) {
-      const lo = num(`${metric}_min_${agentId}`), hi = num(`${metric}_max_${agentId}`);
+      let lo = num(`${metric}_min_${f}`), hi = num(`${metric}_max_${f}`);
+      // A new row for a prefix that's already listed: where the new row is empty, the listed row's boxes count.
+      if (lo === null && hi === null && f !== agentId && ids.includes(agentId)) { lo = num(`${metric}_min_${agentId}`); hi = num(`${metric}_max_${agentId}`); }
       if (Number.isNaN(lo) || Number.isNaN(hi)) return { error: "Targets are whole numbers (0 to 10,000)." };
       if (lo === null && hi === null) { await db.callGoal.deleteMany({ where: { agentId, metric } }); continue; }
       // Only a "to" number: treat it as the exact target. "From" above "to": swapped.
@@ -651,7 +663,7 @@ export async function saveCallGoals(_: FormState, fd: FormData): Promise<FormSta
   if (preset) {
     const [key, kind] = preset.split("|");
     const range = kind === "intl" ? { min: 550, max: 600 } : kind === "local" ? { min: 250, max: 300 } : null;
-    if (key && range && (key === "@all" || key.startsWith("@c:") || ids.includes(key))) {
+    if (key && range && (key === "@all" || key.startsWith("@c:") || key.startsWith("@p:") || ids.includes(key))) {
       await db.callGoal.upsert({ where: { agentId_metric: { agentId: key, metric: "calls" } }, update: { ...range, createdById: user.id }, create: { agentId: key, metric: "calls", ...range, createdById: user.id } });
       saved++;
     }

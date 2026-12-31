@@ -82,6 +82,12 @@ export const RELEASES: Release[] = [
         check: ["Sign in as HR → Approvals → Waiting for me lists every request, hers too", "Open her own leave request: Approve works", "Open a request she sent for another employee: Approve works"],
       },
       {
+        id: "calls-prefix-targets", who: "Calling supervisors", href: "/calls/targets", show: m("calls", "assign"), feature: "calls-targets",
+        title: "Call targets by campaign name prefix",
+        body: "Calls → Targets has a new “By campaign name prefix” part: type a prefix (e.g. UK) and its targets apply to every campaign whose name starts with it, new campaigns included. Order: agent's own → campaign → prefix → everyone.",
+        check: ["Calls → Targets → type a prefix in “New prefix” with calls 250–300 → Save", "The row lists the campaigns it matches", "An agent calling one of them shows “prefix” next to today's count"],
+      },
+      {
         id: "approved-requests-count", who: "HR admins", show: m("hr.attendance", "view"), href: "/hr/attendance",
         title: "Approved corrections and overtime now show on the timesheet",
         body: "An approved attendance correction now replaces the wrong time: a 10 pm check-out corrected to 5 pm counts as 5 pm (the machine punch stays in the history). Overtime approved on a request shows on that day and is paid on the payslip, even on shifts that don't pay overtime by themselves.",

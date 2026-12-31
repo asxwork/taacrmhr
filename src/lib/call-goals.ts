@@ -16,7 +16,23 @@ export type Goals = Partial<Record<GoalMetric, Goal>>;
  */
 export const ALL_KEY = "@all";
 export const campaignKey = (id: string) => `@c:${id}`;
-export type GoalFrom = { kind: "own" | "campaign" | "all"; label: string };
+/** "@p:<PREFIX>": a target for every campaign whose name starts with that text (e.g. "UK" → "UK Leads Jan"). */
+export const PREFIX_KEY = "@p:";
+export const prefixKey = (prefix: string) => `${PREFIX_KEY}${prefix.trim().toUpperCase().slice(0, 40)}`;
+export type GoalFrom = { kind: "own" | "campaign" | "prefix" | "all"; label: string };
+
+/** The saved prefix targets, longest prefix first (the longest one that matches a campaign's name wins). */
+export async function prefixGoals() {
+  const rows = await db.callGoal.findMany({ where: { agentId: { startsWith: PREFIX_KEY } } });
+  const by = new Map<string, Goals>();
+  for (const r of rows) by.set(r.agentId, { ...(by.get(r.agentId) ?? {}), [r.metric]: { min: r.min, max: r.max } });
+  return [...by].map(([k, goals]) => ({ key: k, prefix: k.slice(PREFIX_KEY.length), goals })).sort((a, b) => b.prefix.length - a.prefix.length || a.prefix.localeCompare(b.prefix));
+}
+/** The prefix target whose prefix the campaign's name starts with (case ignored), longest first. */
+export const prefixFor = <T extends { prefix: string }>(name: string, list: T[]): T | null => {
+  const n = name.trim().toUpperCase();
+  return list.find((p) => p.prefix && n.startsWith(p.prefix)) ?? null;
+};
 
 /** The targets saved under the given keys (agents, campaigns or "@all"), as saved — nothing filled in. */
 export async function savedGoals(keys: string[]): Promise<Map<string, Goals>> {
@@ -46,15 +62,17 @@ export async function agentCampaigns(agentIds: string[]) {
 /** Each agent's targets in force today, and where each one comes from. */
 export async function effectiveGoals(agentIds: string[]) {
   const camps = await agentCampaigns(agentIds);
-  const saved = await savedGoals([...agentIds, ALL_KEY, ...[...camps.values()].map((c) => campaignKey(c.id))]);
+  const [saved, prefixes] = await Promise.all([savedGoals([...agentIds, ALL_KEY, ...[...camps.values()].map((c) => campaignKey(c.id))]), prefixGoals()]);
   const out = new Map<string, { goals: Goals; from: Partial<Record<GoalMetric, GoalFrom>>; campaign: { id: string; name: string } | null }>();
   for (const id of agentIds) {
     const camp = camps.get(id) ?? null;
     const goals: Goals = {}, from: Partial<Record<GoalMetric, GoalFrom>> = {};
     for (const [m] of GOAL_METRICS) {
       const own = saved.get(id)?.[m], c = camp ? saved.get(campaignKey(camp.id))?.[m] : undefined, all = saved.get(ALL_KEY)?.[m];
+      const pre = camp ? prefixFor(camp.name, prefixes) : null, p = pre?.goals[m];
       if (own) { goals[m] = own; from[m] = { kind: "own", label: "Own target" }; }
       else if (c) { goals[m] = c; from[m] = { kind: "campaign", label: `Campaign: ${camp!.name}` }; }
+      else if (p) { goals[m] = p; from[m] = { kind: "prefix", label: `Campaigns starting “${pre!.prefix}”` }; }
       else if (all) { goals[m] = all; from[m] = { kind: "all", label: "Everyone's target" }; }
     }
     out.set(id, { goals, from, campaign: camp });
