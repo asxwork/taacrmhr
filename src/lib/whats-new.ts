@@ -98,6 +98,12 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "hr-small-fixes", who: "HR", href: "/reports/hr", show: (c) => c.user.isSuperAdmin || can(c.user, "hr.employees", "edit"),
+        title: "HR: attrition trend, missing records, smoother attendance edits",
+        body: "Two new HR reports: Attrition Trend (month by month: headcount, joiners, leavers, turnover and why people left) and Missing Records (who has no CNIC, CNIC copy, date of birth, emergency contact, manager or shift). In attendance, changing only the status or note now saves straight away. And a request whose approver has left or is switched off now goes to HR instead of waiting.",
+        check: ["Reports → HR → Attrition Trend Report: one row per month", "Reports → HR → Missing Records: people with gaps, most first", "Attendance → open a day → change only Status → Save: it saves"],
+      },
+      {
         id: "calls-prefix-targets", who: "Calling supervisors", href: "/calls/targets", show: m("calls", "assign"), feature: "calls-targets",
         title: "Call targets by campaign name prefix",
         body: "Calls → Targets has a new “By campaign name prefix” part: type a prefix (e.g. UK) and its targets apply to every campaign whose name starts with it, new campaigns included. Order: agent's own → campaign → prefix → everyone.",

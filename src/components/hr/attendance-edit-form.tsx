@@ -91,6 +91,12 @@ export function AttendanceEditForm({ action, employeeId, date, checkIn, checkOut
   const [outTime, setOutTime] = useState(checkOut);
   const [inTime, setInTime] = useState(checkIn);
   // A check-out earlier than the check-in on the same date can only be after midnight: suggest the next day.
+  const [statusVal, setStatusVal] = useState(status);
+  const [noteVal, setNoteVal] = useState(note);
+  // Only the status or note changed and the times were left as they are: save it as a status change, so a time box
+  // left untouched doesn't block the save (HR audit, Dec 2026).
+  const onlyStatus = change !== "status" && (statusVal !== status || noteVal !== note) && inTime === checkIn && outTime === checkOut;
+  const sent: Choice = onlyStatus ? "status" : change;
   const outLooksNextDay = !!outTime && !!inTime && outDate === inDate && outTime < inTime;
   const DateSwitch = ({ value, set, name }: { value: string; set: (v: string) => void; name: string }) => (
     <div className="mt-2 flex gap-1.5">
@@ -106,7 +112,7 @@ export function AttendanceEditForm({ action, employeeId, date, checkIn, checkOut
     <ActionForm action={action} className="space-y-5">
       <input type="hidden" name="employeeId" value={employeeId} />
       <input type="hidden" name="date" value={date} />
-      <input type="hidden" name="change" value={change} />
+      <input type="hidden" name="change" value={sent} />
 
       <div>
         <span className={field}>What do you want to change?</span>
@@ -124,7 +130,7 @@ export function AttendanceEditForm({ action, employeeId, date, checkIn, checkOut
           {showIn && (
             <div className="block rounded-xl border border-line bg-canvas/50 p-3">
               <span className={field}>Check-in</span>
-              <TimeBox name="addIn" value={inTime} onChange={setInTime} required={change === "in"} />
+              <TimeBox name="addIn" value={inTime} onChange={setInTime} required={sent === "in"} />
               {checkIn && <span className="text-xs text-muted">now {checkIn}</span>}
               <DateSwitch value={inDate} set={setInDate} name="addInDate" />
             </div>
@@ -132,7 +138,7 @@ export function AttendanceEditForm({ action, employeeId, date, checkIn, checkOut
           {showOut && (
             <div className="block rounded-xl border border-line bg-canvas/50 p-3">
               <span className={field}>Check-out</span>
-              <TimeBox name="addOut" value={outTime} onChange={setOutTime} required={change === "out"} />
+              <TimeBox name="addOut" value={outTime} onChange={setOutTime} required={sent === "out"} />
               {checkOut && <span className="text-xs text-muted">now {checkOut}{checkOutDate && checkOutDate !== date ? " (next day)" : ""}</span>}
               <DateSwitch value={outDate} set={setOutDate} name="addOutDate" />
               {outLooksNextDay && <button type="button" onClick={() => setOutDate(next)} className="mt-2 block text-left text-xs font-medium text-amber-700 hover:underline">Earlier than the check-in: after midnight? Set it to {nice(next)}</button>}
@@ -145,16 +151,18 @@ export function AttendanceEditForm({ action, employeeId, date, checkIn, checkOut
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block">
           <span className={field}>Status</span>
-          <select name="status" defaultValue={status} className="input">
+          <select name="status" value={statusVal} onChange={(e) => setStatusVal(e.target.value)} className="input">
             <option value="auto">Automatic (from the times)</option>
             {statuses.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </label>
         <label className="block">
           <span className={field}>Note</span>
-          <input name="note" defaultValue={note} className="input" placeholder="e.g. Official duty at client site" />
+          <input name="note" value={noteVal} onChange={(e) => setNoteVal(e.target.value)} className="input" placeholder="e.g. Official duty at client site" />
         </label>
       </div>
+
+      {onlyStatus && <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900">Only the {statusVal !== status ? "status" : "note"} will change; the times stay as they are.</p>}
 
       <div className="sticky bottom-0 -mx-5 flex items-center gap-3 border-t border-line bg-surface/95 px-5 py-3 backdrop-blur sm:-mx-7 sm:px-7">
         <SubmitButton className="shrink-0 whitespace-nowrap">Save changes</SubmitButton>

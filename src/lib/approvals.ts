@@ -56,10 +56,12 @@ export async function approversFor(req: RequestCore) {
   if (await hrOnlyApprovals()) return hrApproverIds();
   const step = (await flowSteps(req.type))[req.step];
   if (!step) return [];
-  if (step.kind === "user" && step.userId) return [step.userId];
+  // A named approver or manager whose login is switched off (left, suspended) can't act: HR gets it instead.
+  const active = async (id: string | null | undefined) => !!id && !!(await db.user.findFirst({ where: { id, active: true }, select: { id: true } }));
+  if (step.kind === "user" && step.userId && (await active(step.userId))) return [step.userId];
   if (step.kind === "manager") {
     const emp = await db.employee.findUnique({ where: { id: req.employeeId }, select: { manager: { select: { userId: true } } } });
-    if (emp?.manager?.userId) return [emp.manager.userId];
+    if (await active(emp?.manager?.userId)) return [emp!.manager!.userId!];
   }
   return hrApproverIds();
 }

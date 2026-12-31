@@ -12,12 +12,14 @@ export const HR_REPORTS = [
   { value: "headcount", label: "Headcount Report", group: "People", about: "How many people by department, branch, designation, gender and type", dated: false },
   { value: "joiners", label: "New Joiners Report", group: "People", about: "Who joined in the period, with department and probation end", dated: true },
   { value: "leavers", label: "Leavers & Turnover Report", group: "People", about: "Who left, why, after how long, and the turnover rate", dated: true },
+  { value: "attrition", label: "Attrition Trend Report", group: "People", about: "Month by month: headcount, joiners, leavers and turnover rate, with why people left", dated: true },
   { value: "service", label: "Length of Service Report", group: "People", about: "Years of service and age of each employee, longest first", dated: false },
   { value: "probation", label: "Employee Probation Reports", group: "People", about: "Probation end dates, review scores and decisions", dated: false },
   { value: "contacts", label: "Emergency Contacts Report", group: "People", about: "Emergency contact, relation and phone for everyone", dated: false },
   { value: "birthdays", label: "Birthdays Report", group: "Celebrations", about: "Birthdays coming up in the period", dated: true, ahead: true },
   { value: "anniversaries", label: "Work Anniversaries Report", group: "Celebrations", about: "Work anniversaries coming up, with years completed", dated: true, ahead: true },
   { value: "documents", label: "Document Expiry Report", group: "Compliance", about: "CNIC, passport, licence and uploaded documents expiring (or already expired)", dated: true, ahead: true },
+  { value: "missing-records", label: "Missing Records (Compliance) Report", group: "Compliance", about: "Who is missing CNIC, date of birth, phone, emergency contact, department, manager, shift or a CNIC copy", dated: false },
   { value: "assets", label: "Assets Report", group: "Compliance", about: "Company equipment and who holds it", dated: false },
   { value: "leave-balances", label: "Leave Balance Report", group: "Leave & time", about: "Entitled, used, pending and available days per leave type", dated: false },
   { value: "leave-taken", label: "Leave Taken Report", group: "Leave & time", about: "Approved leave in the period, by employee and type", dated: true },
@@ -105,6 +107,46 @@ export async function hrTable(type: HrReport, from: Date, to: Date, scope: Prism
           ["Total", "", `${rows.length} left`, "", "", "", "", "Turnover", `${rate} (headcount ${startCount} → ${endCount})`],
         ],
       };
+    }
+    case "attrition": {
+      // One row per month in the range: headcount at the start and end, joiners, leavers, monthly turnover.
+      const emps = await db.employee.findMany({ where: scope, select: { joiningDate: true, leftAt: true, lastWorkingDay: true, status: true, exitType: true } });
+      const leftOn = (e: (typeof emps)[number]) => e.leftAt ?? (e.status === "left" ? e.lastWorkingDay : null);
+      const on = (at: Date) => emps.filter((e) => e.joiningDate <= at && (!leftOn(e) || leftOn(e)! > at)).length;
+      const out: (string | number)[][] = [];
+      let totalLeft = 0, totalJoined = 0;
+      for (let m = new Date(from.getFullYear(), from.getMonth(), 1); m <= to; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
+        const end = new Date(m.getFullYear(), m.getMonth() + 1, 0, 23, 59, 59);
+        const startN = on(new Date(m.getTime() - 1)), endN = on(end);
+        const joined = emps.filter((e) => e.joiningDate >= m && e.joiningDate <= end).length;
+        const leavers = emps.filter((e) => { const l = leftOn(e); return !!l && l >= m && l <= end; });
+        const why = new Map<string, number>();
+        for (const e of leavers) why.set(e.exitType || "not set", (why.get(e.exitType || "not set") ?? 0) + 1);
+        const avg = (startN + endN) / 2;
+        totalLeft += leavers.length; totalJoined += joined;
+        out.push([format(m, "MMM yyyy"), startN, joined, leavers.length, endN, avg ? `${((leavers.length / avg) * 100).toFixed(1)}%` : "—", [...why].map(([k, n]) => `${k} ${n}`).join(", ")]);
+      }
+      return { head: ["Month", "Headcount at start", "Joined", "Left", "Headcount at end", "Turnover", "Why they left"], rows: [...out, ["Total", "", totalJoined, totalLeft, "", "", ""]] };
+    }
+    case "missing-records": {
+      const rows = await db.employee.findMany({
+        where: { ...scope, status: { not: "left" } }, orderBy: { fullName: "asc" },
+        select: { code: true, fullName: true, cnic: true, dob: true, phone: true, emergencyPhone: true, departmentId: true, designationId: true, managerId: true, shiftId: true, department: { select: { name: true } }, documents: { select: { type: true, title: true } }, relatives: { where: { emergency: true }, select: { id: true }, take: 1 } },
+      });
+      const list = rows.map((e) => {
+        const miss: string[] = [];
+        if (!e.cnic) miss.push("CNIC number");
+        if (!e.documents.some((x) => /cnic/i.test(`${x.type} ${x.title}`))) miss.push("CNIC copy");
+        if (!e.dob) miss.push("Date of birth");
+        if (!e.phone) miss.push("Phone");
+        if (!e.emergencyPhone && !e.relatives.length) miss.push("Emergency contact");
+        if (!e.departmentId) miss.push("Department");
+        if (!e.designationId) miss.push("Designation");
+        if (!e.managerId) miss.push("Line manager");
+        if (!e.shiftId) miss.push("Shift");
+        return { e, miss };
+      }).filter((x) => x.miss.length).sort((a, b) => b.miss.length - a.miss.length);
+      return { head: ["Code", "Name", "Department", "Missing", "What's missing"], rows: [...list.map(({ e, miss }) => [e.code, e.fullName, e.department?.name ?? "", miss.length, miss.join(", ")]), ["Total", `${list.length} of ${rows.length} people`, "", "", ""]] };
     }
     case "service": {
       const now = new Date();
