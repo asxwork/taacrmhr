@@ -98,6 +98,12 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "crm-collections", who: "Sales managers and agents", href: "/crm/collections", show: m("crm.deals"), feature: "crm-collections",
+        title: "Collections: every unpaid instalment in one place",
+        body: "CRM → Deals → Collections lists every client's unpaid instalments from the deals' payment plans: overdue first (a call list with days late), due in 7 days, this month. Each row has a ready WhatsApp reminder and Record payment. The top shows overdue, still due this month, collected this month and the next 3 months.",
+        check: ["Settings → Apps & features → switch on \"Deals: instalment collection center\"", "CRM → Deals → Collections: overdue rows show days late", "Press WhatsApp reminder: WhatsApp opens with the message filled in"],
+      },
+      {
         id: "hr-small-fixes", who: "HR", href: "/reports/hr", show: (c) => c.user.isSuperAdmin || can(c.user, "hr.employees", "edit"),
         title: "HR: attrition trend, missing records, smoother attendance edits",
         body: "Two new HR reports: Attrition Trend (month by month: headcount, joiners, leavers, turnover and why people left) and Missing Records (who has no CNIC, CNIC copy, date of birth, emergency contact, manager or shift). In attendance, changing only the status or note now saves straight away. And a request whose approver has left or is switched off now goes to HR instead of waiting.",

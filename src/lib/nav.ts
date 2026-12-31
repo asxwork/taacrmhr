@@ -77,6 +77,7 @@ export const APPS: AppDef[] = [
           { href: "/crm/deals?show=board", label: "Board", icon: "layout", module: "crm.deals" },
           { href: "/crm/deals/report", label: "Deals report", icon: "chart", module: "crm.deals" },
           { href: "/crm/commissions", label: "Commissions", icon: "wallet", module: "crm.deals" },
+          { href: "/crm/collections", label: "Collections", icon: "wallet", module: "crm.deals" },
         ],
       },
       {

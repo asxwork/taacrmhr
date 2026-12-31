@@ -66,6 +66,7 @@ export const FEATURES = [
   { key: "crm-dealreport", label: "Deals report", group: "CRM", app: "crm", paths: ["/crm/deals/report"], about: "Bookings, closings, cancellations, value and commission per agent, by month" },
   { key: "crm-dealclient", label: "Deals: client page link", group: "CRM", app: "crm", paths: [], about: "A link for the client showing their token, down payment and payment schedule (no login)" },
   { key: "crm-dealhealth", label: "Deals: health score", group: "CRM", app: "crm", paths: [], about: "Red / amber / green on each deal from overdue payments, days stuck in a stage, missing papers and the handover" },
+  { key: "crm-collections", label: "Deals: instalment collection center", group: "CRM", app: "crm", paths: ["/crm/collections"], about: "Every client's unpaid instalments in one list: overdue first as a call list, a ready WhatsApp reminder, collected this month and the next 3 months' forecast. Off until you switch it on." },
   { key: "crm-dealhandover", label: "Deals: handover checklist", group: "CRM", app: "crm", paths: [], about: "After closing: final payment, possession letter, keys, utilities, NOC and feedback, with who did each and when" },
   { key: "crm-dealsplit", label: "Deals: commission split", group: "CRM", app: "crm", paths: [], about: "Several agents, a CSR or a partner sharing one deal's commission, each with their % or amount and paid / not paid" },
   { key: "crm-dealpapers", label: "Deals: token receipt & booking form", group: "CRM", app: "crm", paths: [], about: "Print-ready token receipt and booking form PDFs made from the deal" },
@@ -249,7 +250,7 @@ export type FeatureKey = (typeof FEATURES)[number]["key"];
 export const FEATURES_SETTING = "features.off";
 
 /** Features that start switched off until someone turns them on in Apps & features (not live yet). */
-export const DEFAULT_OFF = new Set<string>(["crm-sla", "crm-leave-cover", "crm-contact-process"]);
+export const DEFAULT_OFF = new Set<string>(["crm-sla", "crm-leave-cover", "crm-contact-process", "crm-collections"]);
 /** Every feature key the Apps & features page knew at its last save: a default-off feature not in it is still off. */
 export const FEATURES_SEEN_SETTING = "features.seen";
 
