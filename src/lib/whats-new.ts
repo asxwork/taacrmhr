@@ -98,6 +98,12 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "boss-branches", who: "The owner and Super Admin", href: "/boss/branches", show: (c) => c.user.isSuperAdmin || c.user.isBoss, feature: "boss-branches",
+        title: "Branches side by side (DHA and Bahadurabad)",
+        body: "Boss → Branches shows each office on one card: staff and who is in today, new leads, calls, site visits, meetings, deals booked, commission closed and the branch's spending, with the busiest people. Set monthly targets per branch (leads, visits, deals, commission) and see progress bars; a table compares the offices line by line. Switched off by default.",
+        check: ["Apps & features → Boss dashboard → switch on Branches side by side", "Boss → Branches: a card for each branch (add Bahadurabad / BHD in Company & branches if missing)", "Open Monthly targets on BHD → enter 100 leads → Save: the bar shows progress"],
+      },
+      {
         id: "leak-guard", who: "Super Admin", href: "/settings/leak-guard", show: (c) => c.user.isSuperAdmin, feature: "leak-guard",
         title: "Leak guard: see who opens, copies or changes client data",
         body: "Settings → Leak guard lists, per person, how many leads they opened (and how many were other agents'), their busiest hour, leads opened at night, copying and printing on lead pages, phone numbers changed on leads, and exports. You get an alert (notification and email) when someone passes the limits you set. Super Admins aren't watched. Switched off by default: turn it on in Apps & features.",

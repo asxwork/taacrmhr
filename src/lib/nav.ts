@@ -446,7 +446,7 @@ export const APPS: AppDef[] = [
     key: "boss", name: "Boss dashboard", description: "The whole business at a glance", icon: "crown", tile: "from-amber-400 to-yellow-600",
     home: "/boss", prefixes: ["/boss"], layout: "list",
     groups: [
-      { items: [{ href: "/boss", label: "Boss dashboard", icon: "crown", boss: true }, { href: "/boss/briefing", label: "Morning briefing", icon: "gauge", boss: true }, { href: "/boss/goals", label: "Goal planner", icon: "gauge", boss: true }, { href: "/boss/profit", label: "Profit per agent", icon: "wallet", boss: true }] },
+      { items: [{ href: "/boss", label: "Boss dashboard", icon: "crown", boss: true }, { href: "/boss/briefing", label: "Morning briefing", icon: "gauge", boss: true }, { href: "/boss/goals", label: "Goal planner", icon: "gauge", boss: true }, { href: "/boss/profit", label: "Profit per agent", icon: "wallet", boss: true }, { href: "/boss/branches", label: "Branches", icon: "building", boss: true }] },
       // The CRM reports and the Finance dashboard open inside the Boss app too (same pages as in CRM / Finance).
       { label: "CRM reports", items: [
         { href: "/reports/crm", label: "CRM report", icon: "pie", module: "reports.crm" },
