@@ -8,6 +8,7 @@ import { deleteUpload, saveUpload } from "@/lib/files";
 import { SUMMARY_KINDS, factsFromUploads, summarizeProject } from "@/lib/project-summary";
 import { str, type FormState } from "@/lib/utils";
 import { addProjectFiles, filesOf } from "@/lib/project-files";
+import { clearBigUploads, filesIn } from "@/lib/big-upload";
 import { readFile } from "node:fs/promises";
 import { resolveUpload } from "@/lib/files";
 import { pdfPageCount, replacePages } from "@/lib/pdf-pages";
@@ -20,12 +21,13 @@ export async function uploadProjectFile(_: FormState, fd: FormData): Promise<For
   const user = await requirePermission("inventory.projects", "edit");
   const project = await db.project.findUnique({ where: { id: str(fd, "projectId") }, select: { id: true, name: true } });
   if (!project) return { error: "Project not found." };
-  const chosen = filesOf(fd, "file");
-  if (!chosen.length) return { error: "Choose a file." };
+  const chosen = await filesIn(fd, "file", user.id);
+  if (!chosen.length) return { error: "Choose a file (wait for a big one to finish uploading)." };
   // "Put our cover / back page on it": PDFs get those pages replaced before saving.
   const files = await brandFiles(chosen, fd, "brand");
   if ("error" in files) return files;
   const r = await addProjectFiles(project.id, str(fd, "kind"), files, user.id, str(fd, "title"));
+  await clearBigUploads(fd, ["file"], user.id);
   if ("error" in r) return { error: r.error };
   const remake = r.remake;
   await audit(user.id, "create", "projectFile", r.ids[0]!, `${r.ids.length} file(s) added to ${project.name}`);
@@ -113,7 +115,7 @@ export async function replaceProjectFilePages(_: FormState, fd: FormData): Promi
 export async function aiReadProject(fd: FormData): Promise<{ facts: import("@/lib/project-summary").ProjectFacts; by: "ai" | "text" } | { error: string }> {
   const user = await requirePermission("inventory.projects", "create");
   if (!user.isSuperAdmin) return { error: "AI mode is for Super Admins only." };
-  const files = filesOf(fd, "file");
+  const files = await filesIn(fd, "file", user.id);
   const pasted = String(fd.get("text") ?? "");
   if (!files.length && !pasted.trim()) return { error: "Choose the brochure and payment plan files, or paste the project's details." };
   const r = await factsFromUploads(files, 8, pasted).catch((e) => { console.error("AI mode: reading the files failed:", e); return null; });

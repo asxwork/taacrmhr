@@ -98,6 +98,12 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "projects-ai-big-files", who: "Super Admin and Projects managers", href: "/inventory/projects/ai", show: (c) => c.user.isSuperAdmin || can(c.user, "inventory.projects", "edit"),
+        title: "Projects: big brochures upload, AI reads the whole payment plan",
+        body: "Brochures and plans of any size up to 300 MB now upload in pieces with a progress bar, and a dropped connection only resends the last piece (new project form, a project's Files, and AI mode). AI mode now reads the payment plan table row by row (unit, size, total, down payment, monthly, quarterly, on possession) for you to check, matches amenities to AMS's list so they get icons, and reads very big brochures as text instead of skipping them.",
+        check: ["Inventory → Projects → AI mode → choose a big brochure (over 8 MB): it shows Uploading …%", "Read with AI → the Payment plan by unit table is filled (with the AI key on)", "Create project → the brochure is in the project's Files"],
+      },
+      {
         id: "ai-assistant", who: "Everyone", href: "/assistant", feature: "app-ai",
         title: "AMS Assistant: ask anything",
         body: "A new app, AMS Assistant: ask in English, Urdu or Roman Urdu (\"aaj mere kitne follow-ups hain?\", \"is mahine kitni leads aayi source wise?\", \"10 marla ghar Bahria 2.5 crore tak\", \"how do I request leave?\"). It answers from AMS with links, and only sees what you can see. With \"Do things for me\" it can prepare a new lead, a follow-up, a note or a stage change: nothing is saved until you press Confirm. With voice switched on: speak instead of typing, hear answers, or use hands-free Call mode.",

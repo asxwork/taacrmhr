@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { ListLink } from "@/components/list-memory";
+import { BigFileInput } from "@/components/upload/big-file-input";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Building2, CalendarClock, Home, Wallet, Camera, Download, FileText, MapPin, MessageCircle, Pencil, PlayCircle, Sparkles, Trash2, UserCog } from "lucide-react";
 import { format } from "date-fns";
@@ -424,7 +425,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                     <select name="kind" className="input" aria-label="File type">{PROJECT_FILE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}</select>
                     <input name="title" className="input" placeholder="Title (optional)" aria-label="Title" />
                   </div>
-                  <input name="file" type="file" multiple required accept="application/pdf,image/jpeg,image/png,image/webp" className={fileInput} aria-label="Files" />
+                  <BigFileInput name="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className={fileInput} />
                   <BrandPagesFields fileInput="file" saved={{ first: saved.has(DESIGN_KEYS.first), last: saved.has(DESIGN_KEYS.last) }} />
                   <SubmitButton pendingText="Uploading…">Upload</SubmitButton>
                 </ActionForm>
