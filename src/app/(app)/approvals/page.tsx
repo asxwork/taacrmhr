@@ -6,7 +6,8 @@ import type { Prisma } from "@prisma/client";
 import { Check, Circle, X } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { scopeFor } from "@/lib/permissions";
+import { isHrAdmin, scopeFor } from "@/lib/permissions";
+import { disabledFeatures } from "@/lib/features";
 import { canAct, flowSteps, pendingForUser } from "@/lib/approvals";
 import { APPROVAL_TYPES, SELF_EDITABLE } from "@/lib/hr-shared";
 import { requestTypeByType } from "@/lib/request-types";
@@ -24,6 +25,7 @@ type SP = { tab?: string; open?: string; type?: string };
 export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireUser();
   const sp = await searchParams;
+  const off = await disabledFeatures();
   const isHr = user.isSuperAdmin || scopeFor(user, "hr.employees", "view") === "all";
   // ?type= narrows to one kind of request (HR → Requests → Leave › Approvals, etc.).
   const type = sp.type && sp.type in APPROVAL_TYPES ? sp.type : undefined;
@@ -54,7 +56,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader title={type ? `${APPROVAL_TYPES[type]} requests` : "Approvals"} description="Requests waiting for you, and the ones you’ve sent." />
+      <PageHeader title={type ? `${APPROVAL_TYPES[type]} requests` : "Approvals"} description="Requests waiting for you, and the ones you’ve sent." actions={isHr && isHrAdmin(user) && !off.has("approvals-undo") ? <Link href="/approvals/review" className="inline-flex h-9 items-center rounded-lg border border-line px-3 text-sm hover:bg-canvas">Check approvals made by mistake</Link> : undefined} />
       {type && <p className="mb-3 text-sm text-muted">Only {APPROVAL_TYPES[type]!.toLowerCase()} requests. <Link href={tab === "waiting" ? "/approvals" : `/approvals?tab=${tab}`} className="underline hover:text-ink">Show all types</Link></p>}
       <div className="mb-4 flex max-w-full overflow-x-auto rounded-lg bg-black/5 p-0.5 sm:w-fit">
         {([["waiting", `Waiting for me${waiting.length ? ` (${waiting.length})` : ""}`], ["mine", "My requests"], ...(isHr ? [["all", "All requests"]] : [])] as [string, string][]).map(([t, label]) => (

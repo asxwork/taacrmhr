@@ -94,8 +94,8 @@ export const RELEASES: Release[] = [
       {
         id: "reject-button-fix", who: "Everyone who approves requests", href: "/approvals", show: (c) => c.user.isSuperAdmin || can(c.user, "hr.employees", "edit") || can(c.user, "hr.leave", "approve") || can(c.user, "hr.attendance", "approve"),
         title: "Reject now really rejects",
-        body: "Pressing Reject in Approvals was being saved as Approve. That is fixed: Reject now rejects and sends your comment back to the person. The same fix makes a candidate's stage buttons in Recruitment and \"Save & submit\" on an edited invoice work. Please look over requests you meant to reject before today: they may show as approved.",
-        check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
+        body: "Pressing Reject in Approvals was being saved as Approve. That is fixed: Reject now rejects and sends your comment back to the person. The same fix makes a candidate's stage buttons in Recruitment and \"Save & submit\" on an edited invoice work. HR: Approvals → \"Check approvals made by mistake\" lists the ones that were most likely meant as Reject (a reason was typed) and undoes them: rejected, what it changed put back, the person told.",
+        check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
         id: "calls-prefix-targets", who: "Calling supervisors", href: "/calls/targets", show: m("calls", "assign"), feature: "calls-targets",

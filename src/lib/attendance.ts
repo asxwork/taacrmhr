@@ -453,6 +453,23 @@ export async function importDevicePunches(rows: DevicePunch[], byUserId: string 
 }
 
 /** Approved correction: adds the requested in/out times as manual punches and marks the day corrected. */
+/** Reverse an approved correction: remove the manual punches it added at the corrected times and the day it set. */
+export async function undoCorrection(employeeId: string, payload: { date: string; checkIn?: string; checkOut?: string }, actorId: string | null) {
+  const day = startOfDay(new Date(payload.date));
+  if (Number.isNaN(day.getTime())) return;
+  const emp = await db.employee.findUnique({ where: { id: employeeId }, select: { shift: true } });
+  const shift = emp?.shift ?? (await defaultShift());
+  const times: Date[] = [];
+  for (const [t, kind] of [[payload.checkIn, "in"], [payload.checkOut, "out"]] as const) {
+    if (!t || !/^\d{2}:\d{2}$/.test(t)) continue;
+    const nextDay = kind === "out" && !!shift && isOvernight(shift) && toMin(t) < toMin(shift.start);
+    times.push(at(day, toMin(t) + (nextDay ? 1440 : 0)));
+  }
+  if (times.length) await db.attendancePunch.deleteMany({ where: { employeeId, source: "manual", at: { in: times } } });
+  await db.attendanceDay.deleteMany({ where: { employeeId, date: day, status: "auto", corrected: true, note: { startsWith: "Corrected" } } });
+  await logAttendance({ employeeId, date: day, kind: "correction", source: "manual", byId: actorId, summary: "Approved correction undone (approved by mistake)" });
+}
+
 export async function applyCorrection(employeeId: string, payload: { date: string; checkIn?: string; checkOut?: string; reason?: string }, actorId: string | null) {
   const day = startOfDay(new Date(payload.date));
   if (Number.isNaN(day.getTime())) return;
