@@ -3661,3 +3661,24 @@ model VisitCompanion {
   @@index([activityId])
   @@index([userId, status])
 }
+
+/// Deals: someone other than a Super Admin asks to change a closed deal's closing date; a Super Admin approves it.
+model DealDateRequest {
+  id          String    @id @default(cuid())
+  dealId      String
+  fromDate    DateTime?
+  toDate      DateTime
+  reason      String?   @db.Text // @text
+  byId        String?
+  byName      String?
+  /// pending | approved | rejected
+  status      String    @default("pending")
+  decidedById String?
+  decidedBy   String?
+  decidedAt   DateTime?
+  note        String?
+  createdAt   DateTime  @default(now())
+
+  @@index([dealId])
+  @@index([status])
+}

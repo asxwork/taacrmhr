@@ -19,7 +19,9 @@ import { Composer } from "@/components/crm/composer";
 import { Timeline } from "@/components/crm/timeline";
 import { DealForm } from "../deal-form";
 import { dealTypes } from "@/lib/deal-types";
-import { deleteDeal, setDealStage } from "../actions";
+import { dealProjectOptions } from "@/lib/deal-projects";
+import { changeDealCloseDate, decideDealCloseDate, deleteDeal, setDealStage } from "../actions";
+import { format } from "date-fns";
 import { cancelDeal, dealBackToLead, moveRetiredDeals } from "../extra-actions";
 import { DealDocsCard, DealMoneyCard } from "@/components/crm/deal-extras";
 import { DealHandoverCard, DealHealthCard, DealPapersCard, DealSplitCard } from "@/components/crm/deal-plus";
@@ -31,7 +33,7 @@ import { fieldAccess } from "@/lib/field-rules";
 
 export const metadata = { title: "Deal" };
 
-export default async function DealPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; lost?: string; cancel?: string; money?: string }> }) {
+export default async function DealPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; lost?: string; cancel?: string; money?: string; closeDate?: string }> }) {
   const user = await requirePermission("crm.deals");
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const scope = (await scopeWhere(user, "crm.deals"))!;
@@ -53,6 +55,8 @@ export default async function DealPage({ params, searchParams }: { params: Promi
   const won = deal.pipeline.stages.find((s) => s.kind === "won");
   const lost = deal.pipeline.stages.find((s) => s.kind === "lost");
   const closed = deal.stage.kind !== "open";
+  // Closing-date requests: only a Super Admin changes a closed deal's date; others ask (owner, Dec 2026).
+  const dateReq = deal.stage.kind === "won" ? await db.dealDateRequest.findFirst({ where: { dealId: id, status: "pending" }, orderBy: { createdAt: "desc" } }) : null;
 
   // The client's other business with us, so the deal page shows the whole relationship.
   const leadScope = await scopeWhere(user, "crm.leads");
@@ -76,10 +80,13 @@ export default async function DealPage({ params, searchParams }: { params: Promi
 
   const editData = sp.edit && canEdit
     ? await Promise.all([
-        db.contact.findMany({ where: (await scopeWhere(user, "crm.contacts")) ?? { id: "" }, select: { id: true, name: true, phone: true }, orderBy: { name: "asc" }, take: 500 }),
+        // The deal's own client always in the list, so saving never drops it.
+        db.contact.findMany({ where: (await scopeWhere(user, "crm.contacts")) ?? { id: "" }, select: { id: true, name: true, phone: true }, orderBy: { name: "asc" }, take: 3000 })
+          .then((list) => (deal.contact && !list.some((c) => c.id === deal.contact!.id) ? [{ id: deal.contact.id, name: deal.contact.name, phone: deal.contact.phone }, ...list] : list)),
         db.leadSource.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
         assignableUsers(user, "crm.deals"),
         dealTypes(),
+        dealProjectOptions(),
       ])
     : null;
   const unitScope = canEdit ? await unitWhere(user, "view") : null;
@@ -146,10 +153,29 @@ export default async function DealPage({ params, searchParams }: { params: Promi
         <form action={setDealStage} className={`mb-6 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-2.5 text-sm ${deal.stage.kind === "won" ? "border-emerald-100 bg-emerald-50 text-emerald-800" : "border-red-100 bg-red-50 text-red-700"}`}>
           <input type="hidden" name="dealId" value={id} />
           {deal.stage.kind === "won" ? "Deal closed" : `Deal cancelled${deal.lostReason ? `: ${deal.lostReason}` : ""}`} on {fmtDate(deal.closedAt)}.
+          {canEdit && deal.stage.kind === "won" && <Link href={`${path}?closeDate=1`} scroll={false} className="font-medium underline">{user.isSuperAdmin ? "Change date" : "Ask to change date"}</Link>}
           {canEdit && openStages[0] && <button name="stepId" value={openStages.at(-1)!.id} className="font-medium underline">Reopen</button>}
           {canEdit && deal.stage.kind === "won" && lost && can(user, "crm.deals", "reopen") && <Link href={`${path}?cancel=1`} scroll={false} className="ml-auto text-xs text-red-700 hover:underline">Cancel this deal</Link>}
         </form>
-      ) : deal.stage.retired ? (
+      ) : null}
+      {dateReq && (
+        <div className="-mt-4 mb-6 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+          <span className="min-w-0 flex-1">
+            <b>{dateReq.byName}</b> asked to change the closing date <b>{fmtDate(dateReq.fromDate)} → {fmtDate(dateReq.toDate)}</b>
+            {dateReq.reason ? <> · “{dateReq.reason}”</> : null}
+            {!user.isSuperAdmin && <span className="block text-xs text-amber-800/80">Waiting for the Super Admin to approve.</span>}
+          </span>
+          {user.isSuperAdmin && (
+            <ActionForm action={decideDealCloseDate} className="flex flex-wrap items-center gap-2" successHref={path}>
+              <input type="hidden" name="requestId" value={dateReq.id} />
+              <input name="note" placeholder="Note (optional)" className="input h-8 w-44 text-xs" />
+              <button name="decision" value="approve" className="h-8 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700">Approve</button>
+              <button name="decision" value="reject" className="h-8 rounded-md border border-amber-300 px-3 text-xs font-medium hover:bg-amber-100">Reject</button>
+            </ActionForm>
+          )}
+        </div>
+      )}
+      {closed ? null : deal.stage.retired ? (
         <div className="mb-6 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <span className="flex-1">This deal is still in <b>{deal.stage.name}</b>, an old stage from before deals were for committed clients only. Has the client paid a token?</span>
           {canEdit && <form action={moveRetiredDeals}><input type="hidden" name="dealId" value={id} /><button className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700">Yes, move to {openStages[0]?.name ?? "Token"}</button></form>}
@@ -280,7 +306,24 @@ export default async function DealPage({ params, searchParams }: { params: Promi
 
       {editData && (
         <Drawer title="Edit deal" closeHref={path}>
-          <DealForm hideValue={!showValue} deal={showValue ? deal : { ...deal, value: null, commissionPct: null }} pipelines={[]} contacts={editData[0]} sources={editData[1]} owners={editData[2]} types={editData[3]} currentUserId={user.id} cancelHref={path} />
+          <DealForm hideValue={!showValue} deal={showValue ? deal : { ...deal, value: null, commissionPct: null }} pipelines={[]} contacts={editData[0]} sources={editData[1]} owners={editData[2]} types={editData[3]} projects={editData[4]} superAdmin={user.isSuperAdmin} currentUserId={user.id} cancelHref={path} />
+        </Drawer>
+      )}
+
+      {sp.closeDate && canEdit && deal.stage.kind === "won" && (
+        <Drawer title={user.isSuperAdmin ? "Change closing date" : "Ask to change the closing date"} closeHref={path} width="max-w-md">
+          <p className="mb-4 text-sm text-muted">
+            Closed on <b className="text-ink">{fmtDate(deal.closedAt)}</b>.{" "}
+            {user.isSuperAdmin ? "The new date is saved straight away and written on the deal's history." : "Only a Super Admin can change it: your request goes to them to approve."}
+          </p>
+          <ActionForm action={changeDealCloseDate} className="space-y-4" successHref={path}>
+            <input type="hidden" name="dealId" value={id} />
+            <Field label="New closing date"><input type="date" name="closedAt" required max={format(new Date(), "yyyy-MM-dd")} defaultValue={deal.closedAt ? format(deal.closedAt, "yyyy-MM-dd") : ""} className="input" /></Field>
+            <Field label={user.isSuperAdmin ? "Reason (optional)" : "Why should it change?"}>
+              <input name="reason" required={!user.isSuperAdmin} className="input" placeholder="e.g. Agreement was signed on the 20th" />
+            </Field>
+            <SubmitButton>{user.isSuperAdmin ? "Change date" : "Send for approval"}</SubmitButton>
+          </ActionForm>
         </Drawer>
       )}
 

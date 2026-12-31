@@ -82,6 +82,18 @@ export const RELEASES: Release[] = [
         check: ["Sign in as HR → Approvals → Waiting for me lists every request, hers too", "Open her own leave request: Approve works", "Open a request she sent for another employee: Approve works"],
       },
       {
+        id: "deal-close-date", who: "Sales team", show: m("crm.deals"), href: "/crm/deals",
+        title: "Deals: closing date changes need the Super Admin",
+        body: "Only the Super Admin can change a closed deal's closing date. Anyone else opens the deal → Ask to change date, writes why, and the Super Admin approves or rejects it on the deal (the Deals list shows every request waiting). A new closed deal is saved as closed today; another day goes for approval too.",
+        check: ["As an agent: open a closed deal → Ask to change date → send", "As Super Admin: Deals shows the request at the top → open it → Approve", "The deal's closing date and history show the change"],
+      },
+      {
+        id: "deal-form-easy", who: "Sales team", show: m("crm.deals", "create"), href: "/crm/deals/new",
+        title: "A quicker deal form",
+        body: "Search the client by name or phone (or add a new one in the same box). Pick the project and its developer, area and payment plan fill in. Type the value as 2.5 cr and see it in full, and the commission and each person's share are worked out as you type. The title is optional: it's made from the project, unit and client.",
+        check: ["Deals → New deal → type a client's name: they show up to pick", "Type a project from Inventory: developer and payment plan fill in", "Value 2.5 cr, commission 2, agent 40: the split shows PKR 5 L, 2 L and 3 L"],
+      },
+      {
         id: "type-times", who: "HR admins", show: m("hr.attendance", "edit"), href: "/hr/attendance",
         title: "Type check-in and check-out times yourself",
         body: "When you edit someone's day on the timesheet, type the time straight in: 7:30 pm, 730p or 1930 all work. AM / PM buttons fix the half of the day, and the Clock button still opens the clock picker.",

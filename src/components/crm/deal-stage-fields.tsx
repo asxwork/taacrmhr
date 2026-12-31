@@ -10,7 +10,7 @@ const today = () => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 1
  * Where the deal starts: Token / Booking, Finalizing, Down payment due or Closed (a deal is a committed deal).
  * Asks for the token (always, unless closed), the down payment day (Down payment due) or the closing date (Closed).
  */
-export function DealStageFields({ pipelines, plain }: { pipelines: P[]; /** Inside a form section: no box of its own. */ plain?: boolean }) {
+export function DealStageFields({ pipelines, plain, superAdmin }: { pipelines: P[]; /** Inside a form section: no box of its own. */ plain?: boolean; /** Can set any closing date without approval. */ superAdmin?: boolean }) {
   const [pid, setPid] = useState((pipelines.find((p) => p.isDefault) ?? pipelines[0])?.id ?? "");
   const p = pipelines.find((x) => x.id === pid);
   const stages = p?.stages.filter((s) => s.kind === "open" || s.kind === "won") ?? [];
@@ -44,8 +44,9 @@ export function DealStageFields({ pipelines, plain }: { pipelines: P[]; /** Insi
         <Field label="Token date"><input type="date" name="tokenDate" defaultValue={today()} className="input" /></Field>
         {!closed && <Field label="Down payment"><input name="downPaymentAmount" placeholder={downDue ? "e.g. 50 lac" : "If known"} className="input" /></Field>}
         {!closed && <Field label="Down payment day"><input type="date" name="downPaymentDue" required={downDue} className="input" /></Field>}
-        {closed && <Field label="Closing date"><input type="date" name="closedAt" required defaultValue={today()} className="input" /></Field>}
+        {closed && <Field label="Closing date"><input type="date" name="closedAt" required max={today()} defaultValue={today()} className="input" /></Field>}
       </div>
+      {closed && !superAdmin && <p className="text-xs text-muted">Closed on another day? Pick it: the deal is saved as closed today and the Super Admin approves the date.</p>}
     </div>
   );
 }

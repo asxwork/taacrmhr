@@ -88,6 +88,9 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
   const canAssign = can(user, "crm.deals", "assign"), canDelete = can(user, "crm.deals", "delete");
   const bulkOn = show !== "review" && (canEdit || canAssign || canDelete);
   const assignees = bulkOn && canAssign ? await assignableUsers(user, "crm.deals") : [];
+  // Super Admin: closing-date changes people asked for (deal page → Ask to change date).
+  const dateReqs = user.isSuperAdmin ? await db.dealDateRequest.findMany({ where: { status: "pending" }, orderBy: { createdAt: "asc" }, take: 20 }) : [];
+  const dateReqDeals = dateReqs.length ? new Map((await db.deal.findMany({ where: { id: { in: dateReqs.map((r) => r.dealId) } }, select: { id: true, title: true } })).map((d) => [d.id, d.title])) : new Map<string, string>();
 
 
   return (
@@ -118,6 +121,17 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
           </>
         }
       />
+
+      {dateReqs.length > 0 && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-medium">{dateReqs.length} closing date{dateReqs.length === 1 ? "" : "s"} waiting for your approval</p>
+          <ul className="mt-1 space-y-0.5">
+            {dateReqs.map((r) => (
+              <li key={r.id}><Link href={`/crm/deals/${r.dealId}`} className="hover:underline"><b className="font-medium">{dateReqDeals.get(r.dealId) ?? "Deal"}</b> · {r.byName}: {fmtDate(r.fromDate)} → {fmtDate(r.toDate)}{r.reason ? ` · ${r.reason}` : ""}</Link></li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="mb-4 flex flex-wrap items-center gap-4">
         {pipelines.length > 1 && (

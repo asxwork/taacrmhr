@@ -1,6 +1,7 @@
 "use server";
 
 import { commissionData } from "@/lib/deal-commission";
+import { autoDealTitle } from "@/lib/deal-title";
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -14,6 +15,7 @@ import { str, type FormState } from "@/lib/utils";
 import { notify } from "@/lib/notify";
 import { releaseUnit, syncDealUnits } from "@/lib/inventory";
 import type { SessionUser } from "@/lib/auth";
+import { changeCloseDate, closeDateOnCreate, dayFromInput, decideCloseDate } from "@/lib/deal-dates";
 
 export async function saveDeal(_: FormState, fd: FormData): Promise<FormState> {
   const id = str(fd, "id");
@@ -21,8 +23,13 @@ export async function saveDeal(_: FormState, fd: FormData): Promise<FormState> {
   const existing = id ? await editableDealFor(user, id) : null;
   if (id && !existing) return { error: "Deal not found or you can't edit it." };
 
-  const title = str(fd, "title");
-  if (title.length < 2) return { error: "Deal title is required." };
+  // Title is optional: made from the project, unit and client when left empty (deal form shows it as you type).
+  let title = str(fd, "title");
+  if (title.length < 2) {
+    const client = str(fd, "contactId") ? (await db.contact.findUnique({ where: { id: str(fd, "contactId") }, select: { name: true } }))?.name : str(fd, "newContactName");
+    title = autoDealTitle({ projectName: str(fd, "projectName"), unitNo: str(fd, "unitNo"), community: str(fd, "community"), client, dealType: str(fd, "dealType") }) || existing?.title || "";
+  }
+  if (title.length < 2) return { error: "Add the project, unit or client (or type a deal title)." };
 
   const ownerId = await resolveOwner(user, "crm.deals", str(fd, "ownerId"), existing?.ownerId);
   const branchId = await ownerBranch(ownerId);
@@ -79,12 +86,15 @@ export async function saveDeal(_: FormState, fd: FormData): Promise<FormState> {
     const tokenAmount = parseAmount(str(fd, "tokenAmount"));
     if (stage.kind !== "won" && !tokenAmount) return { error: "Enter the token amount the client paid (a deal starts once a token is paid)." };
     if (/down ?payment/i.test(stage.name) && !dayOf("downPaymentDue")) return { error: "Choose the day the client pays the down payment." };
-    const closedAt = stage.kind === "won" ? dayOf("closedAt") ?? data.expectedClose ?? new Date() : null;
+    // Closing date: a Super Admin sets any day; anyone else's deal closes today and another day goes for approval.
+    const close = stage.kind === "won" ? await closeDateOnCreate(user, dayOf("closedAt")) : null;
+    const closedAt = close?.closedAt ?? null;
     const deal = await db.deal.create({ data: {
       ...data, pipelineId: pipeline.id, stageId: stage.id, closedAt, stageChangedAt: closedAt ?? new Date(),
       tokenAmount, tokenDate: tokenAmount ? dayOf("tokenDate") ?? new Date() : null, downPaymentAmount: parseAmount(str(fd, "downPaymentAmount")), downPaymentDue: dayOf("downPaymentDue"),
     } });
     dealId = deal.id;
+    if (close?.ask) await changeCloseDate(user, { id: deal.id, title, closedAt }, close.ask, "Closing date picked when the deal was added");
     await logSystem({ dealId }, `Deal created at ${stage.name}${tokenAmount ? ` · token ${tokenAmount.toLocaleString("en-PK")}` : ""}`, user.id);
     const unitScope = str(fd, "unitId") ? await unitWhere(user, "view") : null;
     const unit = unitScope ? await db.unit.findFirst({ where: { id: str(fd, "unitId"), ...unitScope }, include: { project: true, block: true } }) : null;
@@ -206,4 +216,25 @@ export async function bulkDealAction(_: FormState, fd: FormData): Promise<FormSt
   revalidatePath("/crm/deals");
   const verb = op === "delete" ? "Deleted" : op === "assign" ? "Reassigned" : "Moved";
   return { ok: true, message: `${verb} ${done} deal(s)${skipped ? ` · ${skipped} skipped${errors.size ? ` (${[...errors][0]})` : " (not yours to change)"}` : ""}${op === "delete" && done ? ". Super Admin can restore them from Settings → Recycle bin." : "."}` };
+}
+
+/** Deal page → Closed on … → Change date. Super Admin: changed now; anyone else: sent for approval. */
+export async function changeDealCloseDate(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requirePermission("crm.deals", "edit");
+  const deal = await editableDealFor(user, str(fd, "dealId"));
+  if (!deal) return { error: "You can't change this deal." };
+  if (deal.stage.kind !== "won") return { error: "Only a closed deal has a closing date." };
+  const to = dayFromInput(str(fd, "closedAt"));
+  if (!to) return { error: "Pick the new closing date." };
+  const res = await changeCloseDate(user, deal, to, str(fd, "reason").slice(0, 500) || null);
+  revalidatePath(`/crm/deals/${deal.id}`);
+  return res;
+}
+
+/** Super Admin: approve or reject a closing-date request. */
+export async function decideDealCloseDate(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requirePermission("crm.deals");
+  const res = await decideCloseDate(user, str(fd, "requestId"), str(fd, "decision") === "approve", str(fd, "note").slice(0, 300) || null);
+  revalidatePath("/crm/deals", "layout");
+  return res;
 }
