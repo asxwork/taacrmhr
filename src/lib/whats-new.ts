@@ -98,6 +98,12 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "boss-profit", who: "The owner (Boss / Super Admin)", href: "/boss/profit", show: (c) => c.user.isSuperAdmin || c.user.isBoss, feature: "boss-profit",
+        title: "Cost & profit per agent",
+        body: "Boss → Profit per agent: for this month, 3, 6 or 12 months, each agent's commission against what they cost (salary, their commission share, their share of ad spend by leads, and an overhead per seat you set). Shows profit and return (above 1× pays for themselves).",
+        check: ["Settings → Apps & features → switch on \"Cost & profit per agent\"", "Boss → Profit per agent → 3 months", "Type an overhead (e.g. 15000) → Save: Overhead and Profit change"],
+      },
+      {
         id: "boss-goals", who: "The owner (Boss / Super Admin)", href: "/boss/goals", show: (c) => c.user.isSuperAdmin || c.user.isBoss, feature: "boss-goals",
         title: "Goal planner",
         body: "Boss → Goal planner: type the quarter's commission goal (e.g. 5 crore). From the last 6 months AMS works out how many deals, visits, calls and leads that takes, what each agent needs every working day, and whether you're on pace.",
