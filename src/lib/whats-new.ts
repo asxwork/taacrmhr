@@ -98,6 +98,12 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "boss-goals", who: "The owner (Boss / Super Admin)", href: "/boss/goals", show: (c) => c.user.isSuperAdmin || c.user.isBoss, feature: "boss-goals",
+        title: "Goal planner",
+        body: "Boss → Goal planner: type the quarter's commission goal (e.g. 5 crore). From the last 6 months AMS works out how many deals, visits, calls and leads that takes, what each agent needs every working day, and whether you're on pace.",
+        check: ["Settings → Apps & features → switch on \"Goal planner\"", "Boss → Goal planner → type 5 crore → Save goal", "The bar and On pace / Behind show; the per-agent daily numbers fill in"],
+      },
+      {
         id: "boss-briefing", who: "The owner (Boss / Super Admin)", href: "/boss/briefing", show: (c) => c.user.isSuperAdmin || c.user.isBoss, feature: "boss-briefing",
         title: "Morning briefing",
         body: "Every morning: yesterday's leads, calls, site visits, deals, cash in and out, what needs you today and the top and bottom agents, as a notification and email. Boss → Morning briefing shows it on one screen with Copy for WhatsApp.",
