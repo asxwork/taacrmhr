@@ -98,6 +98,13 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "speed-error-log", who: "Super Admins", href: "/settings/health/log",
+        title: "Speed & error log: check any 'AMS is slow' complaint",
+        body: "Settings → Speed & error log shows how long every page, save and lookup took for each person, with their internet at that moment, and says why slow ones were slow: AMS's server, their internet or their phone. 'Check a complaint' takes a person and a time and gives a plain answer. Every error now shows who hit it, when, on which page and device.",
+        show: (c) => c.user.isSuperAdmin,
+        check: ["Open Settings → Speed & error log → Speed: people and pages with typical and slowest times", "Check a complaint: pick a person and a time: a verdict (fast / AMS slow / their internet / their device) and everything they did", "Errors: open one to see its stack, who hit it and on what device; Mark as fixed hides it until it happens again"],
+      },
+      {
         id: "new-look", who: "Everyone", href: "/me",
         title: "AMS has a new look, and you can make it yours",
         body: "Cleaner cards with soft shadows, a gradient sidebar with a gold marker on the open app, gold main buttons and a soft glow behind each page. In My profile → Appearance you can pick your highlight colour (or your own), corners, shadows, text size, serif or plain titles, striped tables, coloured cards and animations. Prefer the old look? Choose Style → Old look.",

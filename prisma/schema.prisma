@@ -2495,6 +2495,42 @@ model ErrorLog {
   @@index([lastAt])
 }
 
+/// Speed log (System health → Speed & error log): how long each page, save and lookup took for each person, with
+/// their internet at that moment, so a "AMS is slow" complaint can be checked. Kept 30 days.
+model PerfEvent {
+  id     String   @id @default(cuid())
+  userId String?
+  /// load = page opened fresh, nav = moved to another page, action = saved something, api = looked something up
+  kind   String   @db.VarChar(12)
+  path   String   @db.VarChar(300)
+  ms     Int
+  /// Time until the server's first answer (server + internet); the rest is the phone/computer drawing the page.
+  ttfb   Int?
+  net    String?  @db.VarChar(20)
+  rtt    Int?
+  down   Float?
+  device String?  @db.VarChar(160)
+  at     DateTime @default(now())
+
+  @@index([userId, at])
+  @@index([at])
+  @@index([path, at])
+}
+
+/// Each time an error in the error log happened: who, where and on what device.
+model ErrorEvent {
+  id      String   @id @default(cuid())
+  errorId String
+  userId  String?
+  path    String?  @db.VarChar(300)
+  device  String?  @db.VarChar(160)
+  at      DateTime @default(now())
+
+  @@index([errorId, at])
+  @@index([userId, at])
+  @@index([at])
+}
+
 /// Browsers / devices a user has signed in from, for "new sign-in" alerts.
 model LoginDevice {
   id        String   @id @default(cuid())

@@ -20,6 +20,7 @@ import { memo } from "@/lib/memo";
 import { UndoBar } from "@/components/undo-bar";
 import { FloatingDock } from "@/components/floating-dock";
 import { OfflineSync } from "@/components/offline/offline-sync";
+import { PerfReporter } from "@/components/perf/perf-reporter";
 import { PhoneTableCards } from "@/components/phone-table-cards";
 import { WhatsNewPop } from "@/components/whats-new-pop";
 import { freshPaths, unseenRelease } from "@/lib/whats-new";
@@ -130,6 +131,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {/* Inside a pop-up (Messenger / Tutorials from the round buttons): just the page, no menu. */}
       <script dangerouslySetInnerHTML={{ __html: "if(window.top!==window.self)document.documentElement.dataset.embed='1'" }} />
       {!user.viewAs && <Suspense><UndoBar userId={user.id} /></Suspense>}
+      {!user.viewAs && <PerfReporter />}
       {!user.viewAs && <OfflineSync on={!off.has("offline-mode")} />}
       {!user.viewAs && <FloatingDock unread={unread[0]} urgent={unread[1] ?? 0} chat={unread[2] ?? -1} />}
       {/* "?" help button: the guide for the page you're on, from the sections you use. */}

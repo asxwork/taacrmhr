@@ -583,6 +583,7 @@ export const APPS: AppDef[] = [
         items: [
           { href: "/settings/audit", label: "Activity Log", icon: "history", module: "settings.audit" },
           { href: "/settings/health", label: "System health", icon: "gauge", superAdmin: true },
+          { href: "/settings/health/log", label: "Speed & error log", icon: "gauge", superAdmin: true },
           { href: "/settings/backup", label: "Backup", icon: "archive", superAdmin: true },
           { href: "/settings/recycle-bin", label: "Recycle bin", icon: "archive", superAdmin: true },
           { href: "/settings/changes", label: "Change log", icon: "history", superAdmin: true },

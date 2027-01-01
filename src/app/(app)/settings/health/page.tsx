@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "@/components/link";
 import { stat } from "node:fs/promises";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
@@ -235,7 +236,7 @@ export default async function HealthPage() {
       </Card>
 
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Error log</h2>
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Error log <Link href="/settings/health/log" className="ml-2 normal-case tracking-normal text-navy-700 hover:underline">Open the detailed speed &amp; error log →</Link></h2>
         {errors.length > 0 && <form action={clearErrors}><button className="text-xs text-muted hover:text-red-600">Clear all</button></form>}
       </div>
       <Card className="overflow-hidden">

@@ -49,12 +49,25 @@ export async function register() {
 }
 
 /** Every unhandled server error (pages, server actions, API routes) goes to the error log. */
-export async function onRequestError(err: unknown, request: { path: string }) {
+export async function onRequestError(err: unknown, request: { path: string; headers?: Record<string, string | string[] | undefined> }) {
   const e = err as Error & { digest?: string };
   if (e?.digest?.startsWith("NEXT_")) return; // redirects / not-found are not errors
   // The import sits inside this check so the edge bundle never includes the database code.
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { logError } = await import("./lib/errors");
-    await logError({ source: "server", message: e?.message ?? String(err), stack: e?.stack, path: request.path });
+    // Who hit it: the signed-in person from the session cookie (best effort), and their device.
+    let userId: string | null = null;
+    const h = request.headers ?? {};
+    const cookie = String(h.cookie ?? "");
+    const token = /(?:^|;\s*)tad_session=([^;]+)/.exec(cookie)?.[1];
+    if (token) {
+      try {
+        const { createHash } = await import("node:crypto");
+        const { db } = await import("./lib/db");
+        userId = (await db.session.findUnique({ where: { tokenHash: createHash("sha256").update(decodeURIComponent(token)).digest("hex") }, select: { userId: true } }))?.userId ?? null;
+      } catch { /* ignore */ }
+    }
+    const { deviceLabel } = await import("./lib/perf-log");
+    await logError({ source: "server", message: e?.message ?? String(err), stack: e?.stack, path: request.path, userId, device: deviceLabel(String(h["user-agent"] ?? "")) });
   }
 }
