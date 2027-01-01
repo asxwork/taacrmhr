@@ -81,7 +81,10 @@ export async function saveDayOverride(_: FormState, fd: FormData): Promise<FormS
   const newOut = change === "out" || change === "both" ? timeOf("addOut") : undefined;
   if ((change === "in" && !newIn) || (change === "out" && !newOut) || (change === "both" && !newIn && !newOut)) return { error: "Enter the time to set." };
   const checkIn = newIn ?? prior?.checkIn ?? null;
-  const checkOut = newOut ?? prior?.checkOut ?? null;
+  let checkOut = newOut ?? prior?.checkOut ?? null;
+  // "Next day" left on by mistake: 12 pm in, 8 pm out is the same day (8 hours), never 8 pm the next day (32 hours).
+  if (checkIn && checkOut && +checkOut - 86_400_000 > +checkIn) checkOut = new Date(+checkOut - 86_400_000);
+  if (checkIn && checkOut && +checkOut - +checkIn > 20 * 3_600_000) return { error: "That's more than 20 hours between check-in and check-out. Check the dates." };
   if (checkIn && checkOut && checkOut <= checkIn) return { error: "Check-out must be after check-in." };
   const status = str(fd, "status") || "auto";
   const note = str(fd, "note") || null;
