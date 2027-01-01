@@ -533,11 +533,11 @@ html[data-text="small"] { font-size: 14.5px; }
 html[data-text="large"] { font-size: 17px; }
 html[data-text="xl"] { font-size: 18.5px; }
 html[data-headings="sans"] .font-display { font-family: var(--font-sans); letter-spacing: -0.02em; }
-html[data-stripes="on"] .card tbody tr:nth-child(even) { background-color: color-mix(in srgb, var(--color-ink) 3.5%, transparent); }
+html[data-stripes="on"] .card tbody tr:nth-child(even) > td { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--color-ink) 3.5%, transparent); }
 html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 
 /* ── New look ── */
-html[data-look="polished"] { --r-card: 16px; --r-ctl: 11px; --sh-card: 0 1px 2px rgb(15 30 60 / 0.04), 0 14px 30px -22px rgb(15 30 60 / 0.38); }
+html[data-look="polished"] { --r-card: 16px; --r-ctl: 11px; --sh-card: 0 1px 2px rgb(40 30 10 / 0.05), 0 18px 36px -24px rgb(30 35 60 / 0.45); }
 html[data-look="polished"][data-corners="normal"] { --r-card: 12px; --r-ctl: 9px; }
 html[data-look="polished"][data-corners="sharp"] { --r-card: 6px; --r-ctl: 5px; }
 html[data-look="polished"][data-corners="extra"] { --r-card: 22px; --r-ctl: 14px; }
@@ -545,14 +545,14 @@ html[data-look="polished"][data-shadows="flat"] { --sh-card: none; }
 html[data-look="polished"][data-shadows="deep"] { --sh-card: 0 2px 4px rgb(15 30 60 / 0.05), 0 24px 44px -22px rgb(15 30 60 / 0.5); }
 
 /* Light canvas: clean cool-white instead of lavender; white cards. */
-html[data-look="polished"]:is([data-theme="light"], :not([data-theme])) .app-wallpaper[data-app] { --color-canvas: #f4f6f9; --color-line: #e3e7ee; --color-surface: #ffffff; --tint: #f3f5f9; }
-@media (prefers-color-scheme: light) { html[data-look="polished"][data-theme="system"] .app-wallpaper[data-app] { --color-canvas: #f4f6f9; --color-line: #e3e7ee; --color-surface: #ffffff; --tint: #f3f5f9; } }
+html[data-look="polished"]:is([data-theme="light"], :not([data-theme])) .app-wallpaper[data-app] { --color-canvas: #f5f3ee; --color-line: #e7e2d7; --color-surface: #ffffff; --tint: #faf6ec; }
+@media (prefers-color-scheme: light) { html[data-look="polished"][data-theme="system"] .app-wallpaper[data-app] { --color-canvas: #f5f3ee; --color-line: #e7e2d7; --color-surface: #ffffff; --tint: #faf6ec; } }
 
 /* Background glow: brand = blue from the left, warm from the right (as in the preview). */
 html[data-look="polished"][data-glow="brand"]:not([data-theme="dark"]) .app-wallpaper[data-app]::before {
   background:
-    radial-gradient(70rem 30rem at 0% -8%, rgb(205 223 255 / 0.85), transparent 62%),
-    radial-gradient(70rem 32rem at 100% -8%, rgb(253 228 200 / 0.8), transparent 62%),
+    radial-gradient(60rem 26rem at 0% -6%, rgb(196 214 246 / 0.75), transparent 64%),
+    radial-gradient(60rem 28rem at 100% -6%, rgb(246 214 158 / 0.62), transparent 64%),
     linear-gradient(color-mix(in srgb, var(--color-canvas) 60%, transparent), color-mix(in srgb, var(--color-canvas) 60%, transparent)),
     var(--wallpaper, none), var(--color-canvas);
 }
@@ -585,7 +585,22 @@ html[data-look="polished"][data-buttons="highlight"] .bg-navy-900.hover\:bg-navy
 html[data-look="polished"] .bg-navy-900.hover\:bg-navy-800 { border-radius: var(--r-ctl); }
 
 /* Sidebar: gradient, solid (as before) or extra dark; the open item gets a highlight bar. */
-html[data-look="polished"][data-sidebar-style="gradient"] .sidebar-shell { background-image: linear-gradient(180deg, var(--color-navy-950) 0%, color-mix(in srgb, var(--color-navy-900) 80%, var(--color-navy-950)) 100%); }
+html[data-look="polished"][data-sidebar-style="gradient"] .sidebar-shell { background-image: linear-gradient(180deg, var(--color-navy-950) 0%, var(--color-navy-900) 55%, color-mix(in srgb, var(--color-navy-800) 85%, var(--color-gold-700)) 100%); }
+/* The open page in the menu: a warm highlight tint instead of plain grey. */
+html[data-look="polished"] .sidebar-shell [aria-current="page"]:not(.flex-col) { background-color: color-mix(in srgb, var(--color-gold-400) 22%, transparent); color: #fff; }
+html[data-look="polished"] .sidebar-shell :is([aria-current="page"], [aria-pressed="true"]).flex-col { background-color: color-mix(in srgb, var(--color-gold-400) 16%, transparent) !important; }
+html[data-look="polished"] .sidebar-shell .border-white\/\[0\.06\] { border-color: rgb(255 255 255 / 0.05); }
+/* Table headers: a warm band with the accent colour, in every list. */
+html[data-look="polished"]:not([data-theme="dark"]):not([data-theme="contrast"]) :is(thead:has(.th), .card thead) { background: color-mix(in srgb, var(--color-gold-400) 9%, var(--color-surface)) !important; }
+html[data-look="polished"]:not([data-theme="dark"]):not([data-theme="contrast"]) .th { color: var(--color-navy-800) !important; background-color: transparent; }
+/* Every page title: ink fading into the accent, like the preview. */
+html[data-look="polished"]:is([data-theme="light"], [data-theme="soft"], [data-theme="sand"], :not([data-theme])) .app-wallpaper h1.font-display {
+  background: linear-gradient(90deg, var(--color-ink) 20%, var(--color-navy-700) 75%, var(--color-gold-700));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+/* Search boxes, secondary buttons and pills: rounder, softer. */
+html[data-look="polished"] .border-line.bg-surface:is(button, a) { border-radius: var(--r-ctl); }
+html[data-look="polished"] .rounded-full.bg-navy-900:not(aside *) { box-shadow: 0 6px 14px -8px var(--color-navy-900); }
 html[data-look="polished"][data-sidebar-style="deep"] .sidebar-shell { background-color: #04070c; }
 html[data-look="polished"] .sidebar-shell :is([aria-current="page"], [aria-pressed="true"]).flex-col { position: relative; background-color: rgb(255 255 255 / 0.1); }
 html[data-look="polished"] .sidebar-shell :is([aria-current="page"], [aria-pressed="true"]).flex-col::before {
