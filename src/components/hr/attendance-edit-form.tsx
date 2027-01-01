@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LogIn, LogOut, ArrowLeftRight, Clock, Keyboard, Tag } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { cn } from "@/lib/utils";
@@ -98,6 +98,12 @@ export function AttendanceEditForm({ action, employeeId, date, checkIn, checkOut
   const onlyStatus = change !== "status" && (statusVal !== status || noteVal !== note) && inTime === checkIn && outTime === checkOut;
   const sent: Choice = onlyStatus ? "status" : change;
   const outLooksNextDay = !!outTime && !!inTime && outDate === inDate && outTime < inTime;
+  // The check-out date follows the times: later than the check-in = same day, earlier = after midnight (next day).
+  // It was kept from the old record before, so 8 pm could be saved as 8 pm the next day (32 hours).
+  useEffect(() => {
+    if (!outTime || !inTime || inDate !== date) return;
+    setOutDate(outTime > inTime ? date : next);
+  }, [outTime, inTime, inDate, date, next]);
   const DateSwitch = ({ value, set, name }: { value: string; set: (v: string) => void; name: string }) => (
     <div className="mt-2 flex gap-1.5">
       <input type="hidden" name={name} value={value} />

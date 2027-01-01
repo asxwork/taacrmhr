@@ -71,10 +71,13 @@ export function evaluateDay(input: {
   const onlyOut = !typed && !hr?.checkIn && punches.length === 1 && +punches[0]! >= +midShift;
   const checkIn = hr?.checkIn ?? (typed ? raw.find((p) => p.kind !== "out")?.at ?? null : onlyOut ? null : punches[0] ?? null);
   const lastPunch = punches.length ? punches.at(-1)! : null;
-  const checkOut = hr?.checkOut ?? (typed
+  let checkOut = hr?.checkOut ?? (typed
     // (an Out within a minute of the In is a double tap, not a check-out)
     ? [...raw].reverse().find((p) => p.kind !== "in" && (!checkIn || +p.at - +checkIn >= 60_000))?.at ?? null
     : onlyOut ? punches[0]! : lastPunch && checkIn && +lastPunch > +checkIn && (punches.length > 1 || hr?.checkIn) ? lastPunch : null);
+  // A check-out saved on the next day by mistake (HR set 8 pm but left "next day" on: 12 pm → 8 pm next day = 32h).
+  // If the same clock time on the day itself is already after the check-in, that's the real check-out.
+  if (checkIn && checkOut && +checkOut - 86_400_000 > +checkIn) checkOut = new Date(+checkOut - 86_400_000 * Math.floor((+checkOut - +checkIn) / 86_400_000));
   const breakMin = input.breakMin ?? 0;
   const workedMin = checkIn && checkOut ? Math.max(0, differenceInMinutes(checkOut, checkIn) - breakMin) : 0;
   const base = { date: day, checkIn, checkOut, workedMin, lateMin: 0, earlyMin: 0, overtimeMin: 0, note: input.override?.note ?? null, overridden: false, ...(breakMin ? { breakMin } : {}) };
