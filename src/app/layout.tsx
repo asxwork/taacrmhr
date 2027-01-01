@@ -3,7 +3,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/playfair-display";
 import "./globals.css";
 import { getAppearance } from "@/lib/appearance-server";
-import { appearanceStyle, DEFAULT_APPEARANCE } from "@/lib/appearance";
+import { appearanceStyle, DEFAULT_APPEARANCE, uiAttrs } from "@/lib/appearance";
 import { fileUrl } from "@/lib/files";
 import { DatePickerHost } from "@/components/date-picker-host";
 import { TimePickerHost } from "@/components/time-picker-host";
@@ -27,7 +27,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // (the page itself then shows what's wrong, e.g. on the login form).
   const appearance = await getAppearance().catch((e) => { console.error("[layout] appearance unavailable:", e?.code ?? e?.message); return DEFAULT_APPEARANCE; });
   return (
-    <html lang="en" data-theme={appearance.theme} data-density={appearance.density} style={appearanceStyle(appearance, fileUrl) as React.CSSProperties}>
+    <html lang="en" data-theme={appearance.theme} data-density={appearance.density} {...uiAttrs(appearance.ui)} style={appearanceStyle(appearance, fileUrl) as React.CSSProperties}>
       <body className="font-sans">{children}<DatePickerHost /><TimePickerHost /><SubmitterFix /></body>
     </html>
   );

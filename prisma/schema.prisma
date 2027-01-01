@@ -70,6 +70,8 @@ model User {
   wallpaper         String?
   /// comfortable | compact (null = company default).
   density           String?
+  /// Detailed look options (JSON: look, highlight, corners, shadows, text size…). Null = company default.
+  ui                String?           @db.Text
   lastLoginAt       DateTime?
   /// Last time they used AMS (updated at most every 5 minutes while signed in; stays signed in with "remember me").
   lastSeenAt        DateTime?

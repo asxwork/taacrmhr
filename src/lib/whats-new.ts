@@ -98,6 +98,13 @@ export const RELEASES: Release[] = [
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
       },
       {
+        id: "new-look", who: "Everyone", href: "/me",
+        title: "AMS has a new look, and you can make it yours",
+        body: "Cleaner cards with soft shadows, a gradient sidebar with a gold marker on the open app, gold main buttons and a soft glow behind each page. In My profile → Appearance you can pick your highlight colour (or your own), corners, shadows, text size, serif or plain titles, striped tables, coloured cards and animations. Prefer the old look? Choose Style → Old look.",
+        show: () => true,
+        check: ["Open any page: rounder white cards, gold New buttons, the open app marked with a gold bar in the sidebar", "Settings → Company → Appearance → Look & feel sets everyone's default; Style → Old look brings back AMS as before", "My profile → Appearance: pick Rose as highlight and Large text, save: only your AMS changes"],
+      },
+      {
         id: "offline-mode", who: "Everyone in CRM", href: "/crm/leads", feature: "offline-mode",
         title: "AMS works without internet on your phone",
         body: "Open AMS once with internet and your own open leads, follow-ups for the next 7 days and the projects' prices and payment plans are kept on your phone. With no signal, AMS shows them on an offline page: search, tap to call, check a plan, and write notes (or call notes) that are sent to the lead by themselves when the internet is back. Signing out clears it.",

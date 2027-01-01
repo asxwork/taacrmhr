@@ -2,10 +2,10 @@ import { cache } from "react";
 import { db } from "./db";
 import { memo } from "./memo";
 import { getCurrentUser } from "./auth";
-import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, THEMES, WALLPAPERS, type Appearance } from "./appearance";
+import { ACCENTS, DEFAULT_APPEARANCE, DEFAULT_UI, DENSITIES, THEMES, UI_OPTIONS, WALLPAPERS, cleanUi, type Appearance, type UiKey, type UiPrefs } from "./appearance";
 import { saveImage } from "./files";
 
-const KEYS = { theme: "appearance.theme", accent: "appearance.accent", wallpaper: "appearance.wallpaper", density: "appearance.density" } as const;
+const KEYS = { theme: "appearance.theme", accent: "appearance.accent", wallpaper: "appearance.wallpaper", density: "appearance.density", ui: "appearance.ui" } as const;
 
 // Read on every page; cached until a setting is written (db.ts clears "setting:").
 export const getCompanyAppearance = cache(async (): Promise<Appearance> => {
@@ -16,6 +16,7 @@ export const getCompanyAppearance = cache(async (): Promise<Appearance> => {
     accent: get(KEYS.accent) ?? DEFAULT_APPEARANCE.accent,
     wallpaper: get(KEYS.wallpaper) ?? DEFAULT_APPEARANCE.wallpaper,
     density: get(KEYS.density) ?? DEFAULT_APPEARANCE.density,
+    ui: { ...DEFAULT_UI, ...cleanUi(get(KEYS.ui)) },
   };
 });
 
@@ -30,6 +31,7 @@ export const getAppearance = cache(async (): Promise<Appearance> => {
     accent: prefs.accent ?? company.accent,
     wallpaper: prefs.wallpaper ?? company.wallpaper,
     density: prefs.density ?? company.density,
+    ui: { ...company.ui, ...cleanUi(prefs.ui) },
   };
 });
 
@@ -56,4 +58,19 @@ export async function readAppearanceForm(fd: FormData, uploadDir: string, allowD
     wallpaper = `upload:${res.path}`;
   }
   return { theme, accent, wallpaper, density };
+}
+
+/**
+ * Detailed look options from a form ("ui.<key>" fields). With allowDefault, "default" leaves that option to the
+ * company. highlight "custom" takes the colour picker ("ui.highlightHex").
+ */
+export function readUiForm(fd: FormData, allowDefault: boolean): Partial<UiPrefs> | undefined {
+  if (!fd.has("ui.look")) return undefined;
+  const raw: Record<string, string> = {};
+  for (const k of [...Object.keys(UI_OPTIONS), "highlight"] as (UiKey | "highlight")[]) {
+    let v = String(fd.get(`ui.${k}`) ?? "");
+    if (k === "highlight" && v === "custom") v = String(fd.get("ui.highlightHex") ?? "");
+    if (v && !(allowDefault && v === "default")) raw[k] = v;
+  }
+  return cleanUi(raw);
 }

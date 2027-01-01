@@ -515,3 +515,79 @@ html[data-ams-calendar] input:is([type="date"], [type="datetime-local"], [type="
 input[data-empty]:not(:focus)::-webkit-datetime-edit { color: transparent; }
 input[data-empty]:not(:focus) { background-image: linear-gradient(transparent, transparent); }
 input[data-empty]:not(:focus)::-webkit-datetime-edit-fields-wrapper { opacity: 0; }
+
+/* ════════════════════════════════════════════════════════════════════════════════════════════
+   New look (Settings → Company → Appearance → Style). html[data-look="classic"] keeps AMS exactly as before.
+   Options that change the old look too: highlight colour, text size, page titles, table rows, animations.
+   ════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* Highlight colour: the gold shades follow the chosen colour. */
+html[data-hl="custom"] {
+  --color-gold-100: color-mix(in srgb, var(--hl) 14%, white);
+  --color-gold-300: color-mix(in srgb, var(--hl) 78%, white);
+  --color-gold-400: var(--hl);
+  --color-gold-600: color-mix(in srgb, var(--hl) 80%, black);
+  --color-gold-700: color-mix(in srgb, var(--hl) 62%, black);
+}
+html[data-text="small"] { font-size: 14.5px; }
+html[data-text="large"] { font-size: 17px; }
+html[data-text="xl"] { font-size: 18.5px; }
+html[data-headings="sans"] .font-display { font-family: var(--font-sans); letter-spacing: -0.02em; }
+html[data-stripes="on"] .card tbody tr:nth-child(even) { background-color: color-mix(in srgb, var(--color-ink) 3.5%, transparent); }
+html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+
+/* ── New look ── */
+html[data-look="polished"] { --r-card: 16px; --r-ctl: 11px; --sh-card: 0 1px 2px rgb(15 30 60 / 0.04), 0 14px 30px -22px rgb(15 30 60 / 0.38); }
+html[data-look="polished"][data-corners="normal"] { --r-card: 12px; --r-ctl: 9px; }
+html[data-look="polished"][data-corners="sharp"] { --r-card: 6px; --r-ctl: 5px; }
+html[data-look="polished"][data-corners="extra"] { --r-card: 22px; --r-ctl: 14px; }
+html[data-look="polished"][data-shadows="flat"] { --sh-card: none; }
+html[data-look="polished"][data-shadows="deep"] { --sh-card: 0 2px 4px rgb(15 30 60 / 0.05), 0 24px 44px -22px rgb(15 30 60 / 0.5); }
+
+/* Light canvas: clean cool-white instead of lavender; white cards. */
+html[data-look="polished"]:is([data-theme="light"], :not([data-theme])) .app-wallpaper[data-app] { --color-canvas: #f4f6f9; --color-line: #e3e7ee; --color-surface: #ffffff; --tint: #f3f5f9; }
+@media (prefers-color-scheme: light) { html[data-look="polished"][data-theme="system"] .app-wallpaper[data-app] { --color-canvas: #f4f6f9; --color-line: #e3e7ee; --color-surface: #ffffff; --tint: #f3f5f9; } }
+
+/* Background glow: brand = blue from the left, warm from the right (as in the preview). */
+html[data-look="polished"][data-glow="brand"]:not([data-theme="dark"]) .app-wallpaper[data-app]::before {
+  background:
+    radial-gradient(70rem 30rem at 0% -8%, rgb(205 223 255 / 0.85), transparent 62%),
+    radial-gradient(70rem 32rem at 100% -8%, rgb(253 228 200 / 0.8), transparent 62%),
+    linear-gradient(color-mix(in srgb, var(--color-canvas) 60%, transparent), color-mix(in srgb, var(--color-canvas) 60%, transparent)),
+    var(--wallpaper, none), var(--color-canvas);
+}
+html[data-look="polished"][data-glow="off"] .app-wallpaper[data-app]::before {
+  background: linear-gradient(color-mix(in srgb, var(--color-canvas) 72%, transparent), color-mix(in srgb, var(--color-canvas) 72%, transparent)), var(--wallpaper, none), var(--color-canvas);
+}
+@media (prefers-color-scheme: dark) { html[data-look="polished"][data-theme="system"] .app-wallpaper[data-app]::before { background: var(--color-canvas); } }
+
+/* Cards: rounder, soft depth, plain white (unless tints are on). */
+html[data-look="polished"] .card { border-radius: var(--r-card); box-shadow: var(--sh-card); }
+html[data-look="polished"] .app-wallpaper[data-app] .card { box-shadow: var(--sh-card); border-color: var(--color-line); }
+html[data-look="polished"][data-tints="off"] .app-wallpaper[data-app] :is(.card, .grid > .card:nth-child(n)):not(.bg-navy-950, .bg-navy-900, .bg-navy-800) { background-image: none; }
+html[data-look="polished"] .app-wallpaper[data-app] .card tbody tr:hover { background-color: color-mix(in srgb, var(--color-gold-400) 8%, transparent); }
+html[data-look="polished"] .th { letter-spacing: 0.04em; }
+html[data-look="polished"] .input { border-radius: var(--r-ctl); }
+html[data-look="polished"]:is([data-theme="dark"], [data-theme="contrast"]) .card { box-shadow: none; }
+
+/* Page titles: ink fading to the accent. */
+html[data-look="polished"]:is([data-theme="light"], [data-theme="soft"], [data-theme="sand"], :not([data-theme])) .page-header h1 {
+  background: linear-gradient(90deg, var(--color-ink) 30%, var(--color-navy-700));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* Main buttons in the highlight colour, with a soft glow. */
+html[data-look="polished"][data-buttons="highlight"] .bg-navy-900.hover\:bg-navy-800:not(aside *) {
+  background-color: var(--color-gold-400); color: var(--hl-ink, #1d1505);
+  box-shadow: 0 8px 18px -10px var(--color-gold-400);
+}
+html[data-look="polished"][data-buttons="highlight"] .bg-navy-900.hover\:bg-navy-800:not(aside *):hover { background-color: color-mix(in srgb, var(--color-gold-400) 88%, black); }
+html[data-look="polished"] .bg-navy-900.hover\:bg-navy-800 { border-radius: var(--r-ctl); }
+
+/* Sidebar: gradient, solid (as before) or extra dark; the open item gets a highlight bar. */
+html[data-look="polished"][data-sidebar-style="gradient"] .sidebar-shell { background-image: linear-gradient(180deg, var(--color-navy-950) 0%, color-mix(in srgb, var(--color-navy-900) 80%, var(--color-navy-950)) 100%); }
+html[data-look="polished"][data-sidebar-style="deep"] .sidebar-shell { background-color: #04070c; }
+html[data-look="polished"] .sidebar-shell :is([aria-current="page"], [aria-pressed="true"]).flex-col { position: relative; background-color: rgb(255 255 255 / 0.1); }
+html[data-look="polished"] .sidebar-shell :is([aria-current="page"], [aria-pressed="true"]).flex-col::before {
+  content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--color-gold-400);
+}
