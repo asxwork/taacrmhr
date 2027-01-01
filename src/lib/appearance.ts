@@ -55,7 +55,7 @@ export const HIGHLIGHTS = [
 
 /** Each option: its choices (first = default). "look" classic = AMS exactly as before. */
 export const UI_OPTIONS = {
-  look: { label: "Style", choices: [["polished", "New look", "Polished cards, glow, gradient sidebar"], ["classic", "Old look", "AMS as it was before"]] },
+  look: { label: "Style", choices: [["classic", "Standard", "AMS as you know it"], ["polished", "Polished", "Softer cards, glow, gradient sidebar"]] },
   buttons: { label: "Main buttons", choices: [["highlight", "Highlight colour", "Gold (or your highlight) buttons"], ["accent", "Accent colour", "Navy (or your accent) buttons"]] },
   sidebar: { label: "Sidebar", choices: [["gradient", "Gradient", "Soft fade from top to bottom"], ["solid", "Solid", "One flat colour"], ["deep", "Extra dark", "Nearly black"]] },
   corners: { label: "Corners", choices: [["round", "Round", ""], ["normal", "Normal", ""], ["sharp", "Sharp", ""], ["extra", "Extra round", ""]] },

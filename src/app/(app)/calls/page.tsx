@@ -59,7 +59,20 @@ export default async function DialerPage({ searchParams }: { searchParams: Promi
   ]);
   // My share of each campaign: how many numbers, how many still never called, and whether I marked it completed.
   const campIds = [...new Set(myCounts.map((r) => r.campaignId))];
-  const campNames = new Map((await db.callCampaign.findMany({ where: { id: { in: campIds } }, select: { id: true, name: true, status: true, tags: true, group: { select: { name: true, color: true, sortOrder: true } } } })).map((c) => [c.id, c]));
+  // The rest of the page's lookups side by side (they don't depend on each other).
+  const { GOAL_METRICS, dailyCounts, goalLabel, goalState, goalsFor } = await import("@/lib/call-goals");
+  const [campRows, givenBy, off, tplRows, goalsMap, todayMap] = await Promise.all([
+    db.callCampaign.findMany({ where: { id: { in: campIds } }, select: { id: true, name: true, status: true, tags: true, group: { select: { name: true, color: true, sortOrder: true } } } }),
+    target?.givenById ? db.user.findUnique({ where: { id: target.givenById }, select: { name: true, isSuperAdmin: true } }) : null,
+    disabledFeatures(),
+    db.callTemplate.findMany({
+      where: { AND: [{ OR: [{ ownerId: user.id }, { shared: true }] }, { OR: [{ campaignId: null }, ...(target ? [{ campaignId: target.campaignId }] : [])] }] },
+      orderBy: [{ shared: "asc" }, { name: "asc" }], select: { id: true, name: true, body: true, campaignId: true },
+    }),
+    goalsFor([user.id]),
+    dailyCounts([user.id], [day.date]),
+  ]);
+  const campNames = new Map(campRows.map((c) => [c.id, c]));
   const batchById = new Map(myBatches.map((b) => [b.id, b]));
   // My share, batch by batch (numbers given outside a batch count as one "Other numbers" group per campaign).
   const groups = [...new Set(myCounts.map((r) => `${r.campaignId}|${r.batchId ?? ""}`))];
@@ -72,7 +85,6 @@ export default async function DialerPage({ searchParams }: { searchParams: Promi
   }).filter((c) => c.total > 0 && !(c.completed && !c.fresh && !c.callback && campNames.get(c.campaignId)?.status === "done"))
     .sort((a, b) => a.campaign.localeCompare(b.campaign) || Number(a.completed) - Number(b.completed) || a.name.localeCompare(b.name));
   const mode = modeRow?.value === "landline" ? "landline" : "system";
-  const givenBy = target?.givenById ? (await db.user.findUnique({ where: { id: target.givenById }, select: { name: true, isSuperAdmin: true } })) : null;
   let extra: Record<string, string> = {};
   try { extra = target?.extra ? JSON.parse(target.extra) : {}; } catch {}
   // Details the supervisor chose to keep hidden from agents (Campaign → What agents see).
@@ -80,15 +92,10 @@ export default async function DialerPage({ searchParams }: { searchParams: Promi
   // Today's report in the team's WhatsApp format, ready to copy or send to the group.
   const report = callReportText(s, [note?.feedback, note?.endReason && `Reason: ${note.endReason}${note.endNote ? ` — ${note.endNote}` : ""}`].filter(Boolean).join("\n") || null, undefined, { title: mode === "landline" ? "LANDLINE CALLING REPORT" : "INTERNATIONAL CALLING REPORT", totals: true });
   const fill = (t: string) => t.replace(/\{\{\s*name\s*\}\}/g, target?.name ?? "").replace(/\{\{\s*agent\s*\}\}/g, user.name);
-  const off = await disabledFeatures();
-  const templates = off.has("calls-templates") ? [] : (await db.callTemplate.findMany({
-    where: { AND: [{ OR: [{ ownerId: user.id }, { shared: true }] }, { OR: [{ campaignId: null }, ...(target ? [{ campaignId: target.campaignId }] : [])] }] },
-    orderBy: [{ shared: "asc" }, { name: "asc" }], select: { id: true, name: true, body: true, campaignId: true },
-  })).sort((a, b) => Number(!a.campaignId) - Number(!b.campaignId)).map((t) => ({ id: t.id, name: t.name, text: fill(t.body), forCampaign: !!t.campaignId }));
+  const templates = off.has("calls-templates") ? [] : tplRows.sort((a, b) => Number(!a.campaignId) - Number(!b.campaignId)).map((t) => ({ id: t.id, name: t.name, text: fill(t.body), forCampaign: !!t.campaignId }));
   // My daily target (Calls → Targets), with today's progress.
-  const { GOAL_METRICS, dailyCounts, goalLabel, goalState, goalsFor } = await import("@/lib/call-goals");
-  const myGoals = off.has("calls-targets") ? {} : (await goalsFor([user.id])).get(user.id) ?? {};
-  const myToday = (await dailyCounts([user.id], [day.date])).get(`${user.id}|${day.date}`) ?? { calls: 0, connected: 0, interested: 0 };
+  const myGoals = off.has("calls-targets") ? {} : goalsMap.get(user.id) ?? {};
+  const myToday = todayMap.get(`${user.id}|${day.date}`) ?? { calls: 0, connected: 0, interested: 0 };
   const goalRows = GOAL_METRICS.filter(([m]) => myGoals[m]).map(([m, l]) => ({ m, l, goal: myGoals[m]!, n: myToday[m], st: goalState(myToday[m], myGoals[m]!) }));
   // End of the calling day: a reason is needed when no lead was made or a target was missed.
   const { END_REASONS } = await import("@/lib/call-goals");

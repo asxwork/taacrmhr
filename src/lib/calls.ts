@@ -96,27 +96,22 @@ const pkHour = (d = new Date()) => new Date(+d + 5 * 3_600_000).getUTCHours();
 
 export async function nextTarget(agentId: string, campaignId?: string | null, opts: { bestTime?: boolean; batchId?: string | null } = {}) {
   const where = queueWhere(agentId, new Date(), campaignId, opts.batchId);
-  // Best time to call: callbacks still come first; then retries (and new numbers known from other campaigns) that
-  // usually pick up around this hour.
-  const callback = await db.callTarget.findFirst({ where: { AND: [where, { status: "callback" }] }, include: { campaign: true, logs: { orderBy: { startedAt: "desc" }, take: 5 } }, orderBy: { callbackAt: "asc" } });
-  if (callback) return callback;
-  if (opts.bestTime) {
-    const h = pkHour();
-    const t = await db.callTarget.findFirst({
-      where: { AND: [where, { status: { in: ["retry", "new"] }, bestHour: { in: [(h + 23) % 24, h, (h + 1) % 24] } }] }, include: { campaign: true, logs: { orderBy: { startedAt: "desc" }, take: 5 } },
-      orderBy: [{ lastCalledAt: { sort: "asc", nulls: "first" } }, { position: { sort: "asc", nulls: "last" } }],
-    });
-    if (t) return t;
-  }
-  // Callbacks first, then new numbers in upload order, then retries (oldest attempt first).
-  for (const status of ["new", "retry"]) {
-    const t = await db.callTarget.findFirst({
-      where: { AND: [where, { status }] }, include: { campaign: true, logs: { orderBy: { startedAt: "desc" }, take: 5 } },
-      orderBy: status === "callback" ? { callbackAt: "asc" } : status === "new" ? [{ position: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }] : { lastCalledAt: "asc" },
-    });
-    if (t) return t;
-  }
-  return null;
+  // Order of preference: callbacks due, then (best time to call) retries/new numbers that usually pick up around this
+  // hour, then new numbers in upload order, then retries (oldest attempt first). The candidates are looked up side by
+  // side (ids only) and only the winner is loaded with its campaign and last calls: one wait instead of up to four
+  // after every saved call (System health showed Calls saves taking 5–7 s).
+  const h = pkHour();
+  const pick = (extra: Prisma.CallTargetWhereInput, orderBy: Prisma.CallTargetOrderByWithRelationInput | Prisma.CallTargetOrderByWithRelationInput[]) =>
+    db.callTarget.findFirst({ where: { AND: [where, extra] }, orderBy, select: { id: true } });
+  const found = await Promise.all([
+    pick({ status: "callback" }, { callbackAt: "asc" }),
+    opts.bestTime ? pick({ status: { in: ["retry", "new"] }, bestHour: { in: [(h + 23) % 24, h, (h + 1) % 24] } }, [{ lastCalledAt: { sort: "asc", nulls: "first" } }, { position: { sort: "asc", nulls: "last" } }]) : null,
+    pick({ status: "new" }, [{ position: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }]),
+    pick({ status: "retry" }, { lastCalledAt: "asc" }),
+  ]);
+  const id = found.find(Boolean)?.id;
+  if (!id) return null;
+  return db.callTarget.findUnique({ where: { id }, include: { campaign: true, logs: { orderBy: { startedAt: "desc" }, take: 5 } } });
 }
 
 /** Saves a call (or WhatsApp) result and moves the number on: done, retry later, callback, or do-not-call. */

@@ -78,3 +78,11 @@ export async function updateMyPhoto(_: FormState, fd: FormData): Promise<FormSta
   revalidatePath("/profile");
   return { ok: true, message: "Photo sent to HR. It shows on your profile once approved." };
 }
+
+/** The moon / sun button in the menu: dark mode on or off for me (remembered on every device). */
+export async function setMyTheme(theme: "light" | "dark") {
+  const user = await requireUser();
+  if (user.viewAs && !user.viewAs.edit) return;
+  await db.user.update({ where: { id: user.id }, data: { theme: theme === "dark" ? "dark" : "light" } });
+  revalidatePath("/", "layout");
+}

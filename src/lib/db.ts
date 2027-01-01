@@ -50,6 +50,20 @@ async function timed<T>(model: string, operation: string, run: () => Promise<T>)
   return r;
 }
 
+// The database can't be reached for a few seconds while the live site restarts after an update (System health
+// showed "Can't reach database server" on /calls at 7:04 PM). Reads wait a moment and try again instead of failing
+// the page; writes are never repeated.
+const CONN_LOST = /P1001|P1002|P1017|Can't reach database server|Server has closed the connection|Connection lost/i;
+async function withReadRetry<T>(operation: string, run: () => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    try { return await run(); } catch (e) {
+      const err = e as { code?: string; message?: string };
+      if (!READS.has(operation) || i >= 2 || !CONN_LOST.test(`${err?.code ?? ""} ${err?.message ?? ""}`)) throw e;
+      await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+    }
+  }
+}
+
 function createClient() {
   const base = new PrismaClient({ datasourceUrl: datasourceUrl() });
   const client = base.$extends({
@@ -68,7 +82,7 @@ function createClient() {
           // Lead history: created / assigned / stage changes, whatever made them (form, bulk, rotation, API, sync).
           const result = model === "Lead" && ["create", "update", "updateMany"].includes(operation)
             ? await (await import("./lead-events")).withLeadEvents(base, operation, args as Parameters<typeof import("./lead-events").withLeadEvents>[2], () => query(args))
-            : await timed(model, operation, () => query(args));
+            : await withReadRetry(operation, () => timed(model, operation, () => query(args)));
           if (before) await changeLog.saveChange(base, model, before);
           // Outbound webhooks (Settings → Developer resources), sent in the background.
           if ((model === "Lead" || model === "Activity" || model === "Deal") && (operation === "create" || operation === "update" || operation === "upsert")) {

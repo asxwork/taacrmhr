@@ -105,11 +105,11 @@ export const RELEASES: Release[] = [
         check: ["Open Settings → Speed & error log → Speed: people and pages with typical and slowest times", "Check a complaint: pick a person and a time: a verdict (fast / AMS slow / their internet / their device) and everything they did", "Errors: open one to see its stack, who hit it and on what device; Mark as fixed hides it until it happens again"],
       },
       {
-        id: "new-look", who: "Everyone", href: "/me",
-        title: "AMS has a new look, and you can make it yours",
-        body: "Cleaner cards with soft shadows, a gradient sidebar with a gold marker on the open app, gold main buttons and a soft glow behind each page. In My profile → Appearance you can pick your highlight colour (or your own), corners, shadows, text size, serif or plain titles, striped tables, coloured cards and animations. Prefer the old look? Choose Style → Old look.",
+        id: "dark-mode", who: "Everyone", href: "/me",
+        title: "Dark mode: one click to switch",
+        body: "The moon button at the bottom of the menu switches AMS to dark mode (easier on the eyes at night); the sun button switches back. Your choice is remembered on every device. AMS keeps its usual design; My profile → Appearance also has an optional Polished style and detailed look options.",
         show: () => true,
-        check: ["Open any page: rounder white cards, gold New buttons, the open app marked with a gold bar in the sidebar", "Settings → Company → Appearance → Look & feel sets everyone's default; Style → Old look brings back AMS as before", "My profile → Appearance: pick Rose as highlight and Large text, save: only your AMS changes"],
+        check: ["Click the moon at the bottom of the menu: AMS turns dark at once", "Reload or open AMS on your phone: still dark", "Click the sun: back to light"],
       },
       {
         id: "offline-mode", who: "Everyone in CRM", href: "/crm/leads", feature: "offline-mode",
