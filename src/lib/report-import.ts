@@ -122,15 +122,32 @@ export function findReports(raw: string): ParsedReport[] {
   return msgs.filter((m) => looksLikeReport(m.text)).map((m) => parseReport(m.text, m));
 }
 
+/** WhatsApp sender → person, remembered from earlier imports so the next chat export matches by itself. */
+export const WA_SENDERS_SETTING = "dayreport.waSenders";
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/** Last 10 digits of a phone number ("+92 300-1234567", "0300 1234567" → "3001234567"); "" if it isn't one. */
+export const phoneKey = (s: string) => { const d = (s ?? "").replace(/\D/g, ""); return d.length >= 10 ? d.slice(-10) : ""; };
+// Words people add to WhatsApp names that aren't part of the name.
+const EXTRA = new Set(["taa", "advisor", "advisors", "associates", "dha", "bahria", "office", "sales", "agent", "new", "sir", "mr", "ms", "miss", "bhai", "official", "work"]);
+const nameWords = (s: string) => norm(s).split(" ").filter((w) => w && !EXTRA.has(w));
 
-/** The person this name is: exact, then first + last name, then contained either way. */
-export function matchPerson<T extends { id: string; name: string }>(name: string, people: T[]): T | null {
-  const n = norm(name);
+/**
+ * The person a WhatsApp sender (or a "Name:" line) is: a sender already matched before, then the phone number,
+ * then the exact name, first + last name, the name contained either way, and last a first name only one person has.
+ */
+export function matchPerson<T extends { id: string; name: string; phones?: string[] }>(name: string, people: T[], remembered?: Record<string, string>): T | null {
+  if (!name?.trim()) return null;
+  const rid = remembered?.[name.trim().toLowerCase()];
+  if (rid) { const p = people.find((x) => x.id === rid); if (p) return p; }
+  const ph = phoneKey(name);
+  if (ph) return people.find((p) => p.phones?.includes(ph)) ?? null;
+  const w = nameWords(name), n = w.join(" ");
   if (!n) return null;
-  return people.find((p) => norm(p.name) === n)
-    ?? people.find((p) => { const a = norm(p.name).split(" "), b = n.split(" "); return a[0] === b[0] && a.at(-1) === b.at(-1); })
-    ?? (n.length >= 4 ? people.find((p) => norm(p.name).includes(n) || n.includes(norm(p.name))) : undefined)
+  const pw = (p: T) => nameWords(p.name);
+  return people.find((p) => pw(p).join(" ") === n)
+    ?? (w.length > 1 ? people.find((p) => { const a = pw(p); return a[0] === w[0] && a.at(-1) === w.at(-1); }) : undefined)
+    ?? (n.length >= 4 ? people.find((p) => { const a = pw(p).join(" "); return a.length >= 4 && (a.includes(n) || n.includes(a)); }) : undefined)
+    ?? (() => { const same = people.filter((p) => pw(p)[0] === w[0]); return w[0]!.length >= 3 && same.length === 1 ? same[0] : undefined; })()
     ?? null;
 }
 

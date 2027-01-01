@@ -2,19 +2,19 @@
 
 import { useMemo, useState } from "react";
 import Link from "@/components/link";
-import { CheckCircle2, FileUp, Loader2, MessageSquareText } from "lucide-react";
+import { CheckCircle2, FileUp, Loader2, MessageSquareText, Users } from "lucide-react";
 import { findReports, matchPerson, type ParsedReport } from "@/lib/report-import";
 import { importOldReports, type ImportResult } from "./actions";
 import { cn } from "@/lib/utils";
 
-type Person = { id: string; name: string; active: boolean };
+type Person = { id: string; name: string; active: boolean; phones?: string[] };
 type Row = ParsedReport & { key: number; userId: string; day: string; pick: boolean };
 
 /**
  * Import old daily reports: drop the WhatsApp group's chat export (.txt or .zip) or paste messages; each report is
  * matched to a person and a day, which can be changed before importing.
  */
-export function ReportImporter({ people, today }: { people: Person[]; today: string }) {
+export function ReportImporter({ people, today, remembered = {} }: { people: Person[]; today: string; remembered?: Record<string, string> }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [paste, setPaste] = useState("");
   const [fileName, setFileName] = useState("");
@@ -28,7 +28,9 @@ export function ReportImporter({ people, today }: { people: Person[]; today: str
     const found = findReports(raw);
     setResult(null);
     setRows(found.map((r, key) => {
-      const p = matchPerson(r.name, people) ?? matchPerson(r.sender, people);
+      // A sender matched in an earlier import wins; then the report's "Name:" line; then the WhatsApp name or number.
+      const known = r.sender ? matchPerson(r.sender, people, remembered) : null;
+      const p = (known && remembered[r.sender.trim().toLowerCase()] ? known : null) ?? (r.name !== r.sender ? matchPerson(r.name, people) : null) ?? known;
       return { ...r, key, userId: p?.id ?? "", day: r.date && r.date <= today ? r.date : "", pick: !!p && !!r.date };
     }));
     setReadError(found.length ? "" : "No daily reports found. A report needs numbered lines (1. Calls: 40) or a Date: / Name: line.");
@@ -56,12 +58,19 @@ export function ReportImporter({ people, today }: { people: Person[]; today: str
   for (const r of ready) { const k = `${r.userId}|${r.day}`; if (seen.has(k)) dupes.add(seen.get(k)!); seen.set(k, r.key); }
   const upd = (key: number, patch: Partial<Row>) => setRows((l) => l.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const unmatched = rows.filter((r) => !r.userId).length;
+  // One line per WhatsApp sender: pick the person once for all their reports.
+  const senders = useMemo(() => {
+    const m = new Map<string, { sender: string; count: number; ids: Set<string> }>();
+    for (const r of rows) { const k = r.sender || "(no sender)"; const e = m.get(k) ?? { sender: k, count: 0, ids: new Set<string>() }; e.count++; e.ids.add(r.userId); m.set(k, e); }
+    return [...m.values()].sort((a, b) => Number(b.ids.has("")) - Number(a.ids.has("")) || b.count - a.count);
+  }, [rows]);
+  const setSender = (sender: string, userId: string) => setRows((l) => l.map((r) => ((r.sender || "(no sender)") === sender ? { ...r, userId, pick: !!userId && !!r.day } : r)));
 
   const run = async () => {
     const send = ready.filter((r) => !dupes.has(r.key));
     if (!send.length) return;
     setBusy(true); setResult(null);
-    try { setResult(await importOldReports(send.map((r) => ({ userId: r.userId, date: r.day, text: r.text, sentAt: r.sentAt ? new Date(r.sentAt).toISOString() : null })), replace)); }
+    try { setResult(await importOldReports(send.map((r) => ({ userId: r.userId, date: r.day, text: r.text, sentAt: r.sentAt ? new Date(r.sentAt).toISOString() : null, sender: r.sender })), replace)); }
     catch { setResult({ error: "The import didn't go through. Check the internet and try again." }); }
     setBusy(false);
   };
@@ -82,6 +91,30 @@ export function ReportImporter({ people, today }: { people: Person[]; today: str
         </div>
       </div>
       {readError && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{readError}</p>}
+
+      {rows.length > 0 && (
+        <div className="rounded-xl border border-line bg-surface">
+          <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+            <Users className="size-4 text-muted" />
+            <p className="text-sm font-semibold">Who is who</p>
+            <p className="text-xs text-muted">· {senders.length} people sent reports in this chat. Matched by name or phone number; pick anyone AMS couldn&apos;t match and it applies to all their reports. AMS remembers this for the next import.</p>
+          </div>
+          <div className="grid max-h-72 grid-cols-1 gap-x-6 gap-y-1.5 overflow-y-auto px-4 py-3 md:grid-cols-2">
+            {senders.map((s) => {
+              const id = s.ids.size === 1 ? [...s.ids][0]! : "";
+              return (
+                <label key={s.sender} className="flex items-center gap-2 text-sm">
+                  <span className="min-w-0 flex-1 truncate" title={s.sender}>{s.sender} <span className="text-xs text-muted">· {s.count}</span></span>
+                  <select value={id} onChange={(e) => setSender(s.sender, e.target.value)} className={cn("input h-8 w-52", !id && "border-amber-400 bg-amber-50/50")}>
+                    <option value="">{s.ids.size > 1 ? "Different people…" : "Pick who…"}</option>
+                    {people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.active ? "" : " (left)"}</option>)}
+                  </select>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {rows.length > 0 && (
         <div className="rounded-xl border border-line bg-surface">
