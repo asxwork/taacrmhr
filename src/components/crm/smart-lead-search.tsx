@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Clock, Loader2, Pin, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import { DATE_FILTERS, LEAD_FILTER_KEYS, STATUS_GROUPS, filterQuery, type LeadFilters } from "@/lib/lead-filters-shared";
 import { pinLeadView, saveLeadFilter } from "@/app/(app)/crm/leads/filter-actions";
@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 type Options = { stages: Opt[]; sources: Opt[]; projects: Opt[]; owners: Opt[]; branches?: Opt[]; canShare?: boolean; csrAgents?: string[]; customFields?: { id: string; label: string; kind: string; opts: string[] }[] };
 type K = keyof LeadFilters;
 /** One thing the bar knows: typing its label (or the start of it) turns into this filter. */
-type Item = { key: K; value: string; label: string; kind: string; not?: K; single?: boolean; extra?: LeadFilters };
+type Item = { key: K; value: string; label: string; kind: string; not?: K; single?: boolean; extra?: LeadFilters; n?: string };
 type Piece = { item: Item; neg: boolean };
 type Sugg = { id: string; label: string; hint?: string; filters?: LeadFilters; rest?: string; href?: string; icon?: "search" | "star" | "clock" | "pin" };
 
@@ -101,6 +101,7 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
     v.push({ key: "broker", value: "only", label: "Brokers", kind: "Brokers", single: true, not: "broker" }, { key: "reshuffled", value: "1", label: "Reshuffled", kind: "Reshuffle", single: true });
     for (const [val, lab] of [["today", "Created today"], ["yesterday", "Created yesterday"], ["week", "Created this week"], ["month", "Created this month"], ["7d", "Created last 7 days"], ["30d", "Created last 30 days"], ["today", "Today"], ["yesterday", "Yesterday"], ["week", "This week"], ["month", "This month"], ["7d", "Last 7 days"], ["30d", "Last 30 days"]] as const)
       v.push({ key: "created", value: val, label: lab, kind: "Created", single: true });
+    for (const it of v) it.n = norm(it.label);
     return v;
   }, [options, presets]);
   const nameOf = (key: K, value: string) => {
@@ -151,8 +152,8 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
       for (let n = Math.min(4, words.length - i); n >= 1 && !hit; n--) {
         const g = words.slice(i, i + n).join(" ");
         if (n === 1 && STOP.has(g)) break;
-        const exact = vocab.filter((x) => norm(x.label) === g);
-        const pre = g.length >= 3 ? vocab.filter((x) => norm(x.label).startsWith(g + (n === 1 ? "" : "")) || norm(x.label).split(" ").some((w, j, a) => a.slice(j).join(" ").startsWith(g) && j === 0)) : [];
+        const exact = vocab.filter((x) => x.n === g);
+        const pre = g.length >= 3 ? vocab.filter((x) => x.n!.startsWith(g)) : [];
         const pick = exact[0] ?? (new Set(pre.map((x) => x.kind)).size === 1 || pre.length === 1 ? pre[0] : pre.find((x) => x.kind === "Stage") ?? pre.find((x) => x.kind === "Agent") ?? pre[0]);
         if (pick) hit = { item: pick, used: n };
       }
@@ -190,8 +191,12 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
   };
 
   // Suggestions for what's typed.
+  // Typing stays instant: suggestions follow a moment behind on big lead lists.
+  const typed = useDeferredValue(text);
   const suggestions = useMemo<Sugg[]>(() => {
-    const t = text.trim();
+    const t = typed.trim();
+    const cache = new Map<string, ReturnType<typeof parse>>();
+    const parseC = (x: string) => { let r = cache.get(x); if (!r) { r = parse(x); cache.set(x, r); } return r; };
     const out: Sugg[] = [];
     if (!t) {
       for (const r of recent) out.push({ id: `r-${r.query}`, label: r.label, hint: "recent", filters: parseQs(r.query), icon: "clock" });
@@ -200,7 +205,7 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
     }
     const num = t.replace(/^#/, "");
     if (/^\d{1,7}$/.test(num) && !num.startsWith("0")) out.push({ id: "open", label: `Open lead #${num}`, hint: "Enter", icon: "search", href: `#lead-${num}` });
-    const whole = parse(t);
+    const whole = parseC(t);
     if (whole.found >= 1 && (whole.found > 1 || whole.restText)) out.push({ id: "all", label: whole.labels.join(" · ") + (whole.restText ? ` · “${whole.restText}”` : ""), filters: { ...base, ...mergeAll(base, whole.f) }, rest: whole.restText, icon: "search" });
     // The last word(s) being typed: matching names of every kind.
     const tw = t.split(/\s+/);
@@ -210,28 +215,29 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
       const neg = !!tw[tw.length - n]?.startsWith("-");
       const g = norm(tw.slice(-n).join(" "));
       if (g.length < 2 || STOP.has(g)) continue;
+      const before = t.split(" ").slice(0, -n).join(" ");
       for (const it of vocab) {
-        const l = norm(it.label);
+        if (out.length > 12) break;
+        const l = it.n!;
         if (!(l.startsWith(g) || l.includes(` ${g}`))) continue;
         const id = `${neg ? "-" : ""}${it.kind}:${it.value}`;
         // "Not …" only for things that can be excluded; one line per value.
         if (seen.has(id) || out.length > 12 || (neg && !it.not)) continue;
         seen.add(id);
-        const before = t.split(" ").slice(0, -n).join(" ");
-        const pre = parse(before);
+        const pre = parseC(before);
         let f = mergeAll(base, pre.f);
         if (neg && it.not) f = it.key === "broker" ? { ...f, broker: "hide" } : addTo(f, it.not, it.value);
         else if (!neg) f = addTo(f, it.key, it.value, it.single);
         out.push({ id, label: `${neg ? "Not " : ""}${it.kind}: ${it.label}`, filters: f, rest: pre.restText, hint: it.kind });
       }
     }
-    const pat = parse(t);
+    const pat = parseC(t);
     if (pat.found && !out.some((s) => s.id === "all")) out.unshift({ id: "pat", label: pat.labels.join(" · "), filters: mergeAll(base, pat.f), rest: pat.restText, icon: "search" });
     out.push({ id: "text", label: `Search “${t}” in name, phone, notes, location`, filters: base, rest: t, icon: "search" });
     for (const p of presets.filter((x) => norm(x.name).includes(norm(t))).slice(0, 4)) out.push({ id: `p-${p.name}`, label: p.name, hint: "saved view", filters: p.href ? undefined : parseQs(p.query), href: p.href, icon: "star" });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, vocab, presets, recent, base]);
+  }, [typed, vocab, presets, recent, base]);
 
   // How many leads each suggestion would show (a short pause after typing).
   useEffect(() => {
@@ -265,7 +271,13 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
 
   // Close on outside click.
   useEffect(() => {
-    const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) { setOpen(false); setEditChip(null); setSaving(null); } };
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      // The "All leads" list and other drop-downs in the bar: close when clicking anywhere outside them.
+      document.querySelectorAll<HTMLDetailsElement>("details[open][data-autoclose]").forEach((d) => { if (!d.contains(t)) d.open = false; });
+      if (!box.current?.contains(t)) { setOpen(false); setEditChip(null); setSaving(null); }
+      else if ((t as Element).closest?.("details")) setOpen(false);
+    };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, []);
@@ -305,7 +317,7 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
           ref={input}
           value={text}
           onChange={(e) => { setText(e.target.value); setOpen(true); setHi(0); setEditChip(null); }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => { setOpen(true); box.current?.querySelectorAll("details[open]").forEach((d) => d.removeAttribute("open")); }}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, suggestions.length - 1)); }
             else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
