@@ -70,7 +70,8 @@ export async function leadWhere(user: SessionUser, f: LeadFilters, statuses: { i
     const cutoff = subDays(now, stale);
     and.push({ OR: [{ lastActivityAt: { lt: cutoff } }, { lastActivityAt: null, createdAt: { lt: cutoff } }] });
   }
-  if (f.reshuffled) and.push({ reshuffledAt: { not: null } });
+  if (f.reshuffled === "0") and.push({ reshuffledAt: null });
+  else if (f.reshuffled) and.push({ reshuffledAt: { not: null } });
   if (f.broker === "only") and.push({ isBroker: true }); else if (f.broker === "hide") and.push({ isBroker: false });
   const created = dateRange(f.created, f.cfrom, f.cto);
   if (created) and.push({ createdAt: created });
@@ -100,6 +101,8 @@ export async function leadWhere(user: SessionUser, f: LeadFilters, statuses: { i
       const v = rest.join("~").trim();
       const fd = id ? visible.get(id) : undefined;
       if (!fd || !v) continue;
+      // A tick-box field set to "No": not ticked, including leads where it was never filled in.
+      if (fd.kind === "checkbox" && v === "no") { and.push({ OR: [{ customData: null }, { NOT: { customData: { contains: `"${id}":true` } } }] }); continue; }
       and.push({ customData: { contains: `"${id}":` } });
       and.push({ customData: { contains: fd.kind === "checkbox" ? `"${id}":true` : v } });
     }

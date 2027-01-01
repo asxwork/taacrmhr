@@ -98,7 +98,7 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
     v.push({ key: "activity", value: "overdue", label: "Overdue", kind: "Activity", single: true }, { key: "activity", value: "today", label: "Due today", kind: "Activity", single: true },
       { key: "activity", value: "none", label: "Nothing planned", kind: "Activity", single: true }, { key: "activity", value: "none", label: "No activity", kind: "Activity", single: true },
       { key: "activity", value: "planned", label: "Planned", kind: "Activity", single: true });
-    v.push({ key: "broker", value: "only", label: "Brokers", kind: "Brokers", single: true, not: "broker" }, { key: "reshuffled", value: "1", label: "Reshuffled", kind: "Reshuffle", single: true });
+    v.push({ key: "broker", value: "only", label: "Brokers", kind: "Brokers", single: true, not: "broker" }, { key: "reshuffled", value: "1", label: "Reshuffled", kind: "Reshuffle", single: true }, { key: "reshuffled", value: "0", label: "Not reshuffled", kind: "Reshuffle", single: true });
     for (const [val, lab] of [["today", "Created today"], ["yesterday", "Created yesterday"], ["week", "Created this week"], ["month", "Created this month"], ["7d", "Created last 7 days"], ["30d", "Created last 30 days"], ["today", "Today"], ["yesterday", "Yesterday"], ["week", "This week"], ["month", "This month"], ["7d", "Last 7 days"], ["30d", "Last 30 days"]] as const)
       v.push({ key: "created", value: val, label: lab, kind: "Created", single: true });
     for (const it of v) it.n = norm(it.label);
@@ -283,7 +283,7 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
   }, []);
 
   // Tags for every active filter.
-  const chips = useMemo(() => chipsOf(filters, nameOf), [filters, vocab]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chips = useMemo(() => chipsOf(filters, nameOf, options.customFields), [filters, vocab, options.customFields]); // eslint-disable-line react-hooks/exhaustive-deps
   const activeCount = chips.length;
   const editing = chips.find((c) => c.id === editChip);
   const editOpts = editing ? vocab.filter((i) => i.key === (editing.key.startsWith("x") ? editing.key.slice(1) : editing.key) && i.kind !== "Created" || (editing.key === "created" && i.key === "created")) : [];
@@ -297,13 +297,9 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
     router.refresh();
   }
 
-  return (
-    <div ref={box} className="relative min-w-0 flex-1">
-      <div className={cn("flex min-h-10 items-center gap-1.5 rounded-xl border bg-surface py-1 pl-1.5 pr-1.5 shadow-xs transition-colors", rightSlot || leftSlot ? "flex-nowrap" : "flex-wrap pl-2.5", open ? "border-navy-700 ring-2 ring-navy-700/10" : "border-line")}
-        onClick={() => input.current?.focus()}>
-        {leftSlot}
-        <Search className="size-4 shrink-0 text-muted" />
-        <span className={cn("flex min-w-0 items-center gap-1.5", (rightSlot || leftSlot) && "max-w-[45%] shrink overflow-x-auto [scrollbar-width:none]")}>
+  // With the view picker and counters inside the bar there is no room for tags: they go on their own line below.
+  const slots = !!(rightSlot || leftSlot);
+  const chipTags = <>
         {chips.map((c) => (
           <span key={c.id} className={cn("inline-flex max-w-full items-center gap-1 rounded-full py-0.5 pl-2.5 pr-1 text-xs font-medium", c.neg ? "bg-red-50 text-red-800 ring-1 ring-red-200" : "bg-navy-900 text-white")}>
             <button type="button" onClick={(e) => { e.stopPropagation(); setEditChip(editChip === c.id ? null : c.id); setOpen(false); }} className="truncate" title="Change">
@@ -312,7 +308,14 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
             <button type="button" aria-label={`Remove ${c.kind} ${c.label}`} onClick={(e) => { e.stopPropagation(); apply(c.remove(filters), text.trim() || undefined); }} className="rounded-full p-0.5 hover:bg-white/20"><X className="size-3" /></button>
           </span>
         ))}
-        </span>
+  </>;
+  return (
+    <div ref={box} className="relative min-w-0 flex-1">
+      <div className={cn("flex min-h-10 items-center gap-1.5 rounded-xl border bg-surface py-1 pl-1.5 pr-1.5 shadow-xs transition-colors", rightSlot || leftSlot ? "flex-nowrap" : "flex-wrap pl-2.5", open ? "border-navy-700 ring-2 ring-navy-700/10" : "border-line")}
+        onClick={() => input.current?.focus()}>
+        {leftSlot}
+        <Search className="size-4 shrink-0 text-muted" />
+        {!slots && <span className="flex min-w-0 flex-wrap items-center gap-1.5">{chipTags}</span>}
         <input
           ref={input}
           value={text}
@@ -336,6 +339,7 @@ export function SmartLeadSearch({ filters, presets, options, onApply, busy, tota
       </div>
 
       {/* Result line: count, save, select all. */}
+      {slots && chips.length > 0 && <div className="mt-1.5 flex flex-wrap items-center gap-1.5 px-0.5">{chipTags}</div>}
       {(activeCount > 0 || !!filters.q) && <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted">
         <span className="tabular-nums"><b className="font-semibold text-ink">{total.toLocaleString("en-PK")}</b> lead{total === 1 ? "" : "s"}{pinnedView && !filters.all && filterQuery(base) === filterQuery(parseQs(pinnedView.query)) && <> · standard view <b className="font-medium text-ink/80">{pinnedView.name}</b></>}</span>
         {activeCount > 0 && <button type="button" onClick={() => { setSaving(saving ? null : "form"); setOpen(false); }} className="inline-flex items-center gap-1 hover:text-ink"><Star className="size-3" /> Save as view</button>}
@@ -404,7 +408,7 @@ function mergeAll(base: LeadFilters, add: LeadFilters): LeadFilters {
 
 type Chip = { id: string; key: K; kind: string; label: string; neg?: boolean; remove: (f: LeadFilters) => LeadFilters };
 const LABELS: Partial<Record<K, string>> = { stage: "Stage", source: "Source", owner: "Agent", branch: "Branch", project: "Project", csr: "CSR agent", pname: "Project", name: "Name", phone: "Phone", sinfo: "Source info", campaign: "Campaign", email: "Email", location: "Location", interest: "Interest", ptype: "Property type", cby: "Created by" };
-function chipsOf(f: LeadFilters, nameOf: (k: K, v: string) => string): Chip[] {
+function chipsOf(f: LeadFilters, nameOf: (k: K, v: string) => string, fields: { id: string; label: string }[] = []): Chip[] {
   const out: Chip[] = [];
   const done = new Set<K>();
   for (const k of LEAD_FILTER_KEYS as readonly K[]) {
@@ -423,12 +427,22 @@ function chipsOf(f: LeadFilters, nameOf: (k: K, v: string) => string): Chip[] {
     else if (k === "stale") { kind = "Not contacted"; label = `${v}+ days`; }
     else if (k === "bmin") { kind = "Budget"; label = `${money(+v)}–${f.bmax ? money(+f.bmax) : "…"}`; done.add("bmax"); }
     else if (k === "broker") { kind = "Brokers"; label = v === "only" ? "only" : "hidden"; }
-    else if (k === "reshuffled") { kind = "Reshuffled"; label = "yes"; }
+    else if (k === "reshuffled") { kind = "Reshuffled"; label = v === "0" ? "no" : "yes"; }
     else if (k === "pfx") { kind = "Number starts"; label = v; }
     out.push({ id: k, key: k, kind, label, neg: k === "broker" && v === "hide", remove: (g) => removeFrom(g, k) });
   }
   if (f.bmax && !f.bmin) out.push({ id: "bmax", key: "bmax", kind: "Budget", label: `up to ${money(+f.bmax)}`, remove: (g) => removeFrom(g, "bmax") });
-  if (f.cf) out.push({ id: "cf", key: "cf", kind: "Your fields", label: "set", remove: (g) => removeFrom(g, "cf") });
+  if (f.cf) {
+    for (const part of f.cf.split(";").filter((x) => x.includes("~"))) {
+      const [id, ...rest] = part.split("~");
+      const v = rest.join("~");
+      const name = fields.find((x) => x.id === id)?.label ?? "Your field";
+      out.push({ id: `cf:${id}`, key: "cf", kind: name, label: v === "yes" ? "Yes" : v === "no" ? "No" : v, remove: (g) => {
+        const left = (g.cf ?? "").split(";").filter((x) => x && x !== part).join(";");
+        const next = { ...g }; if (left) next.cf = left; else delete next.cf; return next;
+      } });
+    }
+  }
   return out;
 }
 
