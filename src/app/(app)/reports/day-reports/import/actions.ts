@@ -7,9 +7,10 @@ import { can } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { disabledFeatures } from "@/lib/features";
 import { templateFor } from "@/lib/work-report";
-import { parseReport, toAnswers } from "@/lib/report-import";
+import { parseReport, toAnswers, WA_SENDERS_SETTING } from "@/lib/report-import";
 
-export type ImportRow = { userId: string; date: string; text: string; sentAt?: string | null };
+export type ImportRow = { userId: string; date: string; text: string; sentAt?: string | null; sender?: string };
+
 export type ImportResult = { error?: string; imported?: number; replaced?: number; skipped?: number; problems?: string[] };
 
 /**
@@ -54,6 +55,17 @@ export async function importOldReports(rows: ImportRow[], replace: boolean): Pro
     if (existing && !replace) { skipped++; continue; }
     if (existing) { await db.workReport.update({ where: { id: existing.id }, data }); replaced++; }
     else { await db.workReport.create({ data: { userId: r.userId, date, ...data } }); imported++; }
+  }
+
+  // Remember who each WhatsApp sender is for next time.
+  const learned: Record<string, string> = {};
+  for (const r of rows) { const k = String(r.sender ?? "").trim().toLowerCase().slice(0, 80); if (k && people.has(String(r.userId))) learned[k] = String(r.userId); }
+  if (Object.keys(learned).length) {
+    const row = await db.setting.findUnique({ where: { key: WA_SENDERS_SETTING } });
+    let map: Record<string, string> = {};
+    try { map = row ? JSON.parse(row.value) : {}; } catch { /* start again */ }
+    const value = JSON.stringify({ ...map, ...learned });
+    await db.setting.upsert({ where: { key: WA_SENDERS_SETTING }, update: { value }, create: { key: WA_SENDERS_SETTING, value } });
   }
 
   if (imported || replaced) {
