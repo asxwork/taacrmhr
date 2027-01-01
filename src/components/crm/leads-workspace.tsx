@@ -267,7 +267,7 @@ export function LeadsWorkspace({ initial, initialFilters, initialView, initialCo
   const activeView = onlyKeys.length === 1 && filters.owner === "me" ? "mine" : onlyKeys.length === 1 && filters.group === "converted" ? "converted" : onlyKeys.length === 1 && filters.group === "junk" ? "closed" : "all";
   const currentView = [...leadViews, ...moreViews].find((v) => v.key === activeView) ?? leadViews[0]!;
   const viewPicker = (
-    <details className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+    <details data-autoclose className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
       <summary className="flex h-8 cursor-pointer list-none items-center gap-1.5 whitespace-nowrap rounded-lg bg-navy-900/[0.06] px-2.5 text-[13px] font-semibold text-navy-900 hover:bg-navy-900/10 [&::-webkit-details-marker]:hidden">
         {currentView.label} <ChevronDown className="size-3.5" />
       </summary>
