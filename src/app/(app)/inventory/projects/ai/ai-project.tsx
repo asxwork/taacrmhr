@@ -8,8 +8,10 @@ import { pullImagesFromPdf, type PulledImage } from "@/lib/pdf-images";
 import { FREQUENCIES, PROJECT_PROPERTY_TYPES } from "@/lib/inventory-shared";
 import type { ProjectFacts } from "@/lib/project-summary";
 import { cn } from "@/lib/utils";
+import { BIG_FROM, uploadInPieces } from "@/lib/big-upload-client";
 
-type Doc = { file: File; kind: "brochure" | "payment_plan" | "other" };
+type Doc = { file: File; kind: "brochure" | "payment_plan" | "other"; ref?: string };
+type PlanRow = ProjectFacts["planRows"][number];
 const isPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 const isImg = (f: File) => /^image\/(jpeg|png|webp)$/.test(f.type);
 const guessKind = (f: File): Doc["kind"] => (/plan|payment|schedule|installment|instalment/i.test(f.name) ? "payment_plan" : "brochure");
@@ -19,6 +21,7 @@ function fieldsFrom(f: ProjectFacts): Record<string, string> {
   const desc = [f.overview, f.highlights.length ? `Highlights:\n${f.highlights.map((h) => `• ${h}`).join("\n")}` : "",
     f.unitTypes.length ? `Units:\n${f.unitTypes.map((u) => `• ${[u.type, u.size, u.price].filter(Boolean).join(" — ")}`).join("\n")}` : "",
     [f.planDuration && `Plan: ${f.planDuration}`, f.planNotes].filter(Boolean).join(". ")].filter(Boolean).join("\n\n");
+  // (The plan table by unit is added to the description when the project is created, from the table shown.)
   const freq = FREQUENCIES.find((x) => f.frequency.toLowerCase().startsWith(x.value.slice(0, 4)))?.value ?? "";
   return {
     name: f.projectName, developer: f.developer, location: f.location.replace(new RegExp(`,?\\s*${f.city}$`, "i"), "") || f.location, city: f.city || "Karachi",
@@ -49,6 +52,21 @@ export function AiProject() {
   const [vals, setVals] = useState<Record<string, string>>({});
   const [images, setImages] = useState<PulledImage[]>([]);
   const [keep, setKeep] = useState<Set<string>>(new Set());
+  const [rows, setRows] = useState<PlanRow[]>([]);
+
+  /** Files from 8 MB go up in pieces first (progress, retries); the forms then send "upload:<id>" for them. */
+  async function sendBig(list: Doc[]) {
+    const out = [...list];
+    for (let i = 0; i < out.length; i++) {
+      const d = out[i]!;
+      if (d.ref || d.file.size < BIG_FROM) continue;
+      const ref = await uploadInPieces(d.file, (p) => setProgress(`Uploading ${d.file.name}: ${Math.round(p * 100)}%`));
+      out[i] = { ...d, ref };
+    }
+    setDocs(out);
+    return out;
+  }
+  const put = (fd: FormData, name: string, d: Doc) => fd.append(name, d.ref ?? d.file);
   const [saving, start] = useTransition();
 
   const add = (list: FileList | null) => setDocs((d) => [...d, ...[...(list ?? [])].filter((f) => isPdf(f) || isImg(f)).map((file) => ({ file, kind: guessKind(file) }))].slice(0, 8));
@@ -70,13 +88,14 @@ export function AiProject() {
       const real = pics.filter((p) => p.kind === "image");
       setKeep(new Set((real.length ? real : pics).slice(0, 40).map((p) => p.id)));
       // 2) The facts, on the server (Claude when the key is set, otherwise the files' text).
+      const sent = await sendBig(docs);
       setProgress("Reading the brochure and payment plans…");
       const fd = new FormData();
-      for (const d of docs) fd.append("file", d.file);
+      for (const d of sent) put(fd, "file", d);
       if (pasted.trim()) fd.set("text", pasted);
       const r = await aiReadProject(fd);
       if ("error" in r) { setErr(r.error); setVals({ name: "", city: "Karachi" }); setBy(null); }
-      else { setVals(fieldsFrom(r.facts)); setBy(r.by); }
+      else { setVals(fieldsFrom(r.facts)); setRows(r.facts.planRows ?? []); setBy(r.by); }
       setStep("check");
     } catch (e) {
       setErr((e as Error).message || "Something went wrong reading the files."); setStep("pick");
@@ -88,9 +107,10 @@ export function AiProject() {
     setErr("");
     const fd = new FormData();
     fd.set("ai", "1");
-    for (const [k, v] of Object.entries(vals)) if (k !== "propertyTypes") fd.set(k, v ?? "");
+    const table = rows.filter((r) => r.unit.trim()).map((r) => `• ${[r.unit, r.size, r.total && `total ${r.total}`, r.down && `down ${r.down}`, r.monthly && `${r.monthly} monthly`, r.quarterly && `${r.quarterly} quarterly`, r.possession && `${r.possession} on possession`].filter(Boolean).join(" · ")}`);
+    for (const [k, v] of Object.entries(vals)) if (k !== "propertyTypes") fd.set(k, k === "description" && table.length ? `${v ?? ""}\n\nPayment plan by unit:\n${table.join("\n")}`.trim() : v ?? "");
     for (const t of (vals.propertyTypes ?? "").split(",").filter(Boolean)) fd.append("propertyTypes", t);
-    for (const d of docs) fd.append(d.kind === "payment_plan" ? "planFiles" : d.kind === "brochure" && isPdf(d.file) ? "brochure" : d.kind === "other" ? "otherFiles" : "otherFiles", d.file);
+    for (const d of docs) put(fd, d.kind === "payment_plan" ? "planFiles" : d.kind === "brochure" && isPdf(d.file) ? "brochure" : "otherFiles", d);
     images.filter((p) => keep.has(p.id)).slice(0, 40).forEach((p, i) => fd.append("photos", p.blob instanceof File ? p.blob : new File([p.blob], `brochure-${i + 1}.jpg`, { type: "image/jpeg" })));
     start(async () => {
       const r = await saveProject(undefined, fd); // redirects to the new project when it works
@@ -106,7 +126,7 @@ export function AiProject() {
           <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-line p-8 text-center hover:bg-canvas/50">
             <Upload className="size-8 text-navy-700" />
             <span className="font-medium">Choose the brochure, payment plans and any pictures</span>
-            <span className="text-xs text-muted">PDF, JPG or PNG · up to 8 files</span>
+            <span className="text-xs text-muted">PDF, JPG or PNG · up to 8 files · big brochures (up to 300 MB) are fine: they upload in pieces</span>
             <input type="file" multiple accept=".pdf,image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = ""; }} disabled={step === "reading"} />
           </label>
           {docs.length > 0 && (
@@ -164,6 +184,29 @@ export function AiProject() {
                 return <button key={t} type="button" onClick={() => setVals((v) => { const s = new Set((v.propertyTypes ?? "").split(",").filter(Boolean)); if (on) s.delete(t); else s.add(t); return { ...v, propertyTypes: [...s].join(",") }; })} className={cn("rounded-full border px-3 py-1 text-xs", on ? "border-navy-900 bg-navy-900 text-white" : "border-line hover:bg-canvas")}>{t}</button>;
               })}</div>
             </fieldset>
+          </div>
+
+          <div className="rounded-2xl border border-line bg-surface p-5">
+            <div className="mb-3 flex flex-wrap items-center gap-3">
+              <h2 className="font-semibold">Payment plan by unit</h2>
+              <span className="text-sm text-muted">{rows.length ? "Read from the plan. Correct anything; it goes into the project's description and summary." : "No plan table found. Add rows if you want them."}</span>
+              <button type="button" onClick={() => setRows((r) => [...r, { unit: "", size: "", total: "", down: "", monthly: "", quarterly: "", possession: "" }])} className="ml-auto rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-canvas">+ Add row</button>
+            </div>
+            {rows.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[720px] text-sm">
+                  <thead><tr className="text-left text-xs text-muted">{["Unit", "Size", "Total", "Down payment", "Monthly", "Quarterly", "On possession", ""].map((h) => <th key={h} className="px-1 pb-1 font-medium">{h}</th>)}</tr></thead>
+                  <tbody>{rows.map((r, i) => (
+                    <tr key={i}>
+                      {(["unit", "size", "total", "down", "monthly", "quarterly", "possession"] as const).map((k) => (
+                        <td key={k} className="p-1"><input value={r[k]} onChange={(e) => setRows((x) => x.map((y, j) => (j === i ? { ...y, [k]: e.target.value } : y)))} className="input h-8 text-xs" aria-label={k} /></td>
+                      ))}
+                      <td className="p-1"><button type="button" onClick={() => setRows((x) => x.filter((_, j) => j !== i))} className="text-xs text-muted hover:text-red-600">Remove</button></td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
           </div>
 
           <div className="rounded-2xl border border-line bg-surface p-5">

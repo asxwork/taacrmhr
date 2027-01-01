@@ -8,6 +8,7 @@ import { withCurrent } from "@/lib/deal-types-shared";
 import { bulkCreateUnits, saveBlock, saveProject, saveUnit } from "./actions";
 import { AmenityIcon } from "@/components/inventory/amenity-icon";
 import { DocAutofill } from "@/components/inventory/doc-autofill";
+import { BigFileInput } from "@/components/upload/big-file-input";
 import { BrandPagesFields } from "@/components/inventory/brand-pages-fields";
 
 const fileCls = "block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-navy-900 file:px-3 file:py-1.5 file:text-white";
@@ -182,11 +183,11 @@ export function ProjectForm({ project, cancelHref, developers = [], savedDesigns
         <FormSection n={1} title="Start with the documents" hint="Optional. Pick the brochure and payment plan, and the details below are read from them.">
           <DocAutofill>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Brochure (PDF)"><input name="brochure" type="file" accept="application/pdf" className={fileCls} /></Field>
-              <Field label="Payment plan (PDF or pictures)"><input name="planFiles" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className={fileCls} /></Field>
+              <Field label="Brochure (PDF)"><BigFileInput name="brochure" accept="application/pdf" className={fileCls} /></Field>
+              <Field label="Payment plan (PDF or pictures)"><BigFileInput name="planFiles" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className={fileCls} /></Field>
             </div>
             <Field label="Other documents" hint="Price list, floor plans, master plan, NOC… (PDF or pictures)">
-              <input name="otherFiles" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className={fileCls} />
+              <BigFileInput name="otherFiles" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className={fileCls} />
             </Field>
             <BrandPagesFields fileInput="brochure" saved={savedDesigns} />
           </DocAutofill>
@@ -248,7 +249,7 @@ export function ProjectForm({ project, cancelHref, developers = [], savedDesigns
         </div>
         {project && (
           <Field label="Payment plan files (optional)" hint="PDF or pictures. The project summary is made from these and the brochure.">
-            <input name="planFiles" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className={fileCls} />
+            <BigFileInput name="planFiles" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className={fileCls} />
           </Field>
         )}
       </FormSection>

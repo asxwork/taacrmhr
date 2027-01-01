@@ -14,15 +14,20 @@ export function SubmitButton({
   pendingText = "Saving…",
   variant = "primary",
   className,
+  name,
+  value,
 }: {
   children: React.ReactNode;
   pendingText?: string;
   variant?: "primary" | "secondary" | "danger";
   className?: string;
+  /** For forms with two save buttons (e.g. Save / Send): the server reads which one was pressed. */
+  name?: string;
+  value?: string;
 }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} className={buttonClass(variant, className)}>
+    <button type="submit" name={name} value={value} disabled={pending} className={buttonClass(variant, className)}>
       {pending ? pendingText : children}
     </button>
   );
@@ -38,7 +43,22 @@ function saveFailed(err: Error & { digest?: string }): FormState {
     setTimeout(() => location.reload(), 1500);
     return { error: "AMS was just updated. Reloading the page… then please save again." };
   }
-  void fetch("/api/errors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: err?.message || err?.digest || "Save failed", stack: err?.stack, path: location.pathname }) }).catch(() => {});
+  const msg = err?.message ?? "";
+  // The request never reached AMS or the answer never came back: their internet dropped, or AMS was restarting.
+  const lost = /failed to fetch|load failed|networkerror|network request failed|fetch failed/i.test(msg);
+  // AMS answered with an error page instead of a save result: it was restarting, too busy, or the upload too big.
+  const badReply = /unexpected response was received from the server/i.test(msg);
+  const report = (message: string) => void fetch("/api/errors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message, stack: err?.stack, path: location.pathname }) }).catch(() => {});
+  if (lost) {
+    // Offline: nothing to report (the Speed log shows they were offline). Online: note it, grouped under one line.
+    if (navigator.onLine) report(`Connection dropped while saving (their internet, or AMS restarting)`);
+    return { error: navigator.onLine ? "The connection dropped while saving. Check your internet and press Save again." : "You're offline. Connect to the internet and press Save again." };
+  }
+  if (badReply) {
+    report(`AMS gave no proper answer to a save (restarting, busy, or upload too big)`);
+    return { error: "AMS didn't answer properly (it may have been restarting). Wait a few seconds and press Save again." };
+  }
+  report(msg || err?.digest || "Save failed");
   return { error: `Couldn't save this${err?.digest ? ` (ref ${err.digest})` : ""}. It has been reported — try again, and if it keeps happening tell your admin.` };
 }
 

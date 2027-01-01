@@ -3,6 +3,7 @@
 import Link from "@/components/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { ThemeToggle } from "@/components/appearance/theme-toggle";
 import { CircleHelp, ChevronDown, ChevronRight, House, LayoutGrid, LogOut, Menu, MessagesSquare, PanelLeftClose, Sparkles, PanelLeftOpen, Search, X } from "lucide-react";
 import { appForPathFrom, sidebarMode, type AppKey, type NavGroup, type NavItem } from "@/lib/nav";
 import type { UserApp } from "@/lib/apps";
@@ -234,6 +235,7 @@ export function Sidebar({ apps, initialApp, user, unread: unread0, urgent: urgen
         <Link href="/help" onClick={(e) => { setOpen(false); if (document.documentElement.dataset.pageHelp) { e.preventDefault(); window.dispatchEvent(new Event("ams:help")); } }} className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="How to use this page" aria-label="Help for this page">
           <CircleHelp className="size-[18px]" />
         </Link>
+        <ThemeToggle className="flex size-10 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" />
         {chat >= 0 && (
           <Link href="/chat" onClick={() => setOpen(false)} className="relative flex size-10 lg:hidden items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white" title="Messenger" aria-label={`Messenger${chat ? ` (${chat} unread)` : ""}`}>
             <MessagesSquare className="size-[18px]" />

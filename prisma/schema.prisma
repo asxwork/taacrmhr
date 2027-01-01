@@ -70,6 +70,8 @@ model User {
   wallpaper         String?
   /// comfortable | compact (null = company default).
   density           String?
+  /// Detailed look options (JSON: look, highlight, corners, shadows, text size…). Null = company default.
+  ui                String?           @db.Text
   lastLoginAt       DateTime?
   /// Last time they used AMS (updated at most every 5 minutes while signed in; stays signed in with "remember me").
   lastSeenAt        DateTime?
@@ -3430,6 +3432,11 @@ model WorkReport {
   answers     String?   @db.Text // @text
   /// Photos and voice notes, JSON [{path,name,kind:"photo"|"voice"}] under uploads/work-reports/<userId>/.
   files       String?   @db.Text // @text
+  /// Saved but not sent yet (Save button or auto-save). The manager sees it marked "Draft".
+  draft       Boolean   @default(false)
+  /// "import" when HR / Super Admin brought it in from an old WhatsApp message; null when the person wrote it in AMS.
+  source      String?
+  importedById String?
   submittedAt DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

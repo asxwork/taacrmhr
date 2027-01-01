@@ -39,8 +39,61 @@ export const WALLPAPERS = [
   { value: "night", label: "Night", css: "radial-gradient(circle at 70% 10%, #1c3f63 0, transparent 45%), linear-gradient(180deg, #06111d, #0a223c)" },
 ] as const;
 
-export type Appearance = { theme: string; accent: string; wallpaper: string; density: string };
-export const DEFAULT_APPEARANCE: Appearance = { theme: "light", accent: "navy", wallpaper: "none", density: "comfortable" };
+// ─── Detailed look options (Settings → Company → Appearance, and each person's My profile) ───
+/** Highlight colours: the gold used for active menu items, main buttons (when chosen), bars and badges. */
+export const HIGHLIGHTS = [
+  { value: "gold", label: "Gold", hex: "#d9ad5b" },
+  { value: "champagne", label: "Champagne", hex: "#e0b47a" },
+  { value: "sapphire", label: "Sapphire", hex: "#4f7cff" },
+  { value: "emerald", label: "Emerald", hex: "#10b981" },
+  { value: "teal", label: "Teal", hex: "#1fb5a5" },
+  { value: "rose", label: "Rose", hex: "#f43f5e" },
+  { value: "violet", label: "Violet", hex: "#8b5cf6" },
+  { value: "copper", label: "Copper", hex: "#d97745" },
+  { value: "silver", label: "Silver", hex: "#a7b1c2" },
+] as const;
+
+/** Each option: its choices (first = default). "look" classic = AMS exactly as before. */
+export const UI_OPTIONS = {
+  look: { label: "Style", choices: [["classic", "Standard", "AMS as you know it"], ["polished", "Polished", "Softer cards, glow, gradient sidebar"]] },
+  buttons: { label: "Main buttons", choices: [["highlight", "Highlight colour", "Gold (or your highlight) buttons"], ["accent", "Accent colour", "Navy (or your accent) buttons"]] },
+  sidebar: { label: "Sidebar", choices: [["gradient", "Gradient", "Soft fade from top to bottom"], ["solid", "Solid", "One flat colour"], ["deep", "Extra dark", "Nearly black"]] },
+  corners: { label: "Corners", choices: [["round", "Round", ""], ["normal", "Normal", ""], ["sharp", "Sharp", ""], ["extra", "Extra round", ""]] },
+  shadows: { label: "Card shadows", choices: [["soft", "Soft", ""], ["flat", "Flat", "No shadow, just a border"], ["deep", "Deep", "Cards float more"]] },
+  text: { label: "Text size", choices: [["normal", "Normal", ""], ["small", "Small", ""], ["large", "Large", ""], ["xl", "Extra large", ""]] },
+  headings: { label: "Page titles", choices: [["serif", "Elegant (serif)", ""], ["sans", "Modern (plain)", ""]] },
+  glow: { label: "Page background glow", choices: [["brand", "Brand (blue and warm)", ""], ["app", "Each app's colour", ""], ["off", "Off", "Plain background"]] },
+  stripes: { label: "Table rows", choices: [["off", "Plain", ""], ["on", "Striped", "Every other row tinted"]] },
+  tints: { label: "Card tints", choices: [["off", "White cards", ""], ["on", "Coloured tints", "Side-by-side cards get soft colours"]] },
+  motion: { label: "Animations", choices: [["on", "On", ""], ["off", "Off", "Nothing moves or fades"]] },
+} as const;
+export type UiKey = keyof typeof UI_OPTIONS;
+export type UiPrefs = { [K in UiKey]: string } & { highlight: string };
+export const DEFAULT_UI: UiPrefs = { ...Object.fromEntries(Object.entries(UI_OPTIONS).map(([k, o]) => [k, o.choices[0][0]])) as { [K in UiKey]: string }, highlight: "gold" };
+
+/** Keeps only known keys with allowed values (highlight may also be a #rrggbb colour). */
+export function cleanUi(raw: unknown): Partial<UiPrefs> {
+  let j: Record<string, unknown> = {};
+  try { j = typeof raw === "string" ? JSON.parse(raw) : (raw as Record<string, unknown>) ?? {}; } catch { j = {}; }
+  const out: Partial<UiPrefs> = {};
+  for (const [k, o] of Object.entries(UI_OPTIONS)) { const v = j[k]; if (typeof v === "string" && o.choices.some((c) => c[0] === v)) out[k as UiKey] = v; }
+  const h = j.highlight;
+  if (typeof h === "string" && (HIGHLIGHTS.some((x) => x.value === h) || /^#[0-9a-f]{6}$/i.test(h))) out.highlight = h.toLowerCase();
+  return out;
+}
+export function highlightHex(v: string) { return v.startsWith("#") ? v : HIGHLIGHTS.find((h) => h.value === v)?.hex ?? HIGHLIGHTS[0].hex; }
+/** Black or white text on the highlight colour, whichever reads better. */
+export function onColor(hex: string) {
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#1d1505" : "#ffffff";
+}
+/** data-* attributes for <html> (CSS in globals.css reads them). */
+export function uiAttrs(u: UiPrefs): Record<string, string> {
+  return { "data-look": u.look, "data-buttons": u.buttons, "data-sidebar-style": u.sidebar, "data-corners": u.corners, "data-shadows": u.shadows, "data-text": u.text, "data-headings": u.headings, "data-glow": u.glow, "data-stripes": u.stripes, "data-tints": u.tints, "data-motion": u.motion, "data-hl": u.highlight === "gold" ? "gold" : "custom" };
+}
+
+export type Appearance = { theme: string; accent: string; wallpaper: string; density: string; ui: UiPrefs };
+export const DEFAULT_APPEARANCE: Appearance = { theme: "light", accent: "navy", wallpaper: "none", density: "comfortable", ui: DEFAULT_UI };
 
 export function wallpaperCss(value: string, fileUrl: (p: string) => string) {
   if (value.startsWith("upload:")) return `url("${fileUrl(value.slice(7))}") center / cover no-repeat`;
@@ -57,5 +110,7 @@ export function appearanceStyle(a: Appearance, fileUrl: (p: string) => string): 
     "--color-navy-800": c800,
     "--color-navy-700": c700,
     "--wallpaper": wallpaperCss(a.wallpaper, fileUrl),
+    "--hl": highlightHex(a.ui.highlight),
+    "--hl-ink": onColor(highlightHex(a.ui.highlight)),
   };
 }

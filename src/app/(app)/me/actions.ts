@@ -7,7 +7,7 @@ import { hashPassword, requireUser, verifyPassword } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { str, type FormState } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
-import { readAppearanceForm } from "@/lib/appearance-server";
+import { readAppearanceForm, readUiForm } from "@/lib/appearance-server";
 import { deleteUpload, saveImage } from "@/lib/files";
 import { BLOOD_GROUPS, SELF_EDITABLE } from "@/lib/hr-shared";
 
@@ -30,12 +30,13 @@ export async function saveMyAppearance(_: FormState, fd: FormData): Promise<Form
   const user = await requireUser();
   const res = await readAppearanceForm(fd, `wallpapers/${user.id}`, true);
   if ("error" in res) return { error: res.error };
+  const ui = readUiForm(fd, true);
   const current = await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { wallpaper: true } });
   const keep = res.wallpaper === "keep" || res.wallpaper === undefined;
   if (!keep && current.wallpaper?.startsWith("upload:") && current.wallpaper !== res.wallpaper) await deleteUpload(current.wallpaper.slice(7));
   await db.user.update({
     where: { id: user.id },
-    data: { ...(res.theme !== undefined && { theme: res.theme }), ...(res.accent !== undefined && { accent: res.accent }), ...(res.density !== undefined && { density: res.density }), ...(!keep && { wallpaper: res.wallpaper }) },
+    data: { ...(res.theme !== undefined && { theme: res.theme }), ...(res.accent !== undefined && { accent: res.accent }), ...(res.density !== undefined && { density: res.density }), ...(ui !== undefined && { ui: Object.keys(ui).length ? JSON.stringify(ui) : null }), ...(!keep && { wallpaper: res.wallpaper }) },
   });
   revalidatePath("/", "layout");
   return { ok: true, message: "Appearance saved." };
@@ -76,4 +77,12 @@ export async function updateMyPhoto(_: FormState, fd: FormData): Promise<FormSta
   revalidatePath("/me");
   revalidatePath("/profile");
   return { ok: true, message: "Photo sent to HR. It shows on your profile once approved." };
+}
+
+/** The moon / sun button in the menu: dark mode on or off for me (remembered on every device). */
+export async function setMyTheme(theme: "light" | "dark") {
+  const user = await requireUser();
+  if (user.viewAs && !user.viewAs.edit) return;
+  await db.user.update({ where: { id: user.id }, data: { theme: theme === "dark" ? "dark" : "light" } });
+  revalidatePath("/", "layout");
 }

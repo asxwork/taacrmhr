@@ -14,7 +14,8 @@ import { FREQUENCIES, SIZE_UNITS, UNIT_TYPES, guessArea, attachUnitToDeal, relea
 import { deleteUpload, saveImage } from "@/lib/files";
 import { str, type FormState } from "@/lib/utils";
 import { PROJECT_PROPERTY_TYPES } from "@/lib/inventory-shared";
-import { addProjectFiles, filesOf } from "@/lib/project-files";
+import { addProjectFiles } from "@/lib/project-files";
+import { clearBigUploads, filesIn } from "@/lib/big-upload";
 
 const num = (fd: FormData, k: string) => {
   const n = parseFloat(str(fd, k).replace(/,/g, ""));
@@ -69,15 +70,16 @@ export async function saveProject(_: FormState, fd: FormData): Promise<FormState
       await addPhotos(photoFiles(fd, "photos").slice(0, maxPhotos), `projects/${project.id}`, 0, (path, sortOrder) => db.projectImage.create({ data: { projectId: project.id, path, sortOrder } }), maxPhotos);
     }
     for (const [field, kind] of [["brochure", "brochure"], ["otherFiles", "other"]] as const) {
-      let files = filesOf(fd, field);
+      let files = await filesIn(fd, field, user.id);
       // Brochure with our cover / back page, when ticked on the form.
       if (field === "brochure" && files.length) { const b = await brandFiles(files, fd, "brand"); if (!("error" in b)) files = b; else console.error("Brochure pages:", b.error); }
       if (files.length) await addProjectFiles(project.id, kind, files, user.id);
     }
   }
   // Payment plan files can be added when editing too.
-  const plans = filesOf(fd, "planFiles");
+  const plans = await filesIn(fd, "planFiles", user.id);
   if (plans.length) await addProjectFiles(project.id, "payment_plan", plans, user.id);
+  await clearBigUploads(fd, ["brochure", "otherFiles", "planFiles"], user.id);
   await audit(user.id, id ? "update" : "create", "project", project.id, `${id ? "Updated" : "Created"} project ${name}`);
   revalidatePath("/inventory");
   revalidatePath(`/inventory/projects/${project.id}`);

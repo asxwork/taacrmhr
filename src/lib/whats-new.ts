@@ -82,10 +82,39 @@ export const RELEASES: Release[] = [
         check: ["Sign in as HR → Approvals → Waiting for me lists every request, hers too", "Open her own leave request: Approve works", "Open a request she sent for another employee: Approve works"],
       },
       {
+        id: "dayreport-save", who: "Everyone", href: "/me/report", feature: "me-dayreport", title: "Daily report: Save button and auto-save",
+        body: "My Space → Daily report now has a Save button next to Send report: Save keeps it without sending, so you can finish it later. Once every line is filled in, it also saves by itself (you'll see \"Auto-saved\" and how many lines are filled). Your manager only counts it as sent after you press Send report.",
+        check: ["Open My Space → Daily report, fill two lines, press Save: the badge says Draft", "Fill every line and wait a moment: \"Auto-saved\" shows", "Press Send report: the badge turns green (Sent)"],
+      },
+      {
+        id: "dayreport-import", who: "HR and Super Admin", href: "/reports/day-reports/import", show: (c) => c.user.isSuperAdmin || can(c.user, "hr.employees", "edit"), feature: "dayreport-import", title: "Import old daily reports from WhatsApp",
+        body: "Team daily reports → Import old reports: pick the WhatsApp group's chat export (.txt or .zip) or paste messages. AMS finds every daily report, matches it to the person and the day, and puts its numbered lines into their report. You can change the person or day for any row before importing.",
+        check: ["In WhatsApp: group → Export chat → Without media", "Team daily reports → Import old reports → pick the file: the reports list with person and day", "Import, then open that day in Team daily reports: the report shows as Imported"],
+      },
+      {
         id: "reject-button-fix", who: "Everyone who approves requests", href: "/approvals", show: (c) => c.user.isSuperAdmin || can(c.user, "hr.employees", "edit") || can(c.user, "hr.leave", "approve") || can(c.user, "hr.attendance", "approve"),
         title: "Reject now really rejects",
         body: "Pressing Reject in Approvals was being saved as Approve. That is fixed: Reject now rejects and sends your comment back to the person. The same fix makes a candidate's stage buttons in Recruitment and \"Save & submit\" on an edited invoice work. HR: Approvals → \"Check approvals made by mistake\" lists the ones that were most likely meant as Reject (a reason was typed) and undoes them: rejected, what it changed put back, the person told.",
         check: ["Approvals → open a pending request → type a comment → Reject: it shows Rejected", "As HR: Approvals → Check approvals made by mistake → Undo one: it shows Rejected and the leave / attendance is put back", "Recruitment → open a candidate → press Interview: the stage changes", "Approve another request: it still shows Approved"],
+      },
+      {
+        id: "dark-mode", who: "Everyone", href: "/me",
+        title: "Dark mode: one click to switch",
+        body: "The moon button at the bottom of the menu switches AMS to dark mode (easier on the eyes at night); the sun button switches back. Your choice is remembered on every device. AMS keeps its usual design; My profile → Appearance also has an optional Polished style and detailed look options.",
+        show: () => true,
+        check: ["Click the moon at the bottom of the menu: AMS turns dark at once", "Reload or open AMS on your phone: still dark", "Click the sun: back to light"],
+      },
+      {
+        id: "projects-ai-big-files", who: "Super Admin and Projects managers", href: "/inventory/projects/ai", show: (c) => c.user.isSuperAdmin || can(c.user, "inventory.projects", "edit"),
+        title: "Projects: big brochures upload, AI reads the whole payment plan",
+        body: "Brochures and plans of any size up to 300 MB now upload in pieces with a progress bar, and a dropped connection only resends the last piece (new project form, a project's Files, and AI mode). AI mode now reads the payment plan table row by row (unit, size, total, down payment, monthly, quarterly, on possession) for you to check, matches amenities to AMS's list so they get icons, and reads very big brochures as text instead of skipping them.",
+        check: ["Inventory → Projects → AI mode → choose a big brochure (over 8 MB): it shows Uploading …%", "Read with AI → the Payment plan by unit table is filled (with the AI key on)", "Create project → the brochure is in the project's Files"],
+      },
+      {
+        id: "boss-briefing", who: "The owner (Boss / Super Admin)", href: "/boss/briefing", show: (c) => c.user.isSuperAdmin || c.user.isBoss, feature: "boss-briefing",
+        title: "Morning briefing",
+        body: "Every morning: yesterday's leads, calls, site visits, deals, cash in and out, what needs you today and the top and bottom agents, as a notification and email. Boss → Morning briefing shows it on one screen with Copy for WhatsApp.",
+        check: ["Settings → Apps & features → switch on \"Morning CEO briefing\"", "Boss → Morning briefing: yesterday's numbers", "Copy for WhatsApp and paste: the summary text"],
       },
       {
         id: "hr-small-fixes", who: "HR", href: "/reports/hr", show: (c) => c.user.isSuperAdmin || can(c.user, "hr.employees", "edit"),

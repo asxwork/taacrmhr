@@ -9,7 +9,7 @@ import { readFile } from "node:fs/promises";
 import { db } from "./db";
 import { previewOf, resolveUpload } from "./files";
 import { readBillText } from "./bill-ocr-server";
-import { guessArea } from "./inventory-shared";
+import { COMMON_AMENITIES, guessArea } from "./inventory-shared";
 
 export const SUMMARY_KINDS = ["brochure", "payment_plan", "price_list"] as const;
 
@@ -23,7 +23,7 @@ const Facts = z.object({
     size: z.string().describe("Size with unit, e.g. '1,150 sq ft'. Empty if not given."),
     price: z.string().describe("Total price as written, e.g. 'PKR 1.85 crore'. Empty if not given."),
   })).describe("Every unit / plot type offered, with size and price if listed."),
-  amenities: z.array(z.string()).describe("Amenities and facilities, short phrases."),
+  amenities: z.array(z.string()).describe(`Amenities and facilities, short phrases. Use these exact names when one fits: ${COMMON_AMENITIES.join("; ")}. Otherwise a short phrase.`),
   highlights: z.array(z.string()).describe("3-6 selling points an agent can say on a call, short and factual."),
   possession: z.string().describe("Possession / handover date or period, e.g. 'December 2028' or '4 years'. Empty if not given."),
   downPaymentPct: z.number().describe("Down payment / booking % of the price. 0 if not given."),
@@ -43,6 +43,15 @@ const Facts = z.object({
   landArea: z.string().describe("Land area with unit, e.g. '12 acres'. Empty if not given."),
   launchDate: z.string().describe("Launch / announcement date as written. Empty if not given."),
   nearby: z.array(z.string()).describe("Nearby landmarks with distance or time if given, e.g. 'Sea View — 5 min'."),
+  planRows: z.array(z.object({
+    unit: z.string().describe("Unit / plot type, e.g. '2 bed A', 'Shop G-12', '125 sq yd'"),
+    size: z.string().describe("Size with unit. Empty if not given."),
+    total: z.string().describe("Total price as written. Empty if not given."),
+    down: z.string().describe("Down payment / booking amount as written. Empty if not given."),
+    monthly: z.string().describe("Monthly installment as written. Empty if none."),
+    quarterly: z.string().describe("Quarterly / half-yearly installment as written (say which). Empty if none."),
+    possession: z.string().describe("Amount on possession / balloon as written. Empty if none."),
+  })).describe("Every row of the payment plan table(s), one per unit type, with the amounts exactly as the plan shows them. Empty if there is no table."),
 });
 export type ProjectFacts = z.infer<typeof Facts>;
 
@@ -78,7 +87,12 @@ async function factsByClaudeFrom(items: { label: string; media: string; buf: Buf
   if (pasted) content.push({ type: "text", text: `Details pasted by the team:\n${pasted}` });
   let bytes = 0;
   for (const { label, media, buf } of items) {
-    if (bytes + buf.length > 24_000_000) continue;
+    // One request holds about 24 MB of files: the rest are read as text.
+    if (bytes + buf.length > 24_000_000) {
+      const t = media === "application/pdf" ? await readBillText(buf, { pdf: true }).catch(() => "") : "";
+      if (t.trim()) content.push({ type: "text", text: `File: ${label} (as text)\n${t.slice(0, 60_000)}` });
+      continue;
+    }
     bytes += buf.length;
     const data = buf.toString("base64");
     content.push({ type: "text", text: `File: ${label}` });
@@ -150,7 +164,7 @@ export function factsFromText(text: string, base: { location?: string | null; de
     projectName: lines.slice(0, 6).find((l) => l.length >= 4 && l.length <= 40 && !/\d|%|www|http|@/.test(l) && /[a-z]/i.test(l))?.replace(/\b\w+/g, (w) => (w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w)) ?? "", city, propertyTypes,
     floors: num(/(\d{1,3})\s*(?:storeys?|stories|floors)\b/i) || num(/\bG\s*\+\s*(\d{1,3})\b/i), buildings: num(/(\d{1,2})\s*(?:towers|buildings|blocks)\b/i),
     totalUnits: num(/([\d,]{1,6})\s*(?:units|apartments|plots|residences)\b/i), landArea: t.match(/(\d+(?:\.\d+)?\s*(?:acres?|kanals?))/i)?.[1] ?? "",
-    launchDate: t.match(/launch(?:ed|ing)?[^\n]{0,20}?((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*,?\s*20\d{2})/i)?.[1] ?? "", nearby,
+    launchDate: t.match(/launch(?:ed|ing)?[^\n]{0,20}?((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*,?\s*20\d{2})/i)?.[1] ?? "", nearby, planRows: [],
   };
 }
 
@@ -170,6 +184,7 @@ export function summaryText(name: string, f: ProjectFacts) {
     f.planDuration ? `over ${f.planDuration}` : "",
   ].filter(Boolean);
   if (plan.length || f.planNotes) out.push(`Payment plan: ${plan.join(", ")}${f.planNotes ? `${plan.length ? ". " : ""}${f.planNotes}` : ""}`);
+  if (f.planRows?.length) out.push(`Plan by unit:\n${f.planRows.map((r) => `• ${[r.unit, r.size, r.total && `total ${r.total}`, r.down && `down ${r.down}`, r.monthly && `${r.monthly} monthly`, r.quarterly && `${r.quarterly} quarterly`, r.possession && `${r.possession} on possession`].filter(Boolean).join(" · ")}`).join("\n")}`);
   if (f.possession) out.push(`Possession: ${f.possession}`);
   if (f.amenities.length) out.push(`Amenities: ${f.amenities.join(", ")}`);
   if (f.highlights.length) out.push(`Why buy:\n${f.highlights.map((h) => `• ${h}`).join("\n")}`);
@@ -211,11 +226,20 @@ async function factsByQwen(text: string): Promise<ProjectFacts | null> {
 /** Facts from files that are only being uploaded (the New project form fills its fields from them). */
 export async function factsFromUploads(files: File[], max = 4, pasted = ""): Promise<{ facts: ProjectFacts; by: "ai" | "text" } | null> {
   const items: { label: string; media: string; buf: Buffer }[] = [];
+  const bigText: string[] = [];
   for (const f of files.slice(0, max)) {
     const media = mediaOf(f.name) ?? (f.type === "application/pdf" || (IMG as readonly string[]).includes(f.type) ? f.type : null);
-    if (media && f.size <= 30_000_000) items.push({ label: f.name, media, buf: Buffer.from(await f.arrayBuffer()) });
+    if (!media) continue;
+    // The AI takes files up to ~30 MB (pictures up to 5 MB). A bigger brochure is read as text instead, so a
+    // 150 MB print-quality brochure still fills the project.
+    const limit = media === "application/pdf" ? 30_000_000 : 5_000_000;
+    if (f.size <= limit) { items.push({ label: f.name, media, buf: Buffer.from(await f.arrayBuffer()) }); continue; }
+    if (media === "application/pdf") {
+      const t = await readBillText(Buffer.from(await f.arrayBuffer()), { pdf: true }).catch(() => "");
+      if (t.trim()) bigText.push(`From ${f.name}:\n${t.slice(0, 60_000)}`);
+    }
   }
-  pasted = pasted.trim().slice(0, 40_000);
+  pasted = [pasted.trim(), ...bigText].filter(Boolean).join("\n\n").slice(0, 100_000);
   if (!items.length && !pasted) return null;
   if (summaryAiOn() && items.length) {
     try { const facts = await factsByClaudeFrom(items, pasted); if (facts) return { facts, by: "ai" }; } catch (e) { console.error("Reading project files (Claude) failed, using the text instead:", e instanceof Anthropic.APIError ? e.status : e); }

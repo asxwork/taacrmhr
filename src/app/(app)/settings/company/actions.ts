@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { str, type FormState } from "@/lib/utils";
-import { APPEARANCE_KEYS, readAppearanceForm } from "@/lib/appearance-server";
+import { APPEARANCE_KEYS, readAppearanceForm, readUiForm } from "@/lib/appearance-server";
 import { deleteUpload } from "@/lib/files";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
@@ -51,6 +51,8 @@ export async function saveCompanyAppearance(_: FormState, fd: FormData): Promise
   if (res.theme) await set(APPEARANCE_KEYS.theme, res.theme);
   if (res.accent) await set(APPEARANCE_KEYS.accent, res.accent);
   if (res.density) await set(APPEARANCE_KEYS.density, res.density);
+  const ui = readUiForm(fd, false);
+  if (ui) await set(APPEARANCE_KEYS.ui, JSON.stringify(ui));
   if (res.wallpaper && res.wallpaper !== "keep") {
     if (current?.value.startsWith("upload:") && current.value !== res.wallpaper) await deleteUpload(current.value.slice(7));
     await set(APPEARANCE_KEYS.wallpaper, res.wallpaper);

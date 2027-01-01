@@ -12,7 +12,7 @@ export async function BossReportsTab({ from, to }: { from: Date; to: Date }) {
   const today = pkToday();
   const { start, end } = pkDayRange(today);
   const [todayRows, rows, punched] = await Promise.all([
-    db.workReport.findMany({ where: { date: today }, orderBy: { submittedAt: "desc" }, select: { userId: true, done: true, blockers: true, submittedAt: true } }),
+    db.workReport.findMany({ where: { date: today, draft: false }, orderBy: { submittedAt: "desc" }, select: { userId: true, done: true, blockers: true, submittedAt: true } }),
     periodReportStats(pkDate(from), pkDate(to) > today ? today : pkDate(to)),
     db.attendancePunch.findMany({ where: { at: { gte: start, lt: end } }, distinct: ["employeeId"], select: { employee: { select: { userId: true } } } }),
   ]);
