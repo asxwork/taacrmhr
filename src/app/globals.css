@@ -606,3 +606,17 @@ html[data-look="polished"] .sidebar-shell :is([aria-current="page"], [aria-press
 html[data-look="polished"] .sidebar-shell :is([aria-current="page"], [aria-pressed="true"]).flex-col::before {
   content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--color-gold-400);
 }
+
+/* Homi, the Ask AMS mascot (components/assistant/homi.tsx) */
+@keyframes homi-bob { from { transform: translateY(0) } to { transform: translateY(-4%) } }
+@keyframes homi-wave { from { transform: rotate(-8deg) } to { transform: rotate(18deg) } }
+@keyframes homi-glow { from { opacity: .35 } to { opacity: 1 } }
+@keyframes homi-blink { 0%, 92%, 100% { transform: scaleY(1) } 96% { transform: scaleY(.1) } }
+@keyframes homi-dot { 0%, 100% { opacity: .25 } 50% { opacity: 1 } }
+.homi-bob { animation: homi-bob 1.8s ease-in-out infinite alternate }
+.homi-wave { animation: homi-wave .6s ease-in-out 6 alternate }
+.homi-glow { animation: homi-glow .9s ease-in-out infinite alternate }
+.homi-blink { transform-box: fill-box; transform-origin: center; animation: homi-blink 4s infinite }
+.homi-dot1, .homi-dot2, .homi-dot3 { animation: homi-dot 1s infinite }
+.homi-dot2 { animation-delay: .2s } .homi-dot3 { animation-delay: .4s }
+@media (prefers-reduced-motion: reduce) { .homi-bob, .homi-wave, .homi-glow, .homi-blink, .homi-dot1, .homi-dot2, .homi-dot3 { animation: none } }

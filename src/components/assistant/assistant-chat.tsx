@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import NextLink from "next/link";
-import { Check, Loader2, Mic, MicOff, Phone, PhoneOff, Send, Sparkles, Trash2, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowUp, Check, Copy, MessageSquarePlus, Mic, MicOff, PanelLeft, Phone, PhoneOff, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Homi, HOMI_MOOD_TEXT, type HomiMood } from "./homi";
 
 type Turn = { role: "user" | "assistant"; text: string };
 type Proposal = { token: string; tool: string; summary: string; state?: "done" | "cancelled" | "error"; note?: string; link?: string };
@@ -17,7 +18,9 @@ const getRec = (): Rec | null => {
   return C ? new C() : null;
 };
 const LANGS = [["en-PK", "English / Roman Urdu"], ["ur-PK", "اردو"]] as const;
-const STORE = "ams.assistant.chat";
+const STORE = "ams.assistant.chats";
+type Chat = { id: string; title: string; at: number; msgs: Msg[] };
+const loadChats = (): Chat[] => { try { const v = JSON.parse(localStorage.getItem(STORE) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
 
 /** Only AMS links (starting with /) become links; anything else stays text, so data can't plant a bad link. */
 function Rich({ text }: { text: string }) {
@@ -33,7 +36,9 @@ function Rich({ text }: { text: string }) {
   );
 }
 
-export function AssistantChat({ canAct, voice, name }: { canAct: boolean; voice: boolean; name: string }) {
+export function AssistantChat({ canAct, voice, name, className, compact, history, onMood }: { canAct: boolean; voice: boolean; name: string; className?: string; compact?: boolean; history?: boolean; onMood?: (m: HomiMood) => void }) {
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [chatId, setChatId] = useState<string>("");
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,14 +47,44 @@ export function AssistantChat({ canAct, voice, name }: { canAct: boolean; voice:
   const [speak, setSpeak] = useState(false);
   const [listening, setListening] = useState(false);
   const [call, setCall] = useState(false);
+  const [side, setSide] = useState(true);
+  const [copied, setCopied] = useState(-1);
   const recRef = useRef<Rec | null>(null);
   const callRef = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
   const msgsRef = useRef<Msg[]>([]);
   msgsRef.current = msgs;
+  const [justDone, setJustDone] = useState(false);
+  const pending = msgs.some((m) => m.proposals?.some((p) => !p.state));
+  // Homi's mood: what the assistant is doing right now.
+  const mood: HomiMood = listening ? "listening" : busy ? "thinking" : pending ? "alert" : justDone ? "done" : msgs.length ? "idle" : "wave";
+  useEffect(() => { onMood?.(mood); }, [mood, onMood]);
 
-  useEffect(() => { try { const s = sessionStorage.getItem(STORE); if (s) setMsgs(JSON.parse(s)); } catch { /* none */ } }, []);
-  useEffect(() => { try { sessionStorage.setItem(STORE, JSON.stringify(msgs.slice(-40))); } catch { /* full */ } endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs]);
+  // Past chats stay on this computer (cleared on sign-out); the pop-up, the page and the window share them.
+  useEffect(() => {
+    const all = loadChats();
+    setChats(all);
+    const last = all[0];
+    if (last && Date.now() - last.at < 6 * 3600_000) { setChatId(last.id); setMsgs(last.msgs); }
+  }, []);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    if (!msgs.length) return;
+    const id = chatId || `c${Date.now()}`;
+    if (!chatId) setChatId(id);
+    const title = msgs.find((m) => m.role === "user")?.text.slice(0, 60) ?? "New chat";
+    const next = [{ id, title, at: Date.now(), msgs: msgs.slice(-40) }, ...loadChats().filter((c) => c.id !== id)].slice(0, 25);
+    setChats(next);
+    try { localStorage.setItem(STORE, JSON.stringify(next)); } catch { /* full */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [msgs]);
+  const newChat = () => { setChatId(""); setMsgs([]); setText(""); };
+  const openChat = (c: Chat) => { setChatId(c.id); setMsgs(c.msgs); };
+  const dropChat = (id: string) => {
+    const next = loadChats().filter((c) => c.id !== id);
+    setChats(next); try { localStorage.setItem(STORE, JSON.stringify(next)); } catch { /* none */ }
+    if (id === chatId) newChat();
+  };
 
   const say = useCallback((t: string, then?: () => void) => {
     if (!("speechSynthesis" in window)) { then?.(); return; }
@@ -108,6 +143,12 @@ export function AssistantChat({ canAct, voice, name }: { canAct: boolean; voice:
     rec.start();
   }, [lang, send]);
 
+  useEffect(() => {
+    const on = (e: Event) => { const q = (e as CustomEvent<string>).detail; if (typeof q === "string") void send(q); };
+    window.addEventListener("ams:assistant-ask", on);
+    return () => window.removeEventListener("ams:assistant-ask", on);
+  }, [send]);
+
   const startCall = () => { callRef.current = true; setCall(true); say(lang === "ur-PK" ? "جی، بتائیں" : `Hi ${name.split(" ")[0]}, I'm listening.`, () => listen()); };
   const endCall = () => { callRef.current = false; setCall(false); recRef.current?.abort(); if ("speechSynthesis" in window) speechSynthesis.cancel(); setListening(false); };
 
@@ -120,81 +161,131 @@ export function AssistantChat({ canAct, voice, name }: { canAct: boolean; voice:
       const r = await fetch("/api/assistant/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: p.token }) });
       const j = (await r.json()) as { ok?: string; error?: string; link?: string };
       set(j.ok ? { state: "done", note: j.ok, link: j.link } : { state: "error", note: j.error ?? "Didn't save." });
+      if (j.ok) { setJustDone(true); setTimeout(() => setJustDone(false), 3500); }
     } catch { set({ state: "error", note: "Couldn't reach AMS." }); }
   };
 
-  const examples = ["Aaj mere kitne follow-ups hain?", "How many leads came this month by source?", "10 marla ghar Bahria 2.5 crore tak — kya available hai?", "میری چھٹیاں کتنی باقی ہیں؟", "How do I request a leave?"];
+  const examples = ["Aaj mere kitne follow-ups hain?", "Leads this month by source", "10 marla ghar Bahria 2.5 crore tak", "میری چھٹیاں کتنی باقی ہیں؟", "How do I request a leave?"];
+  const first = name.split(" ")[0];
+  const copy = (i: number, t: string) => { void navigator.clipboard?.writeText(t.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*\*/g, "")); setCopied(i); setTimeout(() => setCopied(-1), 1500); };
 
+  const composer = (big: boolean) => (
+    <form onSubmit={(e) => { e.preventDefault(); void send(text); }}
+      className={cn("flex items-end gap-2 rounded-3xl border border-line bg-surface p-2 shadow-sm transition focus-within:border-gold-400 focus-within:shadow-md", big ? "px-3 py-3" : "")}>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text); } }}
+        rows={big ? 2 : 1} dir="auto" aria-label="Ask AMS" placeholder={agent ? "e.g. Add a follow-up with Ali Raza tomorrow 4 pm" : "Ask anything…"}
+        className={cn("max-h-40 min-h-10 flex-1 resize-none border-0 bg-transparent px-2 py-2 outline-none focus:ring-0", big ? "text-base" : "text-sm")} />
+      {voice && <button type="button" onClick={() => (listening ? recRef.current?.stop() : listen())} className={cn("grid size-10 shrink-0 place-items-center rounded-full", listening ? "animate-pulse bg-red-50 text-red-700" : "text-muted hover:bg-canvas hover:text-ink")} title={listening ? "Stop" : "Speak"} aria-label={listening ? "Stop listening" : "Speak"}>{listening ? <MicOff className="size-[18px]" /> : <Mic className="size-[18px]" />}</button>}
+      <button disabled={busy || !text.trim()} className="grid size-10 shrink-0 place-items-center rounded-full bg-gold-400 text-navy-950 transition hover:bg-gold-300 disabled:bg-line disabled:text-muted" title="Send" aria-label="Send"><ArrowUp className="size-5" /></button>
+    </form>
+  );
+
+  const showSide = history && side && !compact;
   return (
-    <div className="flex h-[calc(100dvh-11rem)] min-h-[28rem] flex-col rounded-2xl border border-line bg-surface">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-sm">
-        <Sparkles className="size-4 text-amber-500" /><b>AMS Assistant</b>
-        {canAct && (
-          <label className="ml-2 flex items-center gap-1.5 rounded-full border border-line px-2.5 py-0.5 text-xs" title="Let the assistant prepare changes for you to confirm">
-            <input type="checkbox" checked={agent} onChange={(e) => setAgent(e.target.checked)} className="size-3.5 accent-navy-900" /> Do things for me
-          </label>
-        )}
-        <span className="ml-auto flex items-center gap-1.5">
-          {voice && <>
-            <select value={lang} onChange={(e) => setLang(e.target.value as typeof lang)} className="h-8 rounded-lg border border-line bg-surface px-2 text-xs" aria-label="Voice language">{LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-            <button type="button" onClick={() => setSpeak(!speak)} className="rounded-lg p-1.5 text-muted hover:bg-canvas hover:text-ink" title={speak ? "Stop reading answers aloud" : "Read answers aloud"}>{speak ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</button>
-            {!call ? <button type="button" onClick={startCall} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700"><Phone className="size-3.5" /> Call mode</button> : null}
-          </>}
-          {!!msgs.length && <button type="button" onClick={() => { setMsgs([]); sessionStorage.removeItem(STORE); }} className="rounded-lg p-1.5 text-muted hover:bg-canvas hover:text-ink" title="Clear chat"><Trash2 className="size-4" /></button>}
-        </span>
-      </div>
+    <div className={cn("flex min-w-0 bg-surface", className ?? "h-[calc(100dvh-11rem)] min-h-[28rem] overflow-hidden rounded-2xl border border-line")}>
+      {showSide && (
+        <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-canvas/60 md:flex">
+          <div className="p-3"><button type="button" onClick={newChat} className="flex w-full items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium hover:border-gold-400"><MessageSquarePlus className="size-4" /> New chat</button></div>
+          <p className="px-4 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Recent</p>
+          <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+            {!chats.length && <p className="px-2 py-1 text-xs text-muted">Your chats show here.</p>}
+            {chats.map((c) => (
+              <div key={c.id} className={cn("group flex items-center rounded-lg", c.id === chatId ? "bg-surface shadow-sm ring-1 ring-line" : "hover:bg-surface/70")}>
+                <button type="button" onClick={() => openChat(c)} className="min-w-0 flex-1 truncate px-2.5 py-2 text-left text-sm" dir="auto">{c.title}</button>
+                <button type="button" onClick={() => dropChat(c.id)} className="mr-1 hidden size-7 place-items-center rounded-md text-muted hover:text-red-700 group-hover:grid" aria-label={`Delete chat: ${c.title}`}><Trash2 className="size-3.5" /></button>
+              </div>
+            ))}
+          </nav>
+        </aside>
+      )}
 
-      {call ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-5 p-6 text-center">
-          <div className={cn("grid size-36 place-items-center rounded-full", listening ? "animate-pulse bg-emerald-100" : busy ? "bg-amber-100" : "bg-sky-100")}>
-            {busy ? <Loader2 className="size-12 animate-spin text-amber-600" /> : <Mic className={cn("size-12", listening ? "text-emerald-700" : "text-sky-700")} />}
-          </div>
-          <p className="text-sm text-muted">{listening ? "Listening… speak now" : busy ? "Thinking…" : "Speaking…"}</p>
-          {text && <p className="max-w-md text-sm">“{text}”</p>}
-          {msgs.at(-1)?.role === "assistant" && <p className="max-w-lg text-sm text-ink/80"><Rich text={msgs.at(-1)!.text} /></p>}
-          <button type="button" onClick={endCall} className="inline-flex items-center gap-2 rounded-full bg-red-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-red-700"><PhoneOff className="size-4" /> End call</button>
-          <p className="text-xs text-muted">Hands-free: it listens, answers out loud, then listens again. Changes still need you to press Confirm in the chat.</p>
-        </div>
-      ) : (
-        <div className="flex-1 space-y-3 overflow-y-auto p-4">
-          {!msgs.length && (
-            <div className="mx-auto max-w-xl py-6 text-center">
-              <p className="text-lg font-semibold">Assalam o Alaikum {name.split(" ")[0]} 👋</p>
-              <p className="mt-1 text-sm text-muted">Ask anything about your work in AMS, in English, Urdu or Roman Urdu. I only see what you&apos;re allowed to see.</p>
-              <div className="mt-4 flex flex-wrap justify-center gap-2">{examples.map((e) => <button key={e} type="button" onClick={() => void send(e)} className="rounded-full border border-line px-3 py-1 text-xs hover:bg-canvas">{e}</button>)}</div>
-            </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+          {history && !compact && <button type="button" onClick={() => setSide(!side)} className="hidden rounded-lg p-1.5 text-muted hover:bg-canvas hover:text-ink md:block" title={side ? "Hide chats" : "Show chats"} aria-label={side ? "Hide chats" : "Show chats"}><PanelLeft className="size-4" /></button>}
+          {!compact && <span className="flex items-center gap-2"><span className="grid size-8 place-items-center rounded-full bg-navy-900"><Homi mood={mood} size={24} small /></span><b>Ask AMS</b></span>}
+          {canAct && (
+            <label className="flex items-center gap-1.5 rounded-full border border-line px-2.5 py-0.5 text-xs" title="Let Homi prepare changes for you to confirm">
+              <input type="checkbox" checked={agent} onChange={(e) => setAgent(e.target.checked)} className="size-3.5 accent-navy-900" /> Do things for me
+            </label>
           )}
-          {msgs.map((m, mi) => (
-            <div key={mi} className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}>
-              <div className={cn("max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm", m.role === "user" ? "bg-navy-900 text-white" : m.error ? "bg-red-50 text-red-800" : "bg-canvas")} dir="auto">
-                {m.role === "assistant" ? <Rich text={m.text} /> : m.text}
-                {m.proposals?.map((p, pi) => (
-                  <div key={p.token.slice(-12)} className="mt-2 rounded-xl border border-line bg-surface p-2.5 text-ink">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted">To confirm</p>
-                    <p className="mt-0.5">{p.summary}</p>
-                    {!p.state ? (
-                      <div className="mt-2 flex gap-2">
-                        <button type="button" onClick={() => void decide(mi, pi, true)} className="inline-flex items-center gap-1 rounded-lg bg-navy-900 px-3 py-1 text-xs font-medium text-white"><Check className="size-3.5" /> Confirm</button>
-                        <button type="button" onClick={() => void decide(mi, pi, false)} className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1 text-xs"><X className="size-3.5" /> Cancel</button>
-                      </div>
-                    ) : <p className={cn("mt-1 text-xs", p.state === "done" ? "text-emerald-700" : p.state === "error" ? "text-red-700" : "text-muted")}>{p.state === "cancelled" ? "Cancelled." : p.note}{p.link && <> · <NextLink href={p.link} className="underline">Open</NextLink></>}</p>}
-                  </div>
-                ))}
+          <span className="ml-auto flex items-center gap-1">
+            {voice && <>
+              <select value={lang} onChange={(e) => setLang(e.target.value as typeof lang)} className="h-8 rounded-lg border border-line bg-surface px-2 text-xs" aria-label="Voice language">{LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+              <button type="button" onClick={() => setSpeak(!speak)} className="rounded-lg p-1.5 text-muted hover:bg-canvas hover:text-ink" title={speak ? "Stop reading answers aloud" : "Read answers aloud"} aria-label={speak ? "Stop reading answers aloud" : "Read answers aloud"}>{speak ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</button>
+              {!call && <button type="button" onClick={startCall} className="inline-flex items-center gap-1 rounded-full bg-navy-900 px-3 py-1 text-xs font-medium text-white hover:bg-navy-800"><Phone className="size-3.5" /> Call</button>}
+            </>}
+            {!!msgs.length && <button type="button" onClick={newChat} className="rounded-lg p-1.5 text-muted hover:bg-canvas hover:text-ink" title="New chat" aria-label="New chat"><MessageSquarePlus className="size-4" /></button>}
+          </span>
+        </div>
+
+        {call ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-5 p-6 text-center">
+            <div className="grid size-44 place-items-center rounded-full bg-navy-900 ring-8 ring-gold-400/20">
+              <Homi mood={listening ? "listening" : busy ? "thinking" : "idle"} size={compact ? 110 : 140} label={`Homi: ${listening ? "listening" : busy ? "thinking" : "speaking"}`} />
+            </div>
+            <p className="text-sm text-muted">{listening ? "Listening… speak now" : busy ? "Thinking…" : "Speaking…"}</p>
+            {text && <p className="max-w-md text-sm">“{text}”</p>}
+            {msgs.at(-1)?.role === "assistant" && <p className="max-w-lg text-sm text-ink/80"><Rich text={msgs.at(-1)!.text} /></p>}
+            <button type="button" onClick={endCall} className="inline-flex items-center gap-2 rounded-full bg-red-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-red-700"><PhoneOff className="size-4" /> End call</button>
+            <p className="text-xs text-muted">Hands-free: Homi listens, answers out loud, then listens again. Changes still need you to press Confirm.</p>
+          </div>
+        ) : !msgs.length ? (
+          <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-8">
+            <div className="w-full max-w-2xl text-center">
+              <div className="mx-auto mb-2 grid place-items-center"><Homi mood="wave" size={compact ? 80 : 112} label="Homi waving hello" /></div>
+              <h2 className={cn("font-semibold tracking-tight", compact ? "text-xl" : "text-3xl")}>Salam {first}, what can I help with?</h2>
+              <p className="mt-1 text-sm text-muted">English, Urdu or Roman Urdu. I only see what you&apos;re allowed to see.</p>
+              <div className="mt-5 text-left">{composer(!compact)}</div>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {examples.map((e) => <button key={e} type="button" onClick={() => void send(e)} dir="auto" className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs text-ink/80 transition hover:border-gold-400 hover:text-ink">{e}</button>)}
               </div>
             </div>
-          ))}
-          {busy && <div className="flex items-center gap-2 text-sm text-muted"><Loader2 className="size-4 animate-spin" /> Thinking…</div>}
-          <div ref={endRef} />
-        </div>
-      )}
-
-      {!call && (
-        <form onSubmit={(e) => { e.preventDefault(); void send(text); }} className="flex items-end gap-2 border-t border-line p-3">
-          {voice && <button type="button" onClick={() => (listening ? recRef.current?.stop() : listen())} className={cn("grid size-10 shrink-0 place-items-center rounded-full border", listening ? "animate-pulse border-red-300 bg-red-50 text-red-700" : "border-line text-muted hover:text-ink")} title={listening ? "Stop" : "Speak"}>{listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}</button>}
-          <textarea value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text); } }} rows={1} dir="auto" placeholder={agent ? "e.g. Add a follow-up with Ali Raza tomorrow 4 pm" : "Ask about your leads, follow-ups, properties, attendance…"} className="input max-h-32 min-h-10 flex-1 resize-none py-2" />
-          <button disabled={busy || !text.trim()} className="grid size-10 shrink-0 place-items-center rounded-full bg-navy-900 text-white disabled:opacity-40" title="Send"><Send className="size-4" /></button>
-        </form>
-      )}
+          </div>
+        ) : (
+          <>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className={cn("mx-auto w-full max-w-3xl space-y-6 py-4", compact ? "px-3" : "px-4")}>
+                {msgs.map((m, mi) => m.role === "user" ? (
+                  <div key={mi} className="flex justify-end">
+                    <div className="max-w-[80%] whitespace-pre-wrap rounded-3xl bg-navy-900 px-4 py-2.5 text-sm text-white" dir="auto">{m.text}</div>
+                  </div>
+                ) : (
+                  <div key={mi} className="flex gap-3">
+                    <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-navy-900"><Homi mood={m.error ? "alert" : "idle"} size={24} small /></span>
+                    <div className="min-w-0 flex-1">
+                      <div className={cn("whitespace-pre-wrap text-[15px] leading-relaxed", m.error && "rounded-xl bg-red-50 px-3 py-2 text-red-800")} dir="auto"><Rich text={m.text} /></div>
+                      {m.proposals?.map((p, pi) => (
+                        <div key={p.token.slice(-12)} className="mt-3 rounded-2xl border border-gold-400/50 bg-gold-400/5 p-3">
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-gold-700">To confirm</p>
+                          <p className="mt-0.5 text-sm">{p.summary}</p>
+                          {!p.state ? (
+                            <div className="mt-2 flex gap-2">
+                              <button type="button" onClick={() => void decide(mi, pi, true)} className="inline-flex items-center gap-1 rounded-full bg-navy-900 px-3.5 py-1.5 text-xs font-medium text-white"><Check className="size-3.5" /> Confirm</button>
+                              <button type="button" onClick={() => void decide(mi, pi, false)} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs"><X className="size-3.5" /> Cancel</button>
+                            </div>
+                          ) : <p className={cn("mt-1 text-xs", p.state === "done" ? "text-emerald-700" : p.state === "error" ? "text-red-700" : "text-muted")}>{p.state === "cancelled" ? "Cancelled." : p.note}{p.link && <> · <NextLink href={p.link} className="underline">Open</NextLink></>}</p>}
+                        </div>
+                      ))}
+                      {!m.error && (
+                        <div className="mt-1.5 flex gap-1 text-muted">
+                          <button type="button" onClick={() => copy(mi, m.text)} className="rounded-md p-1 hover:bg-canvas hover:text-ink" title="Copy" aria-label="Copy answer">{copied === mi ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}</button>
+                          {voice && <button type="button" onClick={() => say(m.text)} className="rounded-md p-1 hover:bg-canvas hover:text-ink" title="Read aloud" aria-label="Read answer aloud"><Volume2 className="size-3.5" /></button>}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {busy && <div className="flex items-center gap-3 text-sm text-muted"><span className="grid size-8 place-items-center rounded-full bg-navy-900"><Homi mood="thinking" size={24} small /></span> {HOMI_MOOD_TEXT.thinking}</div>}
+                <div ref={endRef} />
+              </div>
+            </div>
+            <div className={cn("mx-auto w-full max-w-3xl pb-3 pt-1", compact ? "px-2" : "px-4")}>
+              {composer(false)}
+              {!compact && <p className="mt-1.5 text-center text-[11px] text-muted">Homi can make mistakes. Check important numbers. Nothing changes until you press Confirm.</p>}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

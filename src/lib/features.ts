@@ -34,6 +34,7 @@ export const FEATURES = [
   { key: "app-chat", label: "Messenger", group: "Messenger", app: "chat", paths: ["/chat"], about: "" },
   { key: "app-boss", label: "Boss dashboard", group: "Boss dashboard", app: "boss", paths: ["/boss"], about: "" },
   { key: "app-ai", label: "AMS Assistant", group: "AMS Assistant", app: "ai", paths: ["/assistant"], about: "" },
+  { key: "ai-homi", label: "Homi button on every page", group: "AMS Assistant", app: "ai", paths: [], about: "Homi, the Ask AMS house bot, sits at the bottom right of every page and opens the chat as a pop-up (or in its own window). Off: Ask AMS is only in its own app." },
   { key: "ai-agent-actions", label: "Assistant: do things for me", group: "AMS Assistant", app: "ai", paths: [], about: "The assistant may prepare changes (add a lead, a follow-up or a note, move a lead's stage) that the person confirms with a button. Only what that person may do themselves. Off until you switch it on." },
   { key: "ai-voice", label: "Assistant: voice and call mode", group: "AMS Assistant", app: "ai", paths: [], about: "Speak instead of typing (English / Roman Urdu or Urdu), answers read aloud, and hands-free call mode. Uses the browser's own speech. Off until you switch it on." },
   { key: "calls", label: "Calls (calling centre)", group: "CRM", app: "crm", paths: ["/calls"], about: "Dialer, campaigns, callbacks, wallboard, softphone" },
@@ -262,7 +263,7 @@ export type FeatureKey = (typeof FEATURES)[number]["key"];
 export const FEATURES_SETTING = "features.off";
 
 /** Features that start switched off until someone turns them on in Apps & features (not live yet). */
-export const DEFAULT_OFF = new Set<string>(["crm-sla", "crm-leave-cover", "crm-contact-process", "crm-collections", "boss-briefing", "boss-goals", "boss-profit", "crm-ai-matcher", "app-ai", "ai-agent-actions", "ai-voice", "leak-guard", "boss-branches", "workflows", "offline-mode"]);
+export const DEFAULT_OFF = new Set<string>(["crm-sla", "crm-leave-cover", "crm-contact-process", "crm-collections", "boss-briefing", "boss-goals", "boss-profit", "crm-ai-matcher", "app-ai", "ai-homi", "ai-agent-actions", "ai-voice", "leak-guard", "boss-branches", "workflows", "offline-mode"]);
 /** Every feature key the Apps & features page knew at its last save: a default-off feature not in it is still off. */
 export const FEATURES_SEEN_SETTING = "features.seen";
 

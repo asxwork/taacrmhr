@@ -105,6 +105,13 @@ export const RELEASES: Release[] = [
         check: ["Open Settings → Speed & error log → Speed: people and pages with typical and slowest times", "Check a complaint: pick a person and a time: a verdict (fast / AMS slow / their internet / their device) and everything they did", "Errors: open one to see its stack, who hit it and on what device; Mark as fixed hides it until it happens again"],
       },
       {
+        id: "homi", who: "Everyone", href: "/assistant", feature: "ai-homi",
+        title: "Meet Homi: Ask AMS from any page",
+        body: "Homi, the little house bot, sits at the bottom right of every page. Click it to ask anything in English, Urdu or Roman Urdu: your follow-ups, leads, properties, leave. The chat looks like ChatGPT with your past chats on the side, and Homi shows what it's doing: listening, thinking, done, or waiting for you to confirm. The window button opens Ask AMS in a window of its own.",
+        show: () => true,
+        check: ["Settings → Apps & features → switch on AMS Assistant and \"Homi button on every page\"", "Any page: Homi waves at the bottom right; click it and ask \"Aaj mere kitne follow-ups hain?\"", "Press the window button in the pop-up: Ask AMS opens in its own window with Homi large on the left", "Ask AMS page: past chats on the left, New chat starts a fresh one"],
+      },
+      {
         id: "dark-mode", who: "Everyone", href: "/me",
         title: "Dark mode: one click to switch",
         body: "The moon button at the bottom of the menu switches AMS to dark mode (easier on the eyes at night); the sun button switches back. Your choice is remembered on every device. AMS keeps its usual design; My profile → Appearance also has an optional Polished style and detailed look options.",
